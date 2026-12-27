@@ -31,10 +31,10 @@ const ask = async (text: string) => {
 
 test("premier lancement : serveur puis compte administrateur", async () => {
   await page.goto("/");
-  await page.getByLabel("Adresse du serveur").fill("localhost:1");
+  await page.getByLabel("Adresse d'ORIA Server").fill("localhost:1");
   await page.getByRole("button", { name: "Continuer" }).click();
   await expect(page.getByRole("alert")).toContainText("Aucun serveur ORIA ne répond");
-  await page.getByLabel("Adresse du serveur").fill(API);
+  await page.getByLabel("Adresse d'ORIA Server").fill(API);
   await page.getByRole("button", { name: "Continuer" }).click();
   await expect(page.getByRole("heading", { name: "Créer le compte administrateur" })).toBeVisible();
   await shot(page, "01-compte");

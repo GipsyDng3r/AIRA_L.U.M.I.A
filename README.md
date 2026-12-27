@@ -28,7 +28,8 @@ Le site et l'application ne contiennent ni clé ni donnée : ils demandent l'adr
 | Je veux… | Guide |
 |---|---|
 | l'essayer sur mon ordinateur | [Installation](docs/INSTALLATION.md) |
-| l'installer sur un serveur | [Déploiement](docs/DEPLOYMENT.md) |
+| installer ORIA Server chez moi (NAS, VM) | [NAS ou machine Linux](docs/NAS.md) |
+| l'installer sur un VPS | [Déploiement](docs/DEPLOYMENT.md) |
 | l'application Android | [Android](docs/ANDROID.md) |
 | ajouter ma clé OpenRouter | [Fournisseurs](docs/PROVIDERS.md) |
 | apprendre à m'en servir | [Guide d'utilisation](docs/USER_GUIDE.md) |

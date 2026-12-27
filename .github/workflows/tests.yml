@@ -84,10 +84,8 @@ jobs:
         with: { persist-credentials: false }
       - name: Démarrer toute la pile
         run: |
-          random() { openssl rand -hex 32; }
-          sed -e "s/^SECRET_KEY=.*/SECRET_KEY=$(random)/" -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(random)/" \
-              -e "s/^SANDBOX_TOKEN=.*/SANDBOX_TOKEN=$(random)/" .env.example > .env
-          docker compose up -d --build --wait --wait-timeout 240
+          infrastructure/scripts/install.sh
+          docker compose up -d --wait --wait-timeout 120
           curl -fsS http://127.0.0.1:8000/ready
       - if: failure()
         run: docker compose ps -a && docker compose logs --tail 80

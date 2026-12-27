@@ -2,6 +2,8 @@
 
 Deux parties indépendantes : le serveur, sur un VPS, et le site, sur GitHub Pages. Commence par le serveur.
 
+Pour un NAS ou une machine Linux chez toi, sans nom de domaine, suis plutôt [ORIA Server chez toi](NAS.md).
+
 ## 1. Le serveur
 
 **Prérequis** : un VPS Debian ou Ubuntu, 2 Go de mémoire (4 Go conseillés, 16 Go ou plus pour un modèle local), Docker avec Compose, et un nom de domaine. Sans domaine en HTTPS, le site et l'application Android ne pourront pas joindre le serveur.

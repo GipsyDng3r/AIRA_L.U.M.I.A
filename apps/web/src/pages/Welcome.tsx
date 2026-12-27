@@ -59,9 +59,9 @@ export function Server() {
     await start();
   });
   return (
-    <Frame title={t("Connecter ton serveur")} text={t("L'interface ne contient aucune donnée ni clé. Elle parle au serveur ORIA que tu as installé.")}>
+    <Frame title={t("Connecter ORIA Server")} text={t("L'interface ne contient aucune donnée ni clé. Elle parle à ORIA Server, que tu installes chez toi ou sur un serveur loué.")}>
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
-        <Field label={t("Adresse du serveur")} hint={t("Le guide docs/DEPLOYMENT.md explique comment l'installer.")}>
+        <Field label={t("Adresse d'ORIA Server")} hint={t("L'installateur affiche cette adresse à la fin. Elle commence par https://")}>
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.exemple.fr" inputMode="url" autoCapitalize="none" autoCorrect="off" required autoFocus />
         </Field>
         {error && <Notice tone="danger">{error}</Notice>}
