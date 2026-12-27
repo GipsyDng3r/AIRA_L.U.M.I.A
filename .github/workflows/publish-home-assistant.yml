@@ -1,0 +1,67 @@
+# Publie l'image d'ORIA Server pour Home Assistant, déjà construite, sur le registre GitHub (ghcr.io).
+# Lancement manuel : la version publiée est celle de homeassistant/oria-server/config.yaml.
+name: Publier l'image Home Assistant
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-home-assistant
+
+env:
+  IMAGE: ghcr.io/gipsydng3r/oria-server
+
+jobs:
+  image:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Construire
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' homeassistant/oria-server/config.yaml)
+          test -n "$version"
+          echo "TAG=$IMAGE:$version-$ARCH" >> "$GITHUB_ENV"
+          docker build -t "$IMAGE:$version-$ARCH" --build-context source=backend --provenance=false \
+            --build-arg "BUILD_VERSION=$version" --build-arg "BUILD_ARCH=$ARCH" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            homeassistant/oria-server
+      - run: infrastructure/scripts/test-home-assistant.sh "$TAG"
+      - name: Publier
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$TAG"
+
+  manifest:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Réunir les deux architectures sous une seule version
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' homeassistant/oria-server/config.yaml)
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$version" "$IMAGE:$version-amd64" "$IMAGE:$version-aarch64"
