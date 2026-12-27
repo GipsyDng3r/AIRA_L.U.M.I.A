@@ -103,7 +103,7 @@ service tailscale tailscaled --tun=userspace-networking --statedir=/data/tailsca
   >/tmp/tailscaled.log 2>&1 &
 pids[tailscale]=$!
 connect() {
-  local name
+  local name error
   for _ in $(seq 30); do [ -S /run/tailscale/tailscaled.sock ] && break; sleep 1; done
   say "Connexion à Tailscale. Si un lien s'affiche ci-dessous, ouvre-le pour autoriser ORIA Server."
   if [ -n "$auth_key" ]; then
@@ -115,7 +115,13 @@ connect() {
   fi
   say "Si Tailscale demande d'activer HTTPS, ouvre le lien affiché."
   ts serve --bg http://127.0.0.1:8000 || return 1
+  # Demande le certificat dès maintenant : sans lui, l'adresse existe mais les navigateurs la refusent.
   name=$(ts status --json --peers=false | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+  until error=$(ts cert --cert-file=- --key-file=- "$name" 2>&1 >/dev/null); do
+    say "Pas encore de certificat HTTPS pour $name : ${error##*$'\n'}"
+    say "Vérifie que « MagicDNS » et « HTTPS Certificates » sont activés sur https://login.tailscale.com/admin/dns. Nouvel essai dans 5 minutes."
+    sleep 300
+  done
   say "Tout est prêt. Adresse à saisir dans ORIA : https://$name"
 }
 (

@@ -22,11 +22,13 @@ FROM redis:7-bookworm AS redis
 # Images Debian officielles : leurs programmes se copient sans rien installer, et la ligne RUN vérifie qu'ils fonctionnent.
 FROM pgvector/pgvector:pg17-trixie
 COPY --from=build /usr/local /usr/local
+# Absents de l'image de base. Sans eux, Tailscale ne peut pas obtenir le certificat HTTPS.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=redis /usr/local/bin/redis-server /usr/local/bin/
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
 RUN ldconfig \
  && for user in oria:10000 tailscale:10001 redis:10002; do useradd --uid "${user#*:}" --no-create-home "${user%:*}"; done \
- && python3 -c "import ctypes, ssl, sqlite3, bz2, lzma, zlib, uuid" && redis-server --version && postgres --version
+ && python3 -c "import ctypes, ssl, sqlite3, bz2, lzma, zlib, uuid; assert ssl.create_default_context().get_ca_certs()" && redis-server --version && postgres --version
 WORKDIR /srv
 COPY --from=build /srv/.venv /srv/.venv
 COPY --from=source /alembic.ini /srv/

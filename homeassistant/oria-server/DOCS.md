@@ -28,6 +28,7 @@ Les sauvegardes de Home Assistant contiennent tes conversations, ta mémoire et 
 
 | Problème | À vérifier |
 |---|---|
-| ORIA ne trouve pas le serveur | Tailscale est actif sur le téléphone |
+| ORIA ne trouve pas le serveur | Tailscale est actif sur le téléphone, et le journal affiche « Tout est prêt » |
+| « Pas encore de certificat HTTPS » dans le journal | « MagicDNS » et « HTTPS Certificates » sont activés dans la [console Tailscale](https://login.tailscale.com/admin/dns) |
 | « Nouvel essai dans une minute » dans le journal | HTTPS est activé dans la console Tailscale, et Home Assistant a accès à Internet |
 | La machine disparaît de Tailscale après quelques mois | Désactive l'expiration de sa clé dans la console Tailscale, ou rouvre le lien du journal |
