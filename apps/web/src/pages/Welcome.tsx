@@ -13,7 +13,7 @@ function Frame({ title, text, mood, children }: { title: string; text?: string; 
   return (
     <main className="h-full overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,0.8fr)]">
       <div className="relative h-[38vh] min-h-56 overflow-hidden border-b-[3px] border-ink bg-[#14123a] lg:h-auto lg:border-r-[3px] lg:border-b-0">
-        <img src={heroine} alt={t("ORIA, une jeune magicienne aux cheveux indigo, tend la main")} width={1050} height={1400} className="absolute inset-0 size-full object-cover object-[50%_14%] lg:object-[50%_30%]" />
+        <img src={heroine} alt={t("ORIA, une jeune magicienne aux cheveux indigo, tend la main")} width={832} height={1248} className="absolute inset-0 size-full object-cover object-[50%_8%] lg:object-[50%_12%]" />
         <Kana className="absolute top-[calc(var(--safe-top)+1rem)] right-4 h-32 text-white drop-shadow-[3px_3px_0_#5a34c4] lg:top-8 lg:right-8 lg:h-72" />
       </div>
       <div className="tone flex flex-col justify-center px-5 pt-6 pb-[max(2.5rem,var(--safe-bottom))] lg:min-h-full lg:px-12 lg:py-10">

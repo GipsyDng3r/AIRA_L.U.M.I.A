@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { Tabs as RadixTabs } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
-import { Bust, type Mood } from "@/components/Oria";
+import { Face, type Mood } from "@/components/Oria";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useUi } from "@/stores/ui";
@@ -58,7 +58,7 @@ export function Notice({ tone = "neutral", children, action, className }: { tone
 export function Empty({ title, mood = "calme", children, action }: { title: string; mood?: Mood; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="panel grid overflow-hidden rounded-xl sm:grid-cols-[13rem_1fr]">
-      <div className="halo flex items-end justify-center border-b-2 border-ink pt-3 sm:border-r-2 sm:border-b-0"><Bust mood={mood} className="w-40 sm:w-52" /></div>
+      <Face mood={mood} className="size-full max-h-52 rounded-none border-0 border-b-2 sm:border-r-2 sm:border-b-0" />
       <div className="self-center px-5 py-6 sm:px-8">
         <p className="font-display text-lg">{title}</p>
         {children && <p className="mt-1.5 max-w-md text-sm text-muted">{children}</p>}

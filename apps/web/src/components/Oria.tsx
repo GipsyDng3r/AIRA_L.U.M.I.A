@@ -1,29 +1,19 @@
 import { useId } from "react";
 import calme from "@/assets/oria/calme.webp";
-import calmeVisage from "@/assets/oria/calme-visage.webp";
 import desolee from "@/assets/oria/desolee.webp";
-import desoleeVisage from "@/assets/oria/desolee-visage.webp";
 import joie from "@/assets/oria/joie.webp";
-import joieVisage from "@/assets/oria/joie-visage.webp";
 import pense from "@/assets/oria/pense.webp";
-import penseVisage from "@/assets/oria/pense-visage.webp";
 import { cn } from "@/lib/utils";
 
 /** Humeur d'ORIA. Décorative : le texte voisin dit toujours la même chose. */
 export type Mood = "calme" | "pense" | "joie" | "desolee";
-const busts: Record<Mood, string> = { calme, pense, joie, desolee };
-const faces: Record<Mood, string> = { calme: calmeVisage, pense: penseVisage, joie: joieVisage, desolee: desoleeVisage };
+const faces: Record<Mood, string> = { calme, pense, joie, desolee };
 
 /** Son visage dans une petite case, à côté de ce qu'elle dit. */
 export const Face = ({ mood = "calme", className }: { mood?: Mood; className?: string }) => (
   <span className={cn("halo block size-12 shrink-0 overflow-hidden rounded-lg border-2 border-ink", className)}>
-    <img src={faces[mood]} alt="" width={144} height={144} className="size-full object-cover object-top" />
+    <img src={faces[mood]} alt="" width={400} height={400} className="size-full object-cover object-top" />
   </span>
-);
-
-/** Son buste, posé sur le bord bas du conteneur. */
-export const Bust = ({ mood = "calme", className }: { mood?: Mood; className?: string }) => (
-  <img src={busts[mood]} alt="" width={480} height={471} loading="lazy" className={cn("block h-auto w-48", className)} />
 );
 
 /** Le O d'ORIA : une planète avec sa mèche rebelle, et l'orbite de sa broche. */

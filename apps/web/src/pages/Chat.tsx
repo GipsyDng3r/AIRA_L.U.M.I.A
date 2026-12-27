@@ -188,9 +188,9 @@ export function Chat() {
               )}
               {config.privacy === "local" && <Notice tone="good">{t("Tout reste sur ton serveur : aucun appel à OpenRouter ni à une autre API externe.")}</Notice>}
               </div>
-              <div className="relative mx-auto w-60">
-                <Kana className="absolute top-2 -right-12 h-40 text-primary sm:hidden" />
-                <img src={salut} alt="" width={720} height={960} className="oria-fade relative w-full" />
+              <div className="relative mx-auto w-52 sm:w-60">
+                <Kana className="absolute top-2 -right-16 h-40 text-primary sm:hidden" />
+                <img src={salut} alt="" width={520} height={693} className="panel panel-drop relative w-full rounded-xl" />
               </div>
             </div>
           )}

@@ -23,7 +23,7 @@ Mis à jour le 27 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 
 ## Identité
 
-Le projet s'appelait NEXUS AI jusqu'au 27 décembre 2026. ORIA est un personnage original, dessiné avec un modèle d'images à la demande du propriétaire du projet. Le logo est un tracé vectoriel.
+Le projet s'appelait NEXUS AI jusqu'au 27 décembre 2026. ORIA est un personnage original, dessiné avec des modèles d'images. L'illustration de référence, avec son costume, est fournie par le propriétaire du projet. Le logo est un tracé vectoriel.
 
 ## Limites connues
 

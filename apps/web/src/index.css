@@ -150,7 +150,6 @@
   .bubble-oria::before { top: 24px; right: -20px; width: 20px; height: 16px; }
   .bubble-oria::after { top: 26px; right: -13px; width: 13.5px; height: 10.5px; }
 }
-.oria-fade { mask: linear-gradient(#000 82%, transparent); filter: drop-shadow(0 0 1px var(--primary)) drop-shadow(0 0 14px var(--primary-soft)); }
 }
 @keyframes burst { from { opacity: 0; scale: 1.25; } }
 
