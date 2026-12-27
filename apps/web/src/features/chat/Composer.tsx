@@ -1,8 +1,8 @@
-import { ArrowUp, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Camera, Mic, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton } from "@/components/ui/button";
 import { t } from "@/i18n";
-import { dictate, dictationSupported } from "@/lib/platform";
+import { dictate, dictationSupported, isNative } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/stores/ui";
 import { FileChip } from "./MessageView";
@@ -23,6 +23,7 @@ export function Composer({ running, localOnly, maxFiles, onSend, onStop, childre
   const [stopDictation, setStopDictation] = useState<(() => void) | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const el = area.current;
@@ -117,6 +118,15 @@ export function Composer({ running, localOnly, maxFiles, onSend, onStop, childre
           e.target.value = "";
         }} />
         <IconButton label={t("Joindre des fichiers")} onClick={() => picker.current?.click()}><Paperclip /></IconButton>
+        {isNative && (
+          <>
+            <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => {
+              add(e.target.files ?? []);
+              e.target.value = "";
+            }} />
+            <IconButton label={t("Prendre une photo")} onClick={() => camera.current?.click()}><Camera /></IconButton>
+          </>
+        )}
         <div className="order-first flex basis-full items-center overflow-x-auto [scrollbar-width:none] sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0">{children}</div>
         <span className="flex-1 sm:hidden" />
         {dictationSupported() && (

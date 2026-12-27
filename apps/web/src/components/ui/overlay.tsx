@@ -69,7 +69,7 @@ export function Confirm({ title, description, action, onConfirm, children }: Con
       <AlertDialog.Trigger asChild>{children}</AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={backdrop} />
-        <AlertDialog.Content className={cn(panel, "p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md")}>
+        <AlertDialog.Content className={cn(panel, "p-5 pb-[max(1.25rem,var(--safe-bottom))] sm:max-w-md")}>
           <AlertDialog.Title className="font-display text-lg">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-sm text-muted">{description}</AlertDialog.Description>
           <div className="mt-5 flex justify-end gap-2">

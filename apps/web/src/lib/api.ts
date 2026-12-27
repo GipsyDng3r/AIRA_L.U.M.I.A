@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import { deviceName, storage } from "./platform";
+import { deviceName, isNative, storage } from "./platform";
 import type { User } from "./types";
 
 const REFRESH_KEY = "nexus.refresh";
@@ -39,6 +39,7 @@ export function normalizeServer(input: string): string {
 
 export async function setServer(input: string): Promise<void> {
   const url = normalizeServer(input);
+  if (isNative && !url.startsWith("https://")) throw new ApiError(0, "https_requis", t("L'application Android exige une adresse en https://."));
   let ok: boolean;
   try {
     const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(8000) });

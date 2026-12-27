@@ -4,7 +4,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Android fournit --safe-area-inset-* ; les navigateurs passent par env(). */
 :root {
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: light;
   --background: #f7f5f0;
   --surface: #ffffff;
@@ -131,8 +134,8 @@
 }
 @keyframes burst { from { opacity: 0; scale: 1.25; } }
 
-.safe-top { padding-top: env(safe-area-inset-top); }
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.safe-top { padding-top: var(--safe-top); }
+.safe-bottom { padding-bottom: var(--safe-bottom); }
 
 .prose-chat { overflow-wrap: anywhere; }
 .prose-chat > * + * { margin-top: 0.8em; }

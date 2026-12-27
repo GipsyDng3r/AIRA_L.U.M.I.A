@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Ombre décalée puis tracé, comme les cases de l'interface. -->
+    <path android:pathData="M42,72V40L70,72V40" android:strokeColor="#5B36B8" android:strokeWidth="9" android:strokeLineCap="square" android:strokeLineJoin="miter" />
+    <path android:pathData="M39,69V37L67,69V37" android:strokeColor="#9B6CFF" android:strokeWidth="9" android:strokeLineCap="square" android:strokeLineJoin="miter" />
+</vector>

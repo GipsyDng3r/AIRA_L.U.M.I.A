@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { storage } from "@/lib/platform";
+import { setSystemBars, storage } from "@/lib/platform";
 
 export type Theme = "dark" | "light" | "system";
 export interface Toast {
@@ -21,6 +21,7 @@ const media = window.matchMedia("(prefers-color-scheme: light)");
 function applyTheme(theme: Theme) {
   const light = theme === "light" || (theme === "system" && media.matches);
   document.documentElement.classList.toggle("dark", !light);
+  setSystemBars(light);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f7f5f0" : "#09090d");
 }
 

@@ -204,7 +204,7 @@ export function Chat() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+      <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,var(--safe-bottom))] sm:px-6">
         {isIncognito && incognito.files.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-2">
             {incognito.files.map((f, i) => (

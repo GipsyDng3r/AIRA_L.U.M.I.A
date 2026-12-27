@@ -15,9 +15,8 @@ import { nav } from "./nav";
 
 export const Logo = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 32 32" className={cn("size-7", className)} aria-hidden>
-    <path d="M9 24V8l14 16V8" fill="none" stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="9" cy="8" r="3" fill="var(--primary)" />
-    <circle cx="23" cy="24" r="3" fill="var(--secondary)" />
+    <path d="M12 25V9l12 16V9" fill="none" stroke="var(--drop)" strokeWidth="4" strokeLinecap="square" />
+    <path d="M10 23V7l12 16V7" fill="none" stroke="var(--primary)" strokeWidth="4" strokeLinecap="square" />
   </svg>
 );
 
@@ -74,7 +73,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
         {recent.data?.items.length === 0 && <p className="px-2.5 text-[13px] text-muted">{t("Aucune conversation enregistrée.")}</p>}
       </div>
-      <div className="flex items-center gap-2 border-t border-border px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center gap-2 border-t border-border px-4 pt-2.5 pb-[max(0.625rem,var(--safe-bottom))]">
         <div className="min-w-0 flex-1 truncate text-sm">{user?.display_name || user?.email}</div>
         <IconButton label={t("Se déconnecter")} onClick={() => void leave()}><LogOut /></IconButton>
       </div>

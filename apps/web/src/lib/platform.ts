@@ -1,9 +1,11 @@
 /** Différences entre navigateur et Android, réunies ici. */
 import { SpeechRecognition } from "@capacitor-community/speech-recognition";
 import { App } from "@capacitor/app";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { Directory, Filesystem } from "@capacitor/filesystem";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
+import { Share } from "@capacitor/share";
 import { t } from "@/i18n";
 
 export const isNative = Capacitor.isNativePlatform();
@@ -108,7 +110,32 @@ export function handleBackButton(): void {
   void App.addListener("backButton", ({ canGoBack }) => (canGoBack ? window.history.back() : void App.minimizeApp()));
 }
 
-export function saveFile(name: string, content: Blob): void {
+/** Accorde la couleur des icônes système au thème. */
+export function setSystemBars(light: boolean): void {
+  if (isNative) void SystemBars.setStyle({ style: light ? SystemBarsStyle.Light : SystemBarsStyle.Dark });
+}
+
+async function toBase64(content: Blob): Promise<string> {
+  const reader = new FileReader();
+  await new Promise((resolve, reject) => {
+    reader.onload = resolve;
+    reader.onerror = reject;
+    reader.readAsDataURL(content);
+  });
+  return (reader.result as string).split(",")[1] ?? "";
+}
+
+/** Navigateur : téléchargement. Android, où une page intégrée ne peut pas télécharger : menu de partage du système. */
+export async function saveFile(name: string, content: Blob): Promise<void> {
+  if (isNative) {
+    const { uri } = await Filesystem.writeFile({ path: name, data: await toBase64(content), directory: Directory.Cache });
+    try {
+      await Share.share({ title: name, files: [uri] });
+    } catch {
+      // Menu refermé sans choisir : ce n'est pas une erreur.
+    }
+    return;
+  }
   const url = URL.createObjectURL(content);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
