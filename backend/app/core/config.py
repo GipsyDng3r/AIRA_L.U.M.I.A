@@ -24,7 +24,6 @@ class Settings(BaseSettings):
 
     # HTTP
     cors_origins: str = "http://localhost:5173,http://localhost:4173"
-    trust_proxy_headers: bool = False
     max_body_bytes: int = 30 * 1024 * 1024
     rate_limit_per_minute: int = 120
     auth_rate_limit_per_minute: int = 10

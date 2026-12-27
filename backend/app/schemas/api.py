@@ -1,0 +1,219 @@
+"""Schémas d'entrée. extra="forbid" : tout champ inconnu est refusé."""
+
+import uuid
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+Privacy = Literal["memory", "local"]
+AnyPrivacy = Literal["memory", "incognito", "local"]
+Mode = Literal["chat", "auto", "agent", "mission"]
+StrategyName = Literal["economy", "balanced", "quality"]
+Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences"]
+Sensitivity = Literal["normal", "sensitive"]
+Usd = Annotated[Decimal, Field(ge=0, le=100000)]
+Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Prompt = Annotated[str, StringConstraints(min_length=1, max_length=200_000)]
+
+
+class In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class RegisterIn(In):
+    email: EmailStr
+    password: Annotated[str, StringConstraints(min_length=10, max_length=200)]
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
+    device: str = Field("", max_length=200)
+
+
+class LoginIn(In):
+    email: EmailStr
+    password: str = Field(max_length=200)
+    device: str = Field("", max_length=200)
+
+
+class RefreshIn(In):
+    refresh_token: str = Field(max_length=200)
+
+
+class PasswordIn(In):
+    current_password: str = Field(max_length=200)
+    new_password: Annotated[str, StringConstraints(min_length=10, max_length=200)]
+
+
+class ConfirmIn(In):
+    password: str = Field(max_length=200)
+
+
+class UserPatch(In):
+    is_active: bool | None = None
+    role: Literal["user", "admin"] | None = None
+
+
+class SettingsPatch(In):
+    display_name: str | None = Field(None, max_length=120)
+    default_privacy: AnyPrivacy | None = None
+    default_mode: Mode | None = None
+    default_strategy: StrategyName | None = None
+    use_memory: bool | None = None
+    auto_memory: Literal["off", "suggest", "auto"] | None = None
+    share_sensitive_memories: bool | None = None
+    retention_days: int | None = Field(None, ge=0, le=3650)  # 0 : conservation illimitée
+    notifications: bool | None = None
+
+
+class ProjectIn(In):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    description: str = Field("", max_length=5000)
+
+
+class ConversationIn(In):
+    title: Short | None = None
+    privacy_mode: Privacy = "memory"
+    operating_mode: Mode = "auto"
+    strategy: StrategyName = "balanced"
+    forced_model: str | None = Field(None, max_length=300)
+    budget_usd: Usd | None = None
+    context: str = Field("", max_length=20000)
+    project_id: uuid.UUID | None = None
+
+
+class ConversationPatch(In):
+    title: Short | None = None
+    privacy_mode: Privacy | None = None
+    operating_mode: Mode | None = None
+    strategy: StrategyName | None = None
+    forced_model: str | None = Field(None, max_length=300)
+    budget_usd: Usd | None = None
+    context: str | None = Field(None, max_length=20000)
+    project_id: uuid.UUID | None = None
+    pinned: bool | None = None
+    archived: bool | None = None
+
+
+class MessageIn(In):
+    content: Prompt
+    document_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    # Reprend la dernière question (nouvel essai) au lieu d'en ajouter une.
+    retry: bool = False
+    confirm_over_budget: bool = False
+
+
+class ImageIn(In):
+    mime: Literal["image/png", "image/jpeg", "image/gif", "image/webp"]
+    data_b64: str = Field(max_length=14_000_000)
+
+
+class TurnIn(In):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=200_000)
+
+
+class IncognitoIn(In):
+    """Le contexte vit dans l'appareil : le serveur le reçoit à chaque tour et n'en garde rien."""
+
+    content: Prompt
+    history: list[TurnIn] = Field(default_factory=list, max_length=200)
+    texts: list[dict[Literal["name", "text"], str]] = Field(default_factory=list, max_length=10)
+    images: list[ImageIn] = Field(default_factory=list, max_length=5)
+    strategy: StrategyName = "balanced"
+    operating_mode: Literal["chat", "auto"] = "auto"
+    forced_model: str | None = Field(None, max_length=300)
+    confirm_over_budget: bool = False
+
+
+class RouteIn(In):
+    prompt: Prompt
+    strategy: StrategyName = "balanced"
+    privacy: AnyPrivacy = "memory"
+    forced_model: str | None = None
+
+
+class ModelPatch(In):
+    enabled: bool
+
+
+class CredentialIn(In):
+    value: str = Field(min_length=8, max_length=500)
+
+
+class MemoryIn(In):
+    category: Category
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    sensitivity: Sensitivity = "normal"
+    local_only: bool = False
+    project_id: uuid.UUID | None = None
+
+
+class MemoryPatch(In):
+    category: Category | None = None
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None = None
+    sensitivity: Sensitivity | None = None
+    status: Literal["active", "archived"] | None = None
+    local_only: bool | None = None
+    project_id: uuid.UUID | None = None
+
+
+class MemoryImportIn(In):
+    memories: list[dict[str, Any]] = Field(max_length=2000)
+
+
+class BudgetIn(In):
+    monthly_usd: Usd | None = None
+    daily_usd: Usd | None = None
+    conversation_usd: Usd | None = None
+    mission_usd: Usd | None = None
+    on_limit: Literal["block", "confirm", "downgrade", "local_only"] = "block"
+
+
+class LimitsIn(In):
+    max_steps: int = Field(60, ge=3, le=300)
+    max_model_calls: int = Field(40, ge=2, le=200)
+    timeout_seconds: int = Field(1800, ge=60, le=14400)
+    max_corrections: int = Field(2, ge=0, le=4)
+
+
+class MissionIn(In):
+    objective: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=20000)]
+    title: Short | None = None
+    mode: Literal["agent", "mission"] = "mission"
+    privacy_mode: Privacy = "memory"
+    strategy: StrategyName = "balanced"
+    forced_model: str | None = Field(None, max_length=300)
+    project_id: uuid.UUID | None = None
+    budget_usd: Usd | None = None
+    require_plan_approval: bool = True
+    limits: LimitsIn = Field(default_factory=LimitsIn)
+
+
+class MissionPatch(In):
+    budget_usd: Usd | None = None
+    limits: LimitsIn | None = None
+
+
+class DecisionIn(In):
+    approve: bool
+    note: str = Field("", max_length=1000)
+
+
+class PermissionIn(In):
+    policy: Literal["allow", "ask", "deny"]
+
+
+class McpServerIn(In):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    url: str = Field(max_length=500, pattern=r"^https?://")
+    headers: dict[str, str] = Field(default_factory=dict)
+
+
+class McpServerPatch(In):
+    enabled: bool
+
+
+class ConversationImportIn(In):
+    format: Literal["nexus-conversation-v1"]
+    title: Short
+    privacy_mode: Privacy = "memory"
+    messages: list[TurnIn] = Field(max_length=5000)

@@ -7,12 +7,14 @@ import asyncio
 import time
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
 from app.billing import service as billing
 from app.core import telemetry
+from app.core.background import spawn
 from app.core.errors import BudgetBlocked, NexusError, NoModelAvailable
 from app.core.logging import error_info, log
 from app.database.session import session_maker
@@ -109,8 +111,12 @@ async def _plan(
         state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
     if state.remaining is not None and not ctx.confirm_over_budget:
         constraints.max_cost = state.remaining
-        if state.exhausted and state.policy == "local_only":
-            constraints.local_only = True
+        if state.exhausted and rules(ctx.privacy).external_models:
+            forced_local = any(m.id == ctx.forced_model and m.is_local for m in models)
+            if state.policy == "local_only":
+                constraints.local_only = True
+            elif state.policy in ("block", "confirm") and not forced_local:
+                raise _budget_error(state)
     try:
         decision = select(models, analysis, ctx.strategy, constraints, ctx.forced_model)
     except NoModelAvailable as exc:
@@ -225,22 +231,23 @@ async def run(
             if provider is None:
                 raise ProviderError(model.provider, "auth")
             request = ChatRequest(model.model_id, messages, tools or [], allowed, json_mode, policy.no_retention)
-            async for ev in provider.stream_chat(request):
-                if first_token is None:
-                    first_token = int((time.monotonic() - started) * 1000)
-                if isinstance(ev, TextDelta):
-                    text += ev.text
-                    yield ev
-                elif isinstance(ev, Usage):
-                    usage = ev
-                else:
-                    done = ev
+            async with aclosing(provider.stream_chat(request)) as stream:  # type: ignore[type-var]
+                async for ev in stream:
+                    if first_token is None:
+                        first_token = int((time.monotonic() - started) * 1000)
+                    if isinstance(ev, TextDelta):
+                        text += ev.text
+                        yield ev
+                    elif isinstance(ev, Usage):
+                        usage = ev
+                    else:
+                        done = ev
         except ProviderError as exc:
             error = exc
         except (asyncio.CancelledError, GeneratorExit):
             # Interruption par l'utilisateur : la dépense déjà engagée est tout de même comptée.
             settled = True
-            await asyncio.shield(
+            spawn(
                 _settle(ctx, analysis, record, model, usage=usage, success=True, latency_ms=first_token,
                         produced_chars=len(text))
             )  # fmt: skip

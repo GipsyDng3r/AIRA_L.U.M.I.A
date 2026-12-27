@@ -1,0 +1,442 @@
+"""Outils intégrés. Chacun déclare ses paramètres, ses permissions et son niveau de risque."""
+
+import ast
+import asyncio
+import base64
+import operator
+import re
+import smtplib
+import uuid
+from email.message import EmailMessage
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.core.config import get_settings
+from app.core.errors import NexusError
+from app.database.session import session_maker
+from app.documents.service import read_document, search_documents
+from app.memory.service import search_memories
+from app.providers.registry import http_client
+from app.tools.base import Risk, ToolContext, ToolSpec
+from app.tools.net import safe_get
+
+RESEARCH, DEV, ANALYST, CHECKER, PLANNER = (
+    "recherche", "developpeur", "analyste", "verificateur", "planificateur",
+)  # fmt: skip
+EVERYONE = frozenset({RESEARCH, DEV, ANALYST, CHECKER, PLANNER, "assistant"})
+
+
+def schema(required: list[str], **props: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+
+
+def string(description: str, max_length: int = 4000) -> dict[str, Any]:
+    return {"type": "string", "description": description, "minLength": 1, "maxLength": max_length}
+
+
+# --- Recherche Web -----------------------------------------------------------------------------------
+
+
+def search_unavailable() -> str | None:
+    s = get_settings()
+    if s.search_provider == "none":
+        return "aucun moteur de recherche n'est configuré"
+    if s.search_provider == "searxng":
+        return None if s.searxng_url else "SEARXNG_URL n'est pas défini"
+    return None if s.search_api_key else "SEARCH_API_KEY n'est pas défini"
+
+
+async def web_results(query: str, count: int = 6) -> list[dict[str, str]]:
+    s, client = get_settings(), http_client()
+    key = s.search_api_key.get_secret_value() if s.search_api_key else ""
+    try:
+        if s.search_provider == "tavily":
+            r = await client.post(
+                "https://api.tavily.com/search", json={"query": query, "max_results": count},
+                headers={"Authorization": f"Bearer {key}"}, timeout=30,
+            )  # fmt: skip
+            r.raise_for_status()
+            items = [(i["title"], i["url"], i.get("content", "")) for i in r.json()["results"]]
+        elif s.search_provider == "brave":
+            r = await client.get(
+                "https://api.search.brave.com/res/v1/web/search", params={"q": query, "count": count},
+                headers={"X-Subscription-Token": key}, timeout=30,
+            )  # fmt: skip
+            r.raise_for_status()
+            found = (r.json().get("web") or {}).get("results", [])
+            items = [(i["title"], i["url"], i.get("description", "")) for i in found]
+        else:
+            r = await client.get(
+                f"{(s.searxng_url or '').rstrip('/')}/search", params={"q": query, "format": "json"}, timeout=30
+            )
+            r.raise_for_status()
+            items = [(i["title"], i["url"], i.get("content", "")) for i in r.json()["results"][:count]]
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise NexusError("Le moteur de recherche ne répond pas correctement.") from exc
+    return [{"title": t, "url": u, "excerpt": re.sub(r"<[^>]+>", "", c)[:1200]} for t, u, c in items]
+
+
+async def web_search(ctx: ToolContext, a: dict[str, Any]) -> str:
+    results = await web_results(a["query"])
+    ctx.known_urls.update(r["url"] for r in results)
+    if not results:
+        return "Aucun résultat."
+    return "\n\n".join(f"[{i}] {r['title']}\n{r['url']}\n{r['excerpt']}" for i, r in enumerate(results, 1))
+
+
+class _Text(HTMLParser):
+    SKIP = {"script", "style", "noscript", "svg", "nav", "footer", "form"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.depth, self.parts = 0, []  # type: ignore[var-annotated]
+
+    def handle_starttag(self, tag: str, attrs: Any) -> None:
+        self.depth += tag in self.SKIP
+        if tag in ("p", "br", "li", "tr", "h1", "h2", "h3", "h4", "div"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self.SKIP and self.depth:
+            self.depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self.depth:
+            self.parts.append(data)
+
+
+async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
+    url, ctype, body = await safe_get(a["url"])
+    if "pdf" in ctype:
+        from app.documents.extract import extract
+
+        _, sections = await asyncio.to_thread(extract, "page.pdf", body)
+        text = "\n".join(f"[{s.location}] {s.text}" for s in sections)
+    elif ctype and not re.search(r"text|json|xml", ctype):
+        raise NexusError("Ce type de contenu n'est pas lisible.")
+    else:
+        text = body.decode("utf-8", "replace")
+        if "html" in ctype or "<html" in text[:500].lower():
+            parser = _Text()
+            parser.feed(text)
+            text = "".join(parser.parts)
+    text = re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*\n\s*", "\n\n", text)).strip()
+    return f"Source : {url}\n\n{text}"
+
+
+def fetch_risk(ctx: ToolContext, a: dict[str, Any]) -> Risk:
+    # Une URL forgée par le modèle peut servir à exfiltrer des données dans ses paramètres.
+    return "low" if a.get("url") in ctx.known_urls else "medium"
+
+
+# --- Documents et mémoire ----------------------------------------------------------------------------
+
+
+async def documents_search(ctx: ToolContext, a: dict[str, Any]) -> str:
+    async with session_maker()() as db:
+        hits = await search_documents(
+            db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8
+        )
+        await db.commit()
+    return "\n\n".join(
+        f"[{h['document']}, {h['location'] or 'extrait'} {h['position']}] (id {h['document_id']})\n{h['content']}"
+        for h in hits
+    ) or "Aucun passage pertinent dans la bibliothèque."
+
+
+async def document_read(ctx: ToolContext, a: dict[str, Any]) -> str:
+    try:
+        doc_id = uuid.UUID(a["document_id"])
+    except ValueError as exc:
+        raise NexusError("Identifiant de document invalide.") from exc
+    async with session_maker()() as db:
+        from app.documents.service import get_document
+        from app.privacy.policy import rules
+
+        doc = await get_document(db, ctx.user_id, doc_id)
+        if doc.local_only and rules(ctx.privacy).external_models:
+            raise NexusError("Ce document est réservé au mode 100 % local.")
+        parts = await read_document(db, ctx.user_id, doc_id, a.get("offset", 0), 10)
+    return "\n\n".join(f"[{p.position}] {p.content}" for p in parts) or "Fin du document."
+
+
+async def memory_search(ctx: ToolContext, a: dict[str, Any]) -> str:
+    async with session_maker()() as db:
+        found = await search_memories(
+            db, ctx.user_id, a["query"], privacy=ctx.privacy, include_sensitive=False, project_id=ctx.project_id
+        )
+        await db.commit()
+    return "\n".join(f"- ({m.category}) {m.content}" for m in found) or "Aucun souvenir pertinent."
+
+
+# --- Calcul ------------------------------------------------------------------------------------------
+
+OPS: dict[type, Any] = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.USub: operator.neg, ast.UAdd: operator.pos,
+}  # fmt: skip
+
+
+def evaluate(expression: str) -> float:
+    def walk(n: ast.AST) -> float:
+        if isinstance(n, ast.Expression):
+            return walk(n.body)
+        if isinstance(n, ast.Constant) and type(n.value) in (int, float):
+            return n.value  # type: ignore[return-value]
+        if isinstance(n, ast.BinOp) and type(n.op) is ast.Pow:
+            base, exp = walk(n.left), walk(n.right)
+            if abs(exp) > 200 or abs(base) > 1e6:
+                raise NexusError("Puissance trop grande.")
+            return base**exp
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS:
+            return OPS[type(n.op)](walk(n.left), walk(n.right))
+        if isinstance(n, ast.UnaryOp) and type(n.op) in OPS:
+            return OPS[type(n.op)](walk(n.operand))
+        raise NexusError("Seules les opérations arithmétiques sont acceptées.")
+
+    try:
+        return walk(ast.parse(expression, mode="eval"))
+    except (SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as exc:
+        raise NexusError("Calcul impossible.") from exc
+
+
+async def calculator(_: ToolContext, a: dict[str, Any]) -> str:
+    return str(evaluate(a["expression"]))
+
+
+# --- Espace de travail de la mission -----------------------------------------------------------------
+
+
+def inside(root: Path, relative: str) -> Path:
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or path == root:
+        raise NexusError("Chemin hors de l'espace de travail.")
+    return path
+
+
+def workspace_files(root: Path) -> dict[str, Path]:
+    return {
+        str(p.relative_to(root)): p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()
+    }
+
+
+async def workspace_list(ctx: ToolContext, _: dict[str, Any]) -> str:
+    files = workspace_files(ctx.workspace)
+    return "\n".join(f"{n} ({p.stat().st_size} o)" for n, p in files.items()) or "Espace de travail vide."
+
+
+async def workspace_read(ctx: ToolContext, a: dict[str, Any]) -> str:
+    path = inside(ctx.workspace, a["path"])
+    if not path.is_file():
+        raise NexusError("Fichier introuvable.")
+    return path.read_text(errors="replace")
+
+
+async def workspace_write(ctx: ToolContext, a: dict[str, Any]) -> str:
+    root = ctx.workspace
+    path = inside(root, a["path"])
+    if sum(p.stat().st_size for p in workspace_files(root).values()) + len(a["content"]) > 20_000_000:
+        raise NexusError("L'espace de travail est plein.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(a["content"])
+    return f"{a['path']} écrit ({len(a['content'])} caractères)."
+
+
+async def workspace_delete(ctx: ToolContext, a: dict[str, Any]) -> str:
+    path = inside(ctx.workspace, a["path"])
+    if not path.is_file():
+        raise NexusError("Fichier introuvable.")
+    path.unlink()
+    return f"{a['path']} supprimé."
+
+
+async def terminal_run(ctx: ToolContext, a: dict[str, Any]) -> str:
+    """Délègue à un conteneur séparé, sans réseau ni accès à l'hôte. Les fichiers font l'aller-retour."""
+    s, root = get_settings(), ctx.workspace
+    files = {n: base64.b64encode(p.read_bytes()).decode() for n, p in workspace_files(root).items()}
+    timeout = min(a.get("timeout", 60), 120)
+    try:
+        r = await http_client().post(
+            f"{(s.sandbox_url or '').rstrip('/')}/run",
+            json={"command": a["command"], "files": files, "timeout": timeout},
+            headers={"Authorization": f"Bearer {s.sandbox_token.get_secret_value() if s.sandbox_token else ''}"},
+            timeout=timeout + 150,
+        )
+        r.raise_for_status()
+        out = r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise NexusError("Le bac à sable ne répond pas.") from exc
+    for name, content in out.get("files", {}).items():
+        path = inside(root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(base64.b64decode(content))
+    for name in out.get("deleted", []):
+        inside(root, name).unlink(missing_ok=True)
+    return f"Code de sortie : {out['exit_code']}\n--- stdout\n{out['stdout']}\n--- stderr\n{out['stderr']}"
+
+
+# --- Services externes -------------------------------------------------------------------------------
+
+
+def github_unavailable() -> str | None:
+    return None if get_settings().github_token else "GITHUB_TOKEN n'est pas défini"
+
+
+async def _github(method: str, path: str, **kw: Any) -> httpx.Response:
+    token = get_settings().github_token
+    try:
+        r = await http_client().request(
+            method, f"https://api.github.com/{path}", timeout=30,
+            headers={"Authorization": f"Bearer {token.get_secret_value() if token else ''}",
+                     "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}, **kw,
+        )  # fmt: skip
+    except httpx.HTTPError as exc:
+        raise NexusError("GitHub est injoignable.") from exc
+    if r.status_code >= 400:
+        raise NexusError(f"GitHub a répondu {r.status_code}.")
+    return r
+
+
+REPO = {"type": "string", "pattern": r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", "description": "propriétaire/dépôt"}
+
+
+async def github_read(_: ToolContext, a: dict[str, Any]) -> str:
+    path = a.get("path", "").strip("/")
+    if ".." in path.split("/") or re.search(r"[?#%]", path):
+        raise NexusError("Chemin invalide.")
+    params = {"ref": a["ref"]} if a.get("ref") else {}
+    data = (await _github("GET", f"repos/{a['repository']}/contents/{path}", params=params)).json()
+    if isinstance(data, list):
+        return "\n".join(f"{i['type']:5} {i['path']} ({i['size']} o)" for i in data)
+    if data.get("encoding") != "base64":
+        raise NexusError("Fichier trop volumineux ou illisible.")
+    return base64.b64decode(data["content"]).decode(errors="replace")
+
+
+async def github_create_issue(_: ToolContext, a: dict[str, Any]) -> str:
+    r = await _github("POST", f"repos/{a['repository']}/issues", json={"title": a["title"], "body": a["body"]})
+    return f"Ticket créé : {r.json()['html_url']}"
+
+
+def smtp_unavailable() -> str | None:
+    s = get_settings()
+    return None if s.smtp_host and s.smtp_from else "l'envoi d'e-mails (SMTP) n'est pas configuré"
+
+
+async def email_send(_: ToolContext, a: dict[str, Any]) -> str:
+    s = get_settings()
+    msg = EmailMessage()
+    try:
+        msg["From"], msg["To"], msg["Subject"] = s.smtp_from, a["to"], a["subject"]
+    except ValueError as exc:
+        raise NexusError("Destinataire ou objet invalide.") from exc
+    msg.set_content(a["body"])
+
+    def send() -> None:
+        with smtplib.SMTP(s.smtp_host or "", s.smtp_port, timeout=30) as smtp:
+            smtp.starttls()
+            if s.smtp_username and s.smtp_password:
+                smtp.login(s.smtp_username, s.smtp_password.get_secret_value())
+            smtp.send_message(msg)
+
+    try:
+        await asyncio.to_thread(send)
+    except (OSError, smtplib.SMTPException) as exc:
+        raise NexusError("L'e-mail n'a pas pu être envoyé.") from exc
+    return f"E-mail envoyé à {a['to']}."
+
+
+def sandbox_unavailable() -> str | None:
+    s = get_settings()
+    return None if s.sandbox_url and s.sandbox_token else "le bac à sable n'est pas démarré"
+
+
+PATH = string("Chemin relatif dans l'espace de travail", 300)
+WORKERS = frozenset({DEV, ANALYST})
+BUILTIN: dict[str, ToolSpec] = {
+    t.name: t
+    for t in [
+        ToolSpec(
+            "web_search", "Recherche Web", "Cherche sur le Web et renvoie titres, adresses et extraits.",
+            schema(["query"], query=string("Requête", 400)), ["reseau"], "low", web_search,
+            "Un moteur doit être configuré.", True, True, frozenset({RESEARCH, DEV, "assistant"}), search_unavailable,
+        ),
+        ToolSpec(
+            "web_fetch", "Lecture d'une page Web", "Lit le texte d'une page Web ou d'un PDF public.",
+            schema(["url"], url=string("Adresse complète", 2000)), ["reseau"], "low", web_fetch,
+            "Validation requise si l'adresse ne vient ni de toi ni d'une recherche.", True, True,
+            frozenset({RESEARCH, DEV}), dynamic_risk=fetch_risk,
+        ),
+        ToolSpec(
+            "documents_search", "Recherche documentaire", "Cherche des passages dans les documents importés.",
+            schema(["query"], query=string("Question ou mots-clés", 1000)), ["documents:lire"], "low",
+            documents_search, agents=EVERYONE,
+        ),
+        ToolSpec(
+            "document_read", "Lecture d'un document", "Lit un document par tranches de 10 passages.",
+            schema(["document_id"], document_id=string("Identifiant", 36),
+                   offset={"type": "integer", "minimum": 0}), ["documents:lire"], "low", document_read,
+            agents=frozenset({RESEARCH, ANALYST, CHECKER}),
+        ),
+        ToolSpec(
+            "memory_search", "Consultation de la mémoire", "Cherche dans les souvenirs non sensibles.",
+            schema(["query"], query=string("Sujet", 500)), ["memoire:lire"], "low", memory_search,
+            agents=frozenset({RESEARCH, ANALYST, PLANNER}),
+        ),
+        ToolSpec(
+            "calculator", "Calculatrice", "Évalue une expression arithmétique (+ - * / // % **).",
+            schema(["expression"], expression=string("Expression", 300)), [], "low", calculator,
+            untrusted_output=False, agents=EVERYONE,
+        ),
+        ToolSpec(
+            "workspace_list", "Liste des fichiers", "Liste les fichiers de la mission.", schema([]),
+            ["fichiers:lire"], "low", workspace_list, agents=frozenset({DEV, ANALYST, CHECKER}),
+        ),
+        ToolSpec(
+            "workspace_read", "Lecture d'un fichier", "Lit un fichier de la mission.", schema(["path"], path=PATH),
+            ["fichiers:lire"], "low", workspace_read, agents=frozenset({DEV, ANALYST, CHECKER}),
+        ),
+        ToolSpec(
+            "workspace_write", "Écriture d'un fichier", "Crée ou remplace un fichier de la mission.",
+            schema(["path", "content"], path=PATH, content={"type": "string", "maxLength": 400_000}),
+            ["fichiers:ecrire"], "low", workspace_write, "Limité au dossier isolé de la mission.",
+            untrusted_output=False, agents=WORKERS,
+        ),
+        ToolSpec(
+            "workspace_delete", "Suppression d'un fichier", "Supprime un fichier de la mission.",
+            schema(["path"], path=PATH), ["fichiers:supprimer"], "high", workspace_delete,
+            "Validation obligatoire.", untrusted_output=False, agents=WORKERS,
+        ),
+        ToolSpec(
+            "terminal_run", "Terminal isolé", "Exécute une commande sh sur les fichiers de la mission, sans "
+            "réseau, dans un conteneur jetable (Python et outils Unix de base).",
+            schema(["command"], command=string("Commande", 4000),
+                   timeout={"type": "integer", "minimum": 1, "maximum": 120}),
+            ["terminal"], "medium", terminal_run, "Le bac à sable Docker doit être démarré.",
+            agents=frozenset({DEV, CHECKER}), unavailable=sandbox_unavailable,
+        ),
+        ToolSpec(
+            "github_read", "Lecture GitHub", "Lit un fichier ou liste un dossier d'un dépôt GitHub.",
+            schema(["repository"], repository=REPO, path={"type": "string", "maxLength": 500},
+                   ref={"type": "string", "maxLength": 200}), ["github:lire"], "low", github_read,
+            "GITHUB_TOKEN doit être défini.", True, True, frozenset({RESEARCH, DEV}), github_unavailable,
+        ),
+        ToolSpec(
+            "github_create_issue", "Création d'un ticket GitHub", "Publie un ticket dans un dépôt GitHub.",
+            schema(["repository", "title", "body"], repository=REPO, title=string("Titre", 250),
+                   body=string("Contenu", 20000)), ["github:ecrire"], "high", github_create_issue,
+            "Validation obligatoire.", True, True, frozenset({DEV}), github_unavailable,
+        ),
+        ToolSpec(
+            "email_send", "Envoi d'un e-mail", "Envoie un e-mail en texte simple.",
+            schema(["to", "subject", "body"],
+                   to={"type": "string", "pattern": r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$"},
+                   subject=string("Objet", 200), body=string("Message", 20000)),
+            ["email:envoyer"], "high", email_send, "Validation obligatoire.", True, False,
+            frozenset({DEV, ANALYST}), smtp_unavailable,
+        ),
+    ]
+}  # fmt: skip

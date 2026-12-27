@@ -114,7 +114,7 @@ async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
     for name, models in listed.items():
         ready = finalize(models, catalog)
         for m in ready:
-            values = {
+            values: dict[str, Any] = {
                 "provider": m.provider, "model_id": m.model_id, "name": m.name[:260],
                 "capabilities": sorted(m.capabilities), "modalities": sorted(m.modalities),
                 "context_window": m.context_window, "max_output": m.max_output,

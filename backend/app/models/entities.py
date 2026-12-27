@@ -7,8 +7,18 @@ from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
-    BigInteger, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
-    func, text,
+    BigInteger,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -333,6 +343,3 @@ class AuditLog(Base):
     outcome: Mapped[str] = mapped_column(String(20), default="ok")
     data: Mapped[dict[str, Any]] = mapped_column(default=dict)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-
-
-__all__ = [n for n, v in list(globals().items()) if isinstance(v, type) and issubclass(v, Base)]
