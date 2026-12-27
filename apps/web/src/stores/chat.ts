@@ -1,0 +1,204 @@
+/** Réponses en cours et conversation incognito. Rien ici n'est écrit sur l'appareil. */
+import { create } from "zustand";
+import { t } from "@/i18n";
+import { ApiError, stream } from "@/lib/api";
+import { queryClient } from "@/lib/query";
+import type { BudgetState, ConversationDetail, Message, MessageMeta, Mode, Routing, Strategy } from "@/lib/types";
+
+export const INCOGNITO = "incognito";
+
+export interface Live {
+  text: string;
+  routing: Routing | null;
+  notes: string[];
+  controller: AbortController;
+  missionId: string | null;
+}
+export interface Failure {
+  code: string;
+  message: string;
+  alternative?: { id: string; name: string } | null;
+}
+export interface IncognitoFile {
+  name: string;
+  kind: string;
+  text?: string;
+  mime?: string;
+  data_b64?: string;
+}
+interface Incognito {
+  messages: Message[];
+  files: IncognitoFile[];
+  mode: Extract<Mode, "chat" | "auto">;
+  strategy: Strategy;
+  forced_model: string | null;
+}
+interface ChatState {
+  live: Record<string, Live>;
+  failures: Record<string, Failure | undefined>;
+  budget: BudgetState | null;
+  incognito: Incognito;
+  setIncognito: (patch: Partial<Incognito>) => void;
+  send: (id: string, content: string, options?: SendOptions) => Promise<void>;
+  sendIncognito: (content: string, options?: Pick<SendOptions, "retry" | "confirm_over_budget">) => Promise<void>;
+  stop: (id: string) => void;
+  clearFailure: (id: string) => void;
+  clearIncognito: () => void;
+  reset: () => void;
+}
+interface SendOptions {
+  document_ids?: string[];
+  attachments?: Message["attachments"];
+  retry?: boolean;
+  confirm_over_budget?: boolean;
+}
+
+const emptyIncognito = (): Incognito => ({ messages: [], files: [], mode: "auto", strategy: "balanced", forced_model: null });
+
+export const localMessage = (role: Message["role"], content: string, extra: Partial<Message> = {}): Message => ({
+  id: crypto.randomUUID(),
+  role,
+  content,
+  status: "complete",
+  attachments: [],
+  meta: {},
+  created_at: new Date().toISOString(),
+  ...extra,
+});
+
+export const useChat = create<ChatState>((set, get) => {
+  const patchLive = (id: string, patch: Partial<Live>) => {
+    const live = get().live[id];
+    if (live) set({ live: { ...get().live, [id]: { ...live, ...patch } } });
+  };
+  const finish = (id: string) => {
+    const live = { ...get().live };
+    delete live[id];
+    set({ live });
+  };
+  const fail = (id: string, e: unknown) => {
+    const failure: Failure =
+      e instanceof ApiError
+        ? { code: e.code, message: e.message, alternative: e.details.alternative as Failure["alternative"] }
+        : { code: "erreur", message: t("Une erreur inattendue est survenue.") };
+    set({ failures: { ...get().failures, [id]: failure } });
+  };
+
+  /** Lit le flux commun aux deux types de conversation. Renvoie la réponse finale, ou null si interrompue. */
+  async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta } | null> {
+    const controller = new AbortController();
+    set({
+      live: { ...get().live, [id]: { text: "", routing: null, notes: [], controller, missionId: null } },
+      failures: { ...get().failures, [id]: undefined },
+    });
+    let text = "";
+    for await (const { event, data } of stream(path, body, controller.signal)) {
+      const notes = get().live[id]?.notes ?? [];
+      if (event === "delta") {
+        text += (data as { text: string }).text;
+        patchLive(id, { text });
+      } else if (event === "routing") patchLive(id, { routing: data as Routing });
+      else if (event === "memory")
+        patchLive(id, { notes: [...notes, t("{n} souvenir(s) consulté(s)", { n: (data as { count: number }).count })] });
+      else if (event === "sources")
+        patchLive(id, { notes: [...notes, t("{n} source(s) Web", { n: (data as { urls: string[] }).urls.length })] });
+      else if (event === "escalation") {
+        const e = data as { reason: string; from: string; routing: Routing };
+        text = "";
+        patchLive(id, { text, routing: e.routing, notes: [...notes, t("{model} remplacé : {reason}", { model: e.from, reason: e.reason })] });
+      } else if (event === "mission") patchLive(id, { missionId: (data as { id: string }).id });
+      else if (event === "message") void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      else if (event === "error") {
+        const e = data as { code: string; message: string; details: Record<string, unknown> };
+        throw new ApiError(400, e.code, e.message, e.details);
+      } else if (event === "done") {
+        const d = data as { meta: MessageMeta; budget: BudgetState };
+        set({ budget: d.budget });
+        return { text, meta: d.meta };
+      }
+    }
+    return null;
+  }
+
+  return {
+    live: {},
+    failures: {},
+    budget: null,
+    incognito: emptyIncognito(),
+    setIncognito: (patch) => set({ incognito: { ...get().incognito, ...patch } }),
+    clearFailure: (id) => set({ failures: { ...get().failures, [id]: undefined } }),
+    stop: (id) => get().live[id]?.controller.abort(),
+
+    send: async (id, content, options = {}) => {
+      if (get().live[id]) return;
+      const { attachments = [], ...rest } = options;
+      const key = ["conversation", id];
+      queryClient.setQueryData<ConversationDetail>(key, (c) => {
+        if (!c) return c;
+        if (!options.retry) return { ...c, messages: [...c.messages, localMessage("user", content, { attachments })] };
+        const last = c.messages.findLastIndex((m) => m.role === "user");
+        return { ...c, messages: c.messages.slice(0, last + 1) };
+      });
+      try {
+        await consume(id, `/conversations/${id}/messages`, { content, ...rest });
+      } catch (e) {
+        if (!get().live[id]?.controller.signal.aborted) fail(id, e);
+        // Le serveur enregistre la réponse partielle juste après la coupure.
+        else await new Promise((done) => setTimeout(done, 500));
+      } finally {
+        await queryClient.invalidateQueries({ queryKey: key });
+        finish(id);
+        for (const k of ["conversations", "usage", "alerts", "missions"]) void queryClient.invalidateQueries({ queryKey: [k] });
+      }
+    },
+
+    sendIncognito: async (content, options = {}) => {
+      if (get().live[INCOGNITO]) return;
+      let { messages } = get().incognito;
+      if (options.retry) {
+        const last = messages.findLastIndex((m) => m.role === "user");
+        content = messages[last]?.content ?? content;
+        messages = messages.slice(0, last);
+      }
+      const history = messages.filter((m) => m.content).map(({ role, content }) => ({ role, content }));
+      const shown = [...messages, localMessage("user", content)];
+      get().setIncognito({ messages: shown });
+      const { files, mode, strategy, forced_model } = get().incognito;
+      const session = shown[0]?.id;
+      const append = (m: Message) => {
+        // La session a pu être effacée pendant la réponse : ne rien y remettre.
+        if (get().incognito.messages[0]?.id === session) get().setIncognito({ messages: [...get().incognito.messages, m] });
+      };
+      try {
+        const result = await consume(INCOGNITO, "/incognito/messages", {
+          content,
+          history,
+          texts: files.filter((f) => f.text).map((f) => ({ name: f.name, text: f.text })),
+          images: files.filter((f) => f.data_b64).map((f) => ({ mime: f.mime, data_b64: f.data_b64 })),
+          operating_mode: mode,
+          strategy,
+          forced_model,
+          confirm_over_budget: options.confirm_over_budget ?? false,
+        });
+        if (result) append(localMessage("assistant", result.text, { meta: result.meta }));
+      } catch (e) {
+        const live = get().live[INCOGNITO];
+        if (live?.controller.signal.aborted) {
+          if (live.text) append(localMessage("assistant", live.text, { status: "interrupted", meta: { routing: live.routing } }));
+        } else fail(INCOGNITO, e);
+      } finally {
+        finish(INCOGNITO);
+        void queryClient.invalidateQueries({ queryKey: ["usage"] });
+      }
+    },
+
+    clearIncognito: () => {
+      get().live[INCOGNITO]?.controller.abort();
+      set({ incognito: emptyIncognito(), failures: { ...get().failures, [INCOGNITO]: undefined } });
+    },
+    reset: () => {
+      for (const l of Object.values(get().live)) l.controller.abort();
+      set({ live: {}, failures: {}, budget: null, incognito: emptyIncognito() });
+    },
+  };
+});

@@ -15,7 +15,8 @@ def get_redis() -> Redis:
     global _client
     if _client is None:
         _client = Redis.from_url(
-            get_settings().redis_url.get_secret_value(), decode_responses=True, socket_connect_timeout=3
+            get_settings().redis_url.get_secret_value(), decode_responses=True, socket_connect_timeout=3,
+            socket_timeout=15,  # doit dépasser l'attente de BLPOP dans le worker
         )
     return _client
 
