@@ -50,6 +50,7 @@ class Upstream:
         self.catalog = list(CATALOG)
         self.local = {"models": []}
         self.down: set[str] = set()
+        self.bad_key = False
 
     def queue(self, *replies):
         self.replies.extend(r if isinstance(r, Reply) else Reply(r) for r in replies)
@@ -70,6 +71,8 @@ class Upstream:
             raise httpx.ConnectError("panne simulée", request=request)
         if host == "127.0.0.1":
             return self.ollama(path, body)
+        if path == "/api/v1/key":
+            return httpx.Response(401 if self.bad_key else 200, json={"data": {}})
         if path == "/api/v1/models":
             return httpx.Response(200, json={"data": self.catalog})
         if path == "/v1/models" and "anthropic" in host:

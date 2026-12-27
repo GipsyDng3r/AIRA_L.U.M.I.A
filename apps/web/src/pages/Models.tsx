@@ -1,0 +1,197 @@
+import { KeyRound, RefreshCw, Trash2 } from "lucide-react";
+import { useDeferredValue, useState } from "react";
+import { Page } from "@/components/layout/Shell";
+import { Button, IconButton } from "@/components/ui/button";
+import { Badge, Empty, Load, Notice, Section } from "@/components/ui/display";
+import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
+import { Confirm, Dialog } from "@/components/ui/overlay";
+import { priceText, useModels } from "@/features/chat/pickers";
+import { compact, money, plural, t, when } from "@/i18n";
+import { api } from "@/lib/api";
+import { useAct, useGet } from "@/lib/hooks";
+import { privacies, providerLabels, strategies } from "@/lib/labels";
+import type { Model, Privacy, PrivacyStatus, Routing, Strategy } from "@/lib/types";
+import { useSession } from "@/stores/session";
+import { useUi } from "@/stores/ui";
+
+interface Provider {
+  name: string;
+  configured: boolean;
+  models: number;
+  is_local: boolean;
+  source: "interface" | "serveur" | null;
+}
+type Report = Record<string, { configured: boolean; ok: boolean; models: number; error?: string }>;
+
+const keyPages: Record<string, string> = {
+  openrouter: "https://openrouter.ai/keys",
+  anthropic: "https://console.anthropic.com/settings/keys",
+  openai: "https://platform.openai.com/api-keys",
+  gemini: "https://aistudio.google.com/apikey",
+};
+
+async function refreshModels(only?: string) {
+  const report = await api.post<Report>("/models/refresh");
+  const failed = Object.entries(report).filter(([n, r]) => r.configured && !r.ok && (!only || n === only));
+  if (failed.length) throw new Error(failed.map(([n, r]) => `${providerLabels[n] ?? n} : ${r.error}`).join(" "));
+  const total = Object.values(report).reduce((sum, r) => sum + r.models, 0);
+  useUi.getState().toast(t("{n} modèles disponibles.", { n: total }), "good");
+}
+
+function KeyDialog({ name, onClose }: { name: string; onClose: () => void }) {
+  const [value, setValue] = useState("");
+  const label = providerLabels[name]!;
+  const save = useAct(async () => {
+    await api.put(`/providers/${name}/credential`, { value });
+    await refreshModels(name);
+  }, ["providers", "models", "privacy"]);
+  return (
+    <Dialog open onOpenChange={onClose} title={t("Clé {name}", { name: label })} description={t("La clé est envoyée à ton serveur, qui la chiffre. Elle n'est jamais renvoyée à l'interface.")} footer={<Button type="submit" form="key" busy={save.isPending} disabled={value.trim().length < 8}>{t("Enregistrer et vérifier")}</Button>}>
+      <form id="key" onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(undefined, { onSuccess: onClose });
+      }}>
+        <Field label={t("Clé d'API")} hint={<a href={keyPages[name]} target="_blank" rel="noopener noreferrer" className="text-secondary underline underline-offset-3">{t("Créer une clé chez {name}", { name: label })}</a>}>
+          <Input type="password" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" autoFocus />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+function Providers({ admin }: { admin: boolean }) {
+  const providers = useGet<Provider[]>(["providers"], "/providers");
+  const privacy = useGet<PrivacyStatus>(["privacy"], "/privacy/status");
+  const [editing, setEditing] = useState<string | null>(null);
+  const remove = useAct(async (name: string) => {
+    await api.delete(`/providers/${name}/credential`);
+    await api.post("/models/refresh");
+  }, ["providers", "models"], t("Clé supprimée."));
+  return (
+    <Section title={t("Fournisseurs")} description={t("OpenRouter suffit : une seule clé donne accès aux modèles de tous les grands fournisseurs. Les clés directes sont facultatives.")}>
+      <Load query={providers}>
+        {(list) => (
+          <ul className="divide-y divide-border">
+            {[...list].sort((a, b) => Number(b.name === "openrouter") - Number(a.name === "openrouter")).map((p) => (
+              <li key={p.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {providerLabels[p.name] ?? p.name}
+                    {p.name === "openrouter" && <Badge tone="primary">{t("Passerelle principale")}</Badge>}
+                    {p.is_local && <Badge tone="good">{t("Local")}</Badge>}
+                  </p>
+                  <p className="text-[13px] text-muted">
+                    {p.is_local && !privacy.data?.local.ready ? privacy.data?.local.reason
+                      : p.configured ? (p.models ? plural(p.models, "modèle", "modèles") : t("Configuré, aucun modèle chargé"))
+                      : t("Non configuré")}
+                    {p.source === "serveur" && !p.is_local && ` ${t("(clé définie dans le fichier .env du serveur)")}`}
+                  </p>
+                </div>
+                {admin && !p.is_local && (
+                  <>
+                    <Button size="sm" variant={p.configured || p.name !== "openrouter" ? "outline" : "primary"} onClick={() => setEditing(p.name)}><KeyRound />{p.configured ? t("Remplacer la clé") : t("Ajouter une clé")}</Button>
+                    {p.source === "interface" && (
+                      <Confirm title={t("Supprimer la clé {name} ?", { name: providerLabels[p.name]! })} description={t("Ses modèles ne seront plus utilisables. La clé reste valide chez le fournisseur tant que tu ne l'y révoques pas.")} action={t("Supprimer")} onConfirm={() => remove.mutateAsync(p.name)}>
+                        <IconButton label={t("Supprimer la clé")}><Trash2 /></IconButton>
+                      </Confirm>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Load>
+      {!admin && <p className="mt-2 text-[13px] text-muted">{t("Seul un administrateur peut modifier les clés.")}</p>}
+      {editing && <KeyDialog name={editing} onClose={() => setEditing(null)} />}
+    </Section>
+  );
+}
+
+function RouterPreview() {
+  const [prompt, setPrompt] = useState("");
+  const [strategy, setStrategy] = useState<Strategy>("balanced");
+  const [privacy, setPrivacy] = useState<Privacy>("memory");
+  const run = useAct(() => api.post<Routing>("/router/preview", { prompt, strategy, privacy }), []);
+  const r = run.data;
+  return (
+    <Section title={t("Essayer le routeur")} description={t("Montre quel modèle serait choisi et pourquoi. Aucun modèle n'est appelé, rien n'est facturé.")}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        run.mutate();
+      }}>
+        <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label={t("Demande à tester")} placeholder={t("Par exemple : corrige cette fonction Python qui boucle sans fin")} className="min-h-20" />
+        <div className="flex flex-wrap gap-3">
+          <Select value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)} aria-label={t("Stratégie de coût")} className="basis-40">{strategies.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</Select>
+          <Select value={privacy} onChange={(e) => setPrivacy(e.target.value as Privacy)} aria-label={t("Confidentialité")} className="basis-40">{privacies.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select>
+          <Button type="submit" variant="outline" busy={run.isPending} disabled={!prompt.trim()}>{t("Voir le choix")}</Button>
+        </div>
+      </form>
+      {r && (
+        <div className="mt-4 rounded-lg bg-raised p-4 text-sm">
+          <p className="font-medium">{r.model_name} <span className="font-normal text-muted">{t("pour une demande « {task} »", { task: r.task_label })}</span></p>
+          <ul className="mt-2 list-disc space-y-0.5 pl-4 text-muted">{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
+          <p className="mt-2 text-muted">{t("Coût estimé : {x}", { x: money(r.estimated_cost) })}{r.alternative && t(". Autre possibilité : {name}", { name: r.alternative.name })}</p>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+const SHOWN = 60;
+const capabilityLabels: Record<string, string> = { vision: t("Vision"), tools: t("Outils"), reasoning: t("Raisonnement"), json: t("Sortie structurée") };
+
+export default function Models() {
+  const admin = useSession((s) => s.user!.role === "admin");
+  const models = useModels();
+  const [q, setQ] = useState("");
+  const [provider, setProvider] = useState("");
+  const query = useDeferredValue(q.toLowerCase().trim());
+  const refresh = useAct(() => refreshModels(), ["models", "providers", "privacy"]);
+  const toggle = useAct((m: Model) => api.patch(`/models/${m.id}`, { enabled: !m.enabled }), ["models"]);
+  const age = models.data?.age_minutes;
+  return (
+    <Page title={t("Modèles IA")} description={age != null ? t("Catalogue et tarifs relevés {x} auprès des fournisseurs.", { x: when(new Date(models.dataUpdatedAt - age * 60_000).toISOString()) }) : undefined} action={admin && <Button variant="outline" size="sm" busy={refresh.isPending} onClick={() => refresh.mutate()}><RefreshCw />{t("Actualiser")}</Button>}>
+      <Providers admin={admin} />
+      <RouterPreview />
+      <Section title={t("Catalogue")} description={t("Le routeur n'utilise que les modèles activés.")}>
+        <div className="mb-3 flex flex-wrap gap-3">
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Chercher un modèle")} aria-label={t("Chercher un modèle")} className="min-w-0 flex-1 basis-60" />
+          <Select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label={t("Fournisseur")} className="basis-48">
+            <option value="">{t("Tous les fournisseurs")}</option>
+            {[...new Set(models.data?.items.map((m) => m.provider))].map((p) => <option key={p} value={p}>{providerLabels[p] ?? p}</option>)}
+          </Select>
+        </div>
+        <Load query={models}>
+          {({ items }) => {
+            const found = items.filter((m) => (!provider || m.provider === provider) && `${m.name} ${m.id}`.toLowerCase().includes(query));
+            if (!items.length) return <Empty title={t("Aucun modèle")}>{t("Ajoute une clé OpenRouter ci-dessus pour charger le catalogue.")}</Empty>;
+            if (!found.length) return <Empty title={t("Aucun modèle ne correspond")} />;
+            return (
+              <>
+                <ul className="divide-y divide-border">
+                  {found.slice(0, SHOWN).map((m) => (
+                    <li key={m.id} className="flex items-start gap-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium break-words">{m.name}</p>
+                        <p className="text-[13px] text-muted">
+                          {[providerLabels[m.provider] ?? m.provider, priceText(m), m.context_window && t("contexte {n}", { n: compact(m.context_window) }), m.latency_ms && t("{n} s en moyenne", { n: (m.latency_ms / 1000).toFixed(1).replace(".", ",") })].filter(Boolean).join(". ")}
+                        </p>
+                        <p className="mt-1 flex flex-wrap gap-1.5">
+                          <Badge title={m.quality_source === "benchmark" ? t("D'après des évaluations publiques") : t("Estimation interne, à prendre avec prudence")}>{m.quality_source === "benchmark" ? t("Qualité {n}/100", { n: Math.round(m.quality * 100) }) : t("Qualité estimée {n}/100", { n: Math.round(m.quality * 100) })}</Badge>
+                          {m.capabilities.filter((c) => capabilityLabels[c]).map((c) => <Badge key={c}>{capabilityLabels[c]}</Badge>)}
+                        </p>
+                      </div>
+                      <Switch checked={m.enabled} disabled={!admin || toggle.isPending} onCheckedChange={() => toggle.mutate(m)} aria-label={t("Activer {name}", { name: m.name })} />
+                    </li>
+                  ))}
+                </ul>
+                {found.length > SHOWN && <Notice className="mt-3">{t("{n} autres modèles : précise ta recherche.", { n: found.length - SHOWN })}</Notice>}
+              </>
+            );
+          }}
+        </Load>
+      </Section>
+    </Page>
+  );
+}

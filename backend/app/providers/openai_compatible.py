@@ -145,9 +145,6 @@ class OpenRouterProvider(OpenAICompatible):
     name = "openrouter"
     max_tokens_field = "max_tokens"
 
-    def headers(self) -> dict[str, str]:
-        return {**super().headers(), "X-Title": "NEXUS AI"}
-
     def payload(self, req: ChatRequest) -> dict[str, Any]:
         body = super().payload(req)
         if req.no_retention:
@@ -155,6 +152,8 @@ class OpenRouterProvider(OpenAICompatible):
         return body
 
     async def list_models(self) -> list[ModelInfo]:
+        if self.api_key:
+            await self._get("/key")  # le catalogue est public : sans cet appel, une clé refusée passerait inaperçue
         data = await self._get("/models")
         return [m for raw in data.get("data", []) if (m := self.parse_model(raw))]
 

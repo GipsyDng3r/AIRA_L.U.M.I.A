@@ -21,7 +21,7 @@ const media = window.matchMedia("(prefers-color-scheme: light)");
 function applyTheme(theme: Theme) {
   const light = theme === "light" || (theme === "system" && media.matches);
   document.documentElement.classList.toggle("dark", !light);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f6f6fa" : "#09090d");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f7f5f0" : "#09090d");
 }
 
 let toastId = 0;

@@ -26,3 +26,5 @@ apps/android/app/src/main/assets/public/
 *.aab
 .DS_Store
 .idea/
+test-results/
+playwright-report/

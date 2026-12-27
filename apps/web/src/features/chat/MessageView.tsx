@@ -1,0 +1,133 @@
+import { useQuery } from "@tanstack/react-query";
+import { FileText, Info, LoaderCircle, RotateCcw } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { Link } from "react-router";
+import { IconButton } from "@/components/ui/button";
+import { Badge } from "@/components/ui/display";
+import { Popover } from "@/components/ui/overlay";
+import { money, number, t, time } from "@/i18n";
+import { api } from "@/lib/api";
+import { providerLabels } from "@/lib/labels";
+import type { Attachment, CostStatus, Message, MessageMeta, Routing } from "@/lib/types";
+import type { Live } from "@/stores/chat";
+import { CopyButton, Markdown } from "./Markdown";
+
+export function costText(cost: number | null | undefined, status: CostStatus | undefined): string {
+  if (status === "local") return t("gratuit, modèle local");
+  if (cost == null || status === "unknown") return t("coût inconnu");
+  return status === "confirmed" ? t("{x} confirmé", { x: money(cost) }) : t("{x} estimé", { x: money(cost) });
+}
+
+function ImageAttachment({ file }: { file: Attachment }) {
+  const { data } = useQuery({ queryKey: ["image", file.id], queryFn: () => api.blob(`/documents/${file.id}/image`), staleTime: Infinity });
+  const url = useMemo(() => (data ? URL.createObjectURL(data) : null), [data]);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  return url ? <img src={url} alt={file.name} className="max-h-60 max-w-full rounded-lg border border-border" /> : <FileChip name={file.name} />;
+}
+
+export const FileChip = ({ name, children }: { name: string; children?: React.ReactNode }) => (
+  <span className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[13px]">
+    <FileText className="size-3.5 shrink-0 text-muted" aria-hidden />
+    <span className="truncate">{name}</span>
+    {children}
+  </span>
+);
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-0.5">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-right break-words">{children}</dd>
+    </div>
+  );
+}
+
+function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
+  const sources = meta.document_sources ?? [];
+  const web = (meta.web_sources ?? []).filter((u) => /^https?:\/\//.test(u));
+  return (
+    <div className="space-y-3 p-2 text-[13px]">
+      <dl>
+        <Row label={t("Modèle")}>{routing.model_name}</Row>
+        <Row label={t("Fournisseur")}>{providerLabels[routing.provider] ?? routing.provider}</Row>
+        <Row label={t("Demande reconnue")}>{routing.task_label}</Row>
+        <Row label={t("Coût")}>{costText(meta.cost_usd, meta.cost_status)}</Row>
+        {meta.input_tokens != null && <Row label={t("Tokens")}>{t("{a} lus, {b} écrits", { a: number(meta.input_tokens), b: number(meta.output_tokens ?? 0) })}</Row>}
+        {!!meta.memories?.length && <Row label={t("Souvenirs utilisés")}><Link to="/memoire" className="text-secondary underline">{meta.memories.length}</Link></Row>}
+      </dl>
+      <div>
+        <h3 className="mb-1 font-medium">{routing.forced ? t("Modèle choisi par toi") : t("Pourquoi ce modèle")}</h3>
+        <ul className="list-disc space-y-0.5 pl-4 text-muted">{routing.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      </div>
+      {(meta.attempts?.length ?? 0) > 1 && (
+        <div>
+          <h3 className="mb-1 font-medium">{t("Tentatives")}</h3>
+          <ul className="space-y-0.5 text-muted">
+            {meta.attempts!.map((a, i) => <li key={i}>{a.model} : {a.reason ?? t("réponse retenue")} ({money(a.cost_usd)})</li>)}
+          </ul>
+        </div>
+      )}
+      {sources.length > 0 && (
+        <div>
+          <h3 className="mb-1 font-medium">{t("Documents consultés")}</h3>
+          <ul className="space-y-0.5 text-muted">{sources.map((s, i) => <li key={i}>{[s.document, s.location].filter(Boolean).join(", ")}</li>)}</ul>
+        </div>
+      )}
+      {web.length > 0 && (
+        <div>
+          <h3 className="mb-1 font-medium">{t("Sources Web")}</h3>
+          <ul className="space-y-0.5">{web.map((u) => <li key={u} className="truncate"><a href={u} target="_blank" rel="noopener noreferrer" className="text-secondary underline">{u}</a></li>)}</ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MessageView({ message: m, onRetry }: { message: Message; onRetry?: () => void }) {
+  if (m.role === "user")
+    return (
+      <article aria-label={t("Ta question")} className="flex flex-col items-end gap-2">
+        {m.attachments.length > 0 && (
+          <div className="flex max-w-full flex-wrap justify-end gap-2">
+            {m.attachments.map((a) => (a.kind === "image" ? <ImageAttachment key={a.id} file={a} /> : <FileChip key={a.id} name={a.name} />))}
+          </div>
+        )}
+        <div className="bubble mb-3 max-w-[88%] px-4 py-2.5 break-words whitespace-pre-wrap">{m.content}</div>
+      </article>
+    );
+  const routing = m.meta.routing;
+  return (
+    <article aria-label={t("Réponse")}>
+      {m.content && <Markdown>{m.content}</Markdown>}
+      {m.status === "interrupted" && <Badge tone="warn" className="mt-2">{t("Réponse interrompue")}</Badge>}
+      {m.status === "error" && m.meta.error && <p className="mt-2 text-sm text-danger">{m.meta.error}</p>}
+      <footer className="mt-1.5 -ml-2 flex flex-wrap items-center gap-x-1 text-[13px] text-muted">
+        {m.content && <CopyButton text={() => m.content} />}
+        {onRetry && <IconButton label={t("Refaire la réponse")} onClick={onRetry}><RotateCcw /></IconButton>}
+        {routing && (
+          <Popover trigger={<button type="button" className="inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-left hover:bg-raised hover:text-foreground"><Info className="size-3.5 shrink-0" aria-hidden /><span>{routing.model_name}, {costText(m.meta.cost_usd, m.meta.cost_status)}</span></button>}>
+            <Details meta={m.meta} routing={routing} />
+          </Popover>
+        )}
+        {m.meta.mission_id && <Link to={`/missions/${m.meta.mission_id}`} className="rounded-lg px-2 py-1.5 hover:bg-raised hover:text-foreground">{t("Voir la mission")}</Link>}
+        <span className="px-2">{time(m.created_at)}</span>
+      </footer>
+    </article>
+  );
+}
+
+export function LiveView({ live }: { live: Live }) {
+  return (
+    <article aria-label={t("Réponse en cours")} aria-busy>
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
+        <span className="inline-flex items-center gap-2">
+          <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />
+          {live.routing ? t("{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
+        </span>
+        {live.notes.map((n, i) => <span key={i}>{n}</span>)}
+        {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}
+      </div>
+      {live.text && <Markdown>{live.text}</Markdown>}
+    </article>
+  );
+}

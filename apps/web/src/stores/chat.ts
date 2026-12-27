@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { t } from "@/i18n";
 import { ApiError, stream } from "@/lib/api";
 import { queryClient } from "@/lib/query";
-import type { BudgetState, ConversationDetail, Message, MessageMeta, Mode, Routing, Strategy } from "@/lib/types";
+import type { BudgetState, ConversationDetail, Message, MessageMeta, Mode, Privacy, Routing, Strategy } from "@/lib/types";
 
 export const INCOGNITO = "incognito";
 
@@ -12,12 +12,24 @@ export interface Live {
   routing: Routing | null;
   notes: string[];
   controller: AbortController;
-  missionId: string | null;
+  accepted: boolean;
 }
 export interface Failure {
   code: string;
   message: string;
   alternative?: { id: string; name: string } | null;
+  /** Question à renvoyer. `accepted` : le serveur l'a déjà enregistrée, il suffit de la reprendre. */
+  content: string;
+  options: SendOptions;
+  accepted: boolean;
+}
+/** Réglages de la prochaine conversation, avant son premier message. */
+export interface Draft {
+  privacy: Privacy;
+  mode: Mode;
+  strategy: Strategy;
+  forced_model: string | null;
+  project_id: string | null;
 }
 export interface IncognitoFile {
   name: string;
@@ -37,16 +49,20 @@ interface ChatState {
   live: Record<string, Live>;
   failures: Record<string, Failure | undefined>;
   budget: BudgetState | null;
+  draft: Draft | null;
+  setDraft: (draft: Draft | null) => void;
   incognito: Incognito;
   setIncognito: (patch: Partial<Incognito>) => void;
   send: (id: string, content: string, options?: SendOptions) => Promise<void>;
   sendIncognito: (content: string, options?: Pick<SendOptions, "retry" | "confirm_over_budget">) => Promise<void>;
+  /** Reprend la question qui a échoué, en l'envoyant de nouveau seulement si le serveur ne l'a jamais reçue. */
+  retry: (id: string, confirm_over_budget?: boolean) => Promise<void>;
   stop: (id: string) => void;
   clearFailure: (id: string) => void;
   clearIncognito: () => void;
   reset: () => void;
 }
-interface SendOptions {
+export interface SendOptions {
   document_ids?: string[];
   attachments?: Message["attachments"];
   retry?: boolean;
@@ -56,7 +72,7 @@ interface SendOptions {
 const emptyIncognito = (): Incognito => ({ messages: [], files: [], mode: "auto", strategy: "balanced", forced_model: null });
 
 export const localMessage = (role: Message["role"], content: string, extra: Partial<Message> = {}): Message => ({
-  id: crypto.randomUUID(),
+  id: `local-${crypto.randomUUID()}`,
   role,
   content,
   status: "complete",
@@ -65,6 +81,11 @@ export const localMessage = (role: Message["role"], content: string, extra: Part
   created_at: new Date().toISOString(),
   ...extra,
 });
+
+function lastQuestion(id: string): string {
+  const c = queryClient.getQueryData<ConversationDetail>(["conversation", id]);
+  return c?.messages.findLast((m) => m.role === "user")?.content ?? "";
+}
 
 export const useChat = create<ChatState>((set, get) => {
   const patchLive = (id: string, patch: Partial<Live>) => {
@@ -76,11 +97,12 @@ export const useChat = create<ChatState>((set, get) => {
     delete live[id];
     set({ live });
   };
-  const fail = (id: string, e: unknown) => {
+  const fail = (id: string, e: unknown, content: string, options: SendOptions) => {
+    const request = { content, options, accepted: options.retry || (get().live[id]?.accepted ?? false) };
     const failure: Failure =
       e instanceof ApiError
-        ? { code: e.code, message: e.message, alternative: e.details.alternative as Failure["alternative"] }
-        : { code: "erreur", message: t("Une erreur inattendue est survenue.") };
+        ? { ...request, code: e.code, message: e.message, alternative: e.details.alternative as Failure["alternative"] }
+        : { ...request, code: "erreur", message: t("Une erreur inattendue est survenue.") };
     set({ failures: { ...get().failures, [id]: failure } });
   };
 
@@ -88,7 +110,7 @@ export const useChat = create<ChatState>((set, get) => {
   async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta } | null> {
     const controller = new AbortController();
     set({
-      live: { ...get().live, [id]: { text: "", routing: null, notes: [], controller, missionId: null } },
+      live: { ...get().live, [id]: { text: "", routing: null, notes: [], controller, accepted: false } },
       failures: { ...get().failures, [id]: undefined },
     });
     let text = "";
@@ -106,9 +128,10 @@ export const useChat = create<ChatState>((set, get) => {
         const e = data as { reason: string; from: string; routing: Routing };
         text = "";
         patchLive(id, { text, routing: e.routing, notes: [...notes, t("{model} remplacé : {reason}", { model: e.from, reason: e.reason })] });
-      } else if (event === "mission") patchLive(id, { missionId: (data as { id: string }).id });
-      else if (event === "message") void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      else if (event === "error") {
+      } else if (event === "message") {
+        patchLive(id, { accepted: true });
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      } else if (event === "error") {
         const e = data as { code: string; message: string; details: Record<string, unknown> };
         throw new ApiError(400, e.code, e.message, e.details);
       } else if (event === "done") {
@@ -124,9 +147,19 @@ export const useChat = create<ChatState>((set, get) => {
     live: {},
     failures: {},
     budget: null,
+    draft: null,
+    setDraft: (draft) => set({ draft }),
     incognito: emptyIncognito(),
     setIncognito: (patch) => set({ incognito: { ...get().incognito, ...patch } }),
     clearFailure: (id) => set({ failures: { ...get().failures, [id]: undefined } }),
+    retry: (id, confirm_over_budget = false) => {
+      const failure = get().failures[id];
+      if (id === INCOGNITO) return get().sendIncognito("", { retry: true, confirm_over_budget });
+      const known = failure && !failure.accepted;
+      return known
+        ? get().send(id, failure.content, { ...failure.options, confirm_over_budget })
+        : get().send(id, failure?.content || lastQuestion(id), { retry: true, confirm_over_budget });
+    },
     stop: (id) => get().live[id]?.controller.abort(),
 
     send: async (id, content, options = {}) => {
@@ -135,14 +168,18 @@ export const useChat = create<ChatState>((set, get) => {
       const key = ["conversation", id];
       queryClient.setQueryData<ConversationDetail>(key, (c) => {
         if (!c) return c;
-        if (!options.retry) return { ...c, messages: [...c.messages, localMessage("user", content, { attachments })] };
+        if (!options.retry) {
+          // Un envoi resté local après une coupure est remplacé, pas doublé.
+          const saved = c.messages.filter((m) => !m.id.startsWith("local-"));
+          return { ...c, messages: [...saved, localMessage("user", content, { attachments })] };
+        }
         const last = c.messages.findLastIndex((m) => m.role === "user");
         return { ...c, messages: c.messages.slice(0, last + 1) };
       });
       try {
         await consume(id, `/conversations/${id}/messages`, { content, ...rest });
       } catch (e) {
-        if (!get().live[id]?.controller.signal.aborted) fail(id, e);
+        if (!get().live[id]?.controller.signal.aborted) fail(id, e, content, options);
         // Le serveur enregistre la réponse partielle juste après la coupure.
         else await new Promise((done) => setTimeout(done, 500));
       } finally {
@@ -185,7 +222,7 @@ export const useChat = create<ChatState>((set, get) => {
         const live = get().live[INCOGNITO];
         if (live?.controller.signal.aborted) {
           if (live.text) append(localMessage("assistant", live.text, { status: "interrupted", meta: { routing: live.routing } }));
-        } else fail(INCOGNITO, e);
+        } else fail(INCOGNITO, e, content, options);
       } finally {
         finish(INCOGNITO);
         void queryClient.invalidateQueries({ queryKey: ["usage"] });
@@ -198,7 +235,7 @@ export const useChat = create<ChatState>((set, get) => {
     },
     reset: () => {
       for (const l of Object.values(get().live)) l.controller.abort();
-      set({ live: {}, failures: {}, budget: null, incognito: emptyIncognito() });
+      set({ live: {}, failures: {}, budget: null, draft: null, incognito: emptyIncognito() });
     },
   };
 });

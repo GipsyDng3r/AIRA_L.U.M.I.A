@@ -39,7 +39,7 @@ export function normalizeServer(input: string): string {
 
 export async function setServer(input: string): Promise<void> {
   const url = normalizeServer(input);
-  let ok = false;
+  let ok: boolean;
   try {
     const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(8000) });
     ok = r.ok && ((await r.json()) as { status?: string }).status === "ok";

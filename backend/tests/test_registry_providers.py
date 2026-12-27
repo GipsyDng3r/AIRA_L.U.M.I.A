@@ -10,7 +10,7 @@ from app.providers.anthropic import AnthropicProvider
 from app.providers.base import ChatMessage, ChatRequest, Completed, ProviderError, TextDelta, ToolCall, ToolDefinition, Usage
 from app.providers.gemini import GeminiProvider
 from app.providers.registry import get_providers, http_client
-from app.router.registry import refresh_registry
+from app.router.registry import load_models, refresh_registry
 from tests.upstream import Reply
 
 
@@ -152,3 +152,11 @@ async def test_error_never_contains_the_upstream_body(upstream):
     with pytest.raises(ProviderError) as e:
         await collect(p, REQUEST)
     assert "secret" not in str(e.value) + e.value.user_message
+
+
+async def test_refused_openrouter_key_is_reported_although_the_catalog_is_public(registry, upstream):
+    upstream.bad_key = True
+    async with session_maker()() as db:
+        report = await refresh_registry(db)
+        assert not report["openrouter"]["ok"] and "refusée" in report["openrouter"]["error"]
+        assert not await load_models(db)

@@ -12,6 +12,10 @@ export function t(text: string, vars?: Record<string, string | number>): string 
   return vars ? value.replace(/\{(\w+)\}/g, (all, k: string) => String(vars[k] ?? all)) : value;
 }
 
+/** Accorde un nom avec son nombre : plural(1, "appel", "appels") donne « 1 appel ». */
+export const plural = (n: number, one: string, other: string) =>
+  `${number(n)} ${t(new Intl.PluralRules(locale).select(n) === "one" ? one : other)}`;
+
 const usd = (digits: number) =>
   new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits });
 
@@ -27,6 +31,7 @@ export function when(iso: string): string {
   const date = new Date(iso);
   const minutes = Math.round((date.getTime() - Date.now()) / 60000);
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  if (minutes === 0) return t("à l'instant");
   if (Math.abs(minutes) < 60) return rtf.format(minutes, "minute");
   if (Math.abs(minutes) < 1440) return rtf.format(Math.round(minutes / 60), "hour");
   if (Math.abs(minutes) < 10080) return rtf.format(Math.round(minutes / 1440), "day");

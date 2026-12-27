@@ -1,16 +1,19 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "@fontsource/dela-gothic-one/latin-400.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
   color-scheme: light;
-  --background: #f6f6fa;
+  --background: #f7f5f0;
   --surface: #ffffff;
-  --raised: #efeff5;
+  --raised: #eeebf2;
   --foreground: #15151d;
   --muted: #5d5d6e;
-  --border: #dedee8;
+  --border: #cfcbd8;
+  --ink: #15151d;
+  --tone: #15151d2b;
   --primary: #6d3df0;
   --primary-soft: #6d3df014;
   --secondary: #2f63e6;
@@ -18,7 +21,7 @@
   --good: #14733f;
   --warn: #8a5a00;
   --danger: #c22a3b;
-  --glow: transparent;
+  --drop: #15151d;
 }
 .dark {
   color-scheme: dark;
@@ -27,7 +30,9 @@
   --raised: #1a1a23;
   --foreground: #ececf3;
   --muted: #9a9aac;
-  --border: #262631;
+  --border: #2c2c39;
+  --ink: #4a4760;
+  --tone: #9b6cff3d;
   --primary: #9b6cff;
   --primary-soft: #9b6cff1f;
   --secondary: #6a95ff;
@@ -35,10 +40,17 @@
   --good: #4ccb85;
   --warn: #e7b04a;
   --danger: #ff7180;
-  --glow: #7c4dff26;
+  --drop: #5b36b8;
 }
 
 @theme inline {
+  --font-display: "Dela Gothic One", "Inter Variable", system-ui, sans-serif;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 5px;
+  --radius-2xl: 6px;
+  --color-ink: var(--ink);
+  --color-drop: var(--drop);
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -79,6 +91,45 @@
   ::selection { background: var(--primary); color: var(--on-primary); }
   * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 }
+
+@layer components {
+/* --- Vocabulaire manga : case encrée, trame de points, lignes de vitesse, bulle --------------------- */
+
+.panel { border: 2px solid var(--ink); background: var(--surface); }
+.panel-drop { box-shadow: 4px 4px 0 var(--drop); }
+
+.tone { position: relative; isolation: isolate; }
+.tone::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--tone) 1.6px, transparent 1.9px) 0 0 / 9px 9px;
+  mask: linear-gradient(200deg, #000, transparent 38%);
+}
+
+/* Lignes de concentration : rayons irréguliers qui laissent le centre libre pour le texte. */
+.speed-lines { position: relative; isolation: isolate; overflow: hidden; }
+.speed-lines::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    repeating-conic-gradient(from 3deg at 50% 50%, var(--tone) 0 0.35deg, transparent 0.35deg 4.7deg),
+    repeating-conic-gradient(from 0deg at 50% 50%, var(--tone) 0 0.7deg, transparent 0.7deg 7.3deg),
+    repeating-conic-gradient(from 1deg at 50% 50%, var(--tone) 0 0.2deg, transparent 0.2deg 3.1deg);
+  mask: radial-gradient(ellipse 60% 52% at 50% 50%, transparent 52%, #000 96%);
+  animation: burst 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.bubble { position: relative; border: 2px solid var(--ink); background: var(--surface); border-radius: 18px; }
+.bubble::before, .bubble::after { content: ""; position: absolute; right: 20px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.bubble::before { bottom: -14px; width: 20px; height: 14px; background: var(--ink); }
+.bubble::after { bottom: -8.5px; right: 22px; width: 13.5px; height: 9.5px; background: var(--surface); }
+}
+@keyframes burst { from { opacity: 0; scale: 1.25; } }
 
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
