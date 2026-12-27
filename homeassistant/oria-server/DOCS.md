@@ -6,7 +6,7 @@ Le serveur d'ORIA, ton assistante IA personnelle. Il contient tout ce qu'il faut
 
 ## Installation
 
-1. Ajoute ce dépôt dans la boutique d'applications, puis installe « ORIA Server ». Home Assistant construit l'application sur place : compte plusieurs minutes.
+1. Ajoute ce dépôt dans la boutique d'applications, puis installe « ORIA Server ». Home Assistant télécharge environ 330 Mo.
 2. Active « Chien de garde », puis démarre l'application.
 3. Ouvre l'onglet **Journal**. Un lien de connexion Tailscale s'affiche : ouvre-le et autorise la machine. Si un second lien propose d'activer HTTPS, ouvre-le aussi.
 4. Le journal affiche ensuite l'adresse à saisir dans ORIA, du type `https://oria.exemple.ts.net`.

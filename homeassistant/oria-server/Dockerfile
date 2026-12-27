@@ -1,5 +1,5 @@
 # ORIA Server en un seul conteneur, pour Home Assistant : PostgreSQL, Redis, serveur, worker et Tailscale.
-# Home Assistant construit l'image sur place : le code vient du dépôt, car il est hors de ce dossier.
+# Sans le code local, l'image se construit avec le code du dépôt GitHub.
 FROM python:3.13-slim-trixie AS download
 ADD https://github.com/GipsyDng3r/NexusAI/archive/refs/heads/main.tar.gz /source.tar.gz
 RUN mkdir /out && tar -xzf /source.tar.gz -C /out --strip-components=2 --wildcards '*/backend/*'
