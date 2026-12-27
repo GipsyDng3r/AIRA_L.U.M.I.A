@@ -1,0 +1,45 @@
+# Sécurité
+
+## Où sont les secrets
+
+| Secret | Emplacement |
+|---|---|
+| Clés d'API | base du serveur, chiffrées (Fernet), ou `.env` |
+| Mots de passe | empreinte Argon2id |
+| Jeton d'accès (15 min) | mémoire vive de l'interface |
+| Jeton de renouvellement (30 jours, usage unique) | stockage du navigateur ou de l'application |
+| Clé de signature Android | secrets GitHub, jamais dans le dépôt |
+
+Le site et l'APK ne contiennent aucun secret. Le jeton de renouvellement est dans `localStorage`, lisible par un script qui s'exécuterait dans la page : une politique CSP interdit tout script étranger, le contenu des modèles n'est jamais interprété comme du HTML, et la réutilisation d'un jeton volé ferme la session.
+
+## Ce qui protège quoi
+
+- **Accès** : toutes les routes privées exigent un jeton, et chaque donnée est filtrée par propriétaire. Limites de débit par compte et par adresse. Inscriptions fermées après le premier compte.
+- **Outils des agents** : chaque agent a une liste d'outils. Une action à risque élevé exige une validation, liée aux paramètres exacts et utilisable une seule fois. Le modèle ne peut pas contourner ce contrôle, qui est dans le code du serveur.
+- **Contenu trompeur** : les pages, documents et réponses d'outils sont présentés au modèle comme des données. Cela réduit le risque d'injection sans le supprimer, d'où les validations.
+- **Terminal** : conteneur séparé, sans réseau, sans accès à la base ni aux secrets, utilisateur non privilégié, tout est effacé entre deux exécutions.
+- **Réseau** : les adresses privées sont refusées pour les pages Web et les serveurs MCP, sauf celles listées dans `MCP_ALLOWED_PRIVATE_HOSTS`.
+- **Conteneurs** : système de fichiers en lecture seule, aucune capacité superflue. Base et Redis sans accès à Internet.
+
+## Confidentialité
+
+- **Incognito** : le serveur reçoit le contexte à chaque tour et n'écrit ni question, ni réponse, ni fichier. Seuls modèle, tokens et coût sont enregistrés. Rien n'est transmis à l'observabilité.
+- **100 % local** : contrôlé dans le routeur, puis de nouveau juste avant l'appel. L'adresse d'Ollama doit être privée.
+- **Journaux** : jamais de contenu de conversation. Les champs sensibles sont masqués.
+- **Langfuse** (facultatif) : durées, modèles et coûts seulement.
+
+L'administrateur du serveur peut techniquement lire la base. Les conversations n'y sont pas chiffrées individuellement : chiffre le disque du VPS si c'est un risque pour toi.
+
+## Risques connus
+
+- Un serveur MCP est contrôlé avant la connexion, mais son adresse IP n'est pas figée ensuite. N'ajoute que des serveurs de confiance.
+- Pas de double authentification. Choisis un mot de passe long et unique.
+- Aucun audit de sécurité externe n'a été fait.
+
+## Signaler une faille
+
+N'ouvre pas de ticket public. Utilise l'onglet *Security* du dépôt, *Report a vulnerability*. Le propriétaire du dépôt doit d'abord activer cette option dans *Settings*, *Security*.
+
+## Si une clé a fui
+
+Révoque-la d'abord chez le fournisseur, puis remplace-la dans « Modèles IA ». Si `SECRET_KEY` a fui, change-la et relance : toutes les sessions sont fermées. Si `ENCRYPTION_KEY` est vide, il faudra aussi ressaisir les clés d'API.
