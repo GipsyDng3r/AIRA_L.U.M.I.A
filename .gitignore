@@ -29,3 +29,4 @@ apps/android/app/src/main/assets/public/
 test-results/
 playwright-report/
 *.tsbuildinfo
+dump.rdb

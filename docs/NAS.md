@@ -18,7 +18,7 @@ La dernière commande affiche un lien : ouvre-le et connecte-toi. Si Docker ou T
 ## 2. ORIA Server
 
 ```bash
-git clone -b nexus/construction https://github.com/GipsyDng3r/NexusAI.git oria
+git clone https://github.com/GipsyDng3r/NexusAI.git oria
 cd oria
 sudo infrastructure/scripts/install.sh
 ```

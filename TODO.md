@@ -8,7 +8,8 @@
 - [x] Audit des dépendances Python et JavaScript
 - [ ] Essai avec un vrai compte OpenRouter
 - [ ] Essai de l'APK sur un appareil : connexion, dictée, photo, notifications, clavier, export
-- [ ] Fusion dans `main` et activation de GitHub Pages
+- [x] Fusion dans `main`
+- [ ] Activation de GitHub Pages
 - [ ] Installation du serveur sur un VPS
 - [ ] Clé de signature Android dans les secrets GitHub
 
