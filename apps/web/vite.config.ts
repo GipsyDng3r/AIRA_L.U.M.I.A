@@ -7,7 +7,7 @@ import pkg from "./package.json" with { type: "json" };
 // GitHub Pages sert le site sous /<dépôt>/ ; l'application Android le charge depuis la racine.
 const android = process.env.NEXUS_TARGET === "android";
 const repository = process.env.GITHUB_REPOSITORY?.split("/")[1];
-const base = process.env.VITE_BASE_PATH ?? (repository && !android ? `/${repository}/` : "/");
+const base = process.env.VITE_BASE_PATH || (repository && !android ? `/${repository}/` : "/");
 
 // L'adresse du serveur est choisie par l'utilisateur : connect-src reste ouvert, mais aucun script étranger ne s'exécute.
 const csp = [

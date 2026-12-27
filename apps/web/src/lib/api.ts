@@ -27,7 +27,7 @@ export const serverUrl = () => baseUrl;
 export const setSignedOutHandler = (fn: () => void) => (onSignedOut = fn);
 
 export async function initServer(): Promise<string> {
-  baseUrl = (await storage.get(URL_KEY)) ?? import.meta.env.VITE_API_URL ?? "";
+  baseUrl = (await storage.get(URL_KEY)) || import.meta.env.VITE_API_URL?.replace(/\/+$/, "") || "";
   return baseUrl;
 }
 
