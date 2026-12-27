@@ -12,7 +12,7 @@ Mis à jour le 27 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 | 5. Agents, outils et missions | Terminée | Testée avec des modèles simulés, terminal isolé éprouvé |
 | 6. Documents et MCP | Terminée | Testée avec de vrais fichiers et un vrai serveur MCP de test |
 | 7. Application Android | APK compilé | APK de test et version réduite compilés. Pas encore essayé sur un téléphone |
-| 8. Automatisation GitHub | Tests actifs | Les cinq vérifications passent sur la branche `oria/construction`. La publication du site et des versions attend la fusion dans `main` |
+| 8. Automatisation GitHub | Tests actifs | Les cinq vérifications passent sur la branche `nexus/construction`. La publication du site et des versions attend la fusion dans `main` |
 | 9. Vérification finale | En cours | Aucune vulnérabilité connue dans les dépendances. Catalogue public d'OpenRouter lu et trié par le routeur (349 modèles) |
 
 ## Ce qui n'a pas encore été vérifié
