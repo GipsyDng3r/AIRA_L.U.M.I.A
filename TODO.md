@@ -9,7 +9,7 @@
 - [ ] Essai avec un vrai compte OpenRouter
 - [ ] Essai de l'APK sur un appareil : connexion, dictée, photo, notifications, clavier, export
 - [x] Fusion dans `main`
-- [ ] Activation de GitHub Pages
+- [x] Activation de GitHub Pages
 - [ ] Installation du serveur sur un VPS
 - [ ] Clé de signature Android dans les secrets GitHub
 
