@@ -2,12 +2,15 @@
 
 ## Avant la version 0.1
 
-- [ ] Projet Android, icônes, permissions, signature, APK
-- [ ] Workflows GitHub : tests, site, APK
-- [ ] Documentation d'installation, de déploiement, de sécurité et de l'API
-- [ ] Audit des dépendances Python et JavaScript
+- [x] Projet Android, icônes, permissions, signature, APK
+- [x] Workflows GitHub : tests, site, APK
+- [x] Documentation d'installation, de déploiement, de sécurité et de l'API
+- [x] Audit des dépendances Python et JavaScript
 - [ ] Essai avec un vrai compte OpenRouter
-- [ ] Essai de l'APK sur un appareil
+- [ ] Essai de l'APK sur un appareil : connexion, dictée, photo, notifications, clavier, export
+- [ ] Fusion dans `main` et activation de GitHub Pages
+- [ ] Installation du serveur sur un VPS
+- [ ] Clé de signature Android dans les secrets GitHub
 
 ## Limites connues
 
