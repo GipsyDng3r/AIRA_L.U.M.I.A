@@ -17,6 +17,7 @@ Mis à jour le 27 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 
 ## Ce qui n'a pas encore été vérifié
 
+- L'application Home Assistant démarre, s'arrête, reprend et réagit à une panne dans un essai automatique. Elle n'a été installée sur aucun Home Assistant réel, et sa connexion à Tailscale n'a pas été essayée. Sur `aarch64`, elle n'a pas été construite.
 - Aucun appel à un vrai modèle par l'application : ni OpenRouter, ni Anthropic, OpenAI, Gemini ou Ollama. Les adaptateurs suivent leurs API publiées et sont testés contre des simulations.
 - Aucun déploiement : ni GitHub Pages, ni VPS, ni VM. `install.sh` a été essayé en entier sur une copie neuve, avec Tailscale simulé. Le script `update.sh` n'a pas été exécuté. La pile Docker complète démarre en revanche à chaque exécution des tests sur GitHub.
 - Dictée et notifications : le code existe, l'essai sur un appareil reste à faire.

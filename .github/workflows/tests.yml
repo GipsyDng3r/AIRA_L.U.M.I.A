@@ -90,6 +90,16 @@ jobs:
       - if: failure()
         run: docker compose ps -a && docker compose logs --tail 80
 
+  home-assistant:
+    name: Application Home Assistant
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build -t oria-ha --build-context source=backend homeassistant/oria-server
+      - run: infrastructure/scripts/test-home-assistant.sh oria-ha
+
   android:
     name: APK de test
     runs-on: ubuntu-latest

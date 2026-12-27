@@ -1,0 +1,10 @@
+configuration:
+  hostname:
+    name: Tailscale name
+    description: First part of the address to enter in ORIA. It appears in a public certificate log.
+  tailscale_auth_key:
+    name: Tailscale auth key
+    description: Optional. Without it, a sign-in link is shown in the log on first start.
+  extra_origins:
+    name: Additional allowed sites
+    description: Optional. Comma-separated site addresses, if you host the interface elsewhere.

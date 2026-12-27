@@ -1,0 +1,19 @@
+name: ORIA Server
+version: "0.1.0"
+slug: oria_server
+description: Le serveur d'ORIA, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
+url: https://github.com/GipsyDng3r/NexusAI
+arch: [amd64, aarch64]
+stage: experimental
+startup: application
+boot: auto
+# Arrêt propre de la base avant une sauvegarde ou une mise à jour.
+timeout: 60
+backup: cold
+tmpfs: true
+options:
+  hostname: oria
+schema:
+  hostname: "match(^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$)"
+  tailscale_auth_key: password?
+  extra_origins: str?

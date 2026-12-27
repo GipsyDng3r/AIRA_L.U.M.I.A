@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Démarre tous les services d'ORIA Server. Si l'un s'arrête, tout s'arrête et Home Assistant peut relancer l'ensemble.
+set -Eeuo pipefail
+
+say() { printf '[ORIA] %s\n' "$1"; }
+as() { local user=$1; shift; setpriv --reuid "$user" --regid "$user" --init-groups --no-new-privs --inh-caps=-all "$@"; }
+# À lancer avec « & » : exec fait de $! le processus lui-même, qui reçoit alors directement les signaux.
+service() { local user=$1; shift; exec setpriv --reuid "$user" --regid "$user" --init-groups --no-new-privs --inh-caps=-all "$@"; }
+option() { python3 -c 'import json, sys; print(json.load(open("/data/options.json")).get(sys.argv[1]) or "")' "$1"; }
+
+# --- Dossiers et secrets --------------------------------------------------------------------------
+chmod 755 /data
+[ ! -f /data/options.json ] || chmod 600 /data/options.json
+install -d -m 700 -o postgres -g postgres /data/postgres
+install -d -m 700 -o oria -g oria /data/files
+install -d -m 700 -o tailscale -g tailscale /data/tailscale /run/tailscale
+install -d -m 755 -o postgres -g postgres /run/postgresql
+
+hostname=$(option hostname); hostname=${hostname:-oria}
+auth_key=$(option tailscale_auth_key)
+extra_origins=$(option extra_origins)
+
+if [ ! -f /data/secrets.env ]; then
+  [ ! -f /data/postgres/PG_VERSION ] || { say "secrets.env a disparu alors que la base existe. Restaure une sauvegarde."; exit 1; }
+  (
+    umask 077
+    for key in SECRET_KEY ENCRYPTION_KEY DATABASE_PASSWORD; do
+      echo "$key=$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+    done >/data/secrets.env.partial
+  )
+  mv /data/secrets.env.partial /data/secrets.env
+fi
+# shellcheck disable=SC1091
+. /data/secrets.env
+
+# --- Arrêt propre ---------------------------------------------------------------------------------
+declare -A pids=()
+stop() {
+  trap - EXIT TERM INT
+  local code=${1:-0} name
+  say "Arrêt en cours."
+  for name in serveur worker tailscale redis; do
+    [ -z "${pids[$name]:-}" ] || kill -TERM "${pids[$name]}" 2>/dev/null || true
+  done
+  for name in serveur worker; do
+    [ -z "${pids[$name]:-}" ] || wait "${pids[$name]}" 2>/dev/null || true
+  done
+  # SIGINT : arrêt rapide et propre de PostgreSQL.
+  if [ -n "${pids[base]:-}" ]; then
+    kill -INT "${pids[base]}" 2>/dev/null || true
+    wait "${pids[base]}" 2>/dev/null || true
+  fi
+  exit "$code"
+}
+trap 'stop 0' TERM INT
+trap 'stop $?' EXIT
+
+# --- Base et file d'attente : joignables seulement depuis ce conteneur ----------------------------
+if [ ! -f /data/postgres/PG_VERSION ]; then
+  say "Création de la base."
+  # Un premier démarrage interrompu ne laisse pas une base à moitié créée.
+  find /data/postgres -mindepth 1 -delete
+  as postgres initdb -D /data/postgres --auth-local=peer --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8 >/dev/null
+fi
+service postgres postgres -D /data/postgres -c listen_addresses=127.0.0.1 -c unix_socket_directories=/run/postgresql \
+  -c shared_buffers=64MB -c max_connections=50 -c log_min_messages=warning &
+pids[base]=$!
+for _ in $(seq 60); do as postgres pg_isready -q -h /run/postgresql && break; sleep 1; done
+as postgres psql -qX -v ON_ERROR_STOP=1 -v password="$DATABASE_PASSWORD" -h /run/postgresql postgres <<'SQL'
+SELECT 'CREATE ROLE oria LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'oria') \gexec
+ALTER ROLE oria PASSWORD :'password';
+SELECT 'CREATE DATABASE oria OWNER oria' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'oria') \gexec
+\connect oria
+SET client_min_messages = warning;
+CREATE EXTENSION IF NOT EXISTS vector;
+SQL
+service redis redis-server --bind 127.0.0.1 --port 6379 --save '' --appendonly no --maxmemory 64mb --dir /tmp --loglevel warning &
+pids[redis]=$!
+
+# --- Serveur --------------------------------------------------------------------------------------
+export ENVIRONMENT=production DATA_DIR=/data/files SECRET_KEY ENCRYPTION_KEY
+export DATABASE_URL="postgresql://oria:$DATABASE_PASSWORD@127.0.0.1:5432/oria" REDIS_URL=redis://127.0.0.1:6379/0
+export CORS_ORIGINS="https://gipsydng3r.github.io,https://localhost${extra_origins:+,$extra_origins}"
+export HOME=/tmp
+unset DATABASE_PASSWORD
+as oria python -m app.migrate
+# Seul Tailscale, dans ce conteneur, peut joindre ce port : ses en-têtes X-Forwarded-* sont donc fiables.
+service oria uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-server-header \
+  --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 20 &
+pids[serveur]=$!
+service oria python -m app.worker &
+pids[worker]=$!
+ready() { python3 -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4)" 2>/dev/null; }
+for _ in $(seq 60); do ready && break; sleep 1; done
+ready || { say "Le serveur ne répond pas."; exit 1; }
+say "Le serveur fonctionne."
+
+# --- Adresse HTTPS privée -------------------------------------------------------------------------
+unset SECRET_KEY ENCRYPTION_KEY DATABASE_URL REDIS_URL
+ts() { as tailscale tailscale --socket=/run/tailscale/tailscaled.sock "$@"; }
+# Réseau en espace utilisateur : aucun privilège à demander à Home Assistant.
+service tailscale tailscaled --tun=userspace-networking --statedir=/data/tailscale --socket=/run/tailscale/tailscaled.sock \
+  >/tmp/tailscaled.log 2>&1 &
+pids[tailscale]=$!
+connect() {
+  local name
+  for _ in $(seq 30); do [ -S /run/tailscale/tailscaled.sock ] && break; sleep 1; done
+  say "Connexion à Tailscale. Si un lien s'affiche ci-dessous, ouvre-le pour autoriser ORIA Server."
+  if [ -n "$auth_key" ]; then
+    (umask 077; printf '%s' "$auth_key" >/run/tailscale/key; chown tailscale /run/tailscale/key)
+    ts up --hostname="$hostname" --accept-dns=false --auth-key=file:/run/tailscale/key || { rm -f /run/tailscale/key; return 1; }
+    rm -f /run/tailscale/key
+  else
+    ts up --hostname="$hostname" --accept-dns=false || return 1
+  fi
+  say "Si Tailscale demande d'activer HTTPS, ouvre le lien affiché."
+  ts serve --bg http://127.0.0.1:8000 || return 1
+  name=$(ts status --json --peers=false | python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+  say "Tout est prêt. Adresse à saisir dans ORIA : https://$name"
+}
+(
+  trap - EXIT TERM INT
+  # Une panne de Tailscale ne doit pas arrêter le serveur : nouvel essai toutes les minutes.
+  until connect; do say "Tailscale n'est pas encore connecté. Nouvel essai dans une minute."; sleep 60; done
+) &
+
+code=0
+wait -n "${pids[@]}" || code=$?
+say "Un service s'est arrêté (code $code)."
+exit 1
