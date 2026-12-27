@@ -28,3 +28,4 @@ apps/android/app/src/main/assets/public/
 .idea/
 test-results/
 playwright-report/
+*.tsbuildinfo

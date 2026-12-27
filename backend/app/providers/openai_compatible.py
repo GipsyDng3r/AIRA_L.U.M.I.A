@@ -160,8 +160,9 @@ class OpenRouterProvider(OpenAICompatible):
     def parse_model(self, raw: dict[str, Any]) -> ModelInfo | None:
         model_id = raw["id"]
         arch = raw.get("architecture") or {}
-        # Écartés : alias mouvants, variantes par lots (non interactives) et modèles sans sortie texte.
-        if model_id.startswith("~") or model_id.endswith(":batch"):
+        # Écartés : alias mouvants, routeurs d'OpenRouter (modèle réel inconnu d'avance), variantes par lots
+        # (non interactives) et modèles sans sortie texte.
+        if model_id.startswith(("~", "openrouter/")) or model_id.endswith(":batch"):
             return None
         if (arch.get("output_modalities") or ["text"]) != ["text"]:
             return None

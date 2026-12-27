@@ -35,7 +35,6 @@ class Constraints:
     local_only: bool = False
     max_cost: Decimal | None = None  # reste du budget, None = illimité
     prefer_fast: bool = False
-    require_no_training: bool = False  # écarte les variantes gratuites, souvent réutilisées
     exclude: set[str] = field(default_factory=set)
     min_quality: float = 0.0
 
@@ -126,8 +125,13 @@ def select(
         if rejection(m, analysis, c) is None
         and task_quality(m, analysis) > c.min_quality
         and (m.priced or strategy == Strategy.QUALITY)
-        and not m.model_id.endswith(":free")
+        # Un modèle distant gratuit réutilise souvent les données : il reste disponible, mais sur choix explicite.
+        and (m.is_local or not (m.priced and not m.input_price and not m.output_price))
     ]
+    # Sans évaluation publique, un modèle distant peut être spécialisé (extraction, modération…) : on ne le choisit
+    # seul que faute de mieux. Il reste disponible sur choix explicite.
+    if any(not m.is_local and m.quality_source == "benchmark" for m in pool):
+        pool = [m for m in pool if m.is_local or m.quality_source == "benchmark"]
     if not pool:
         if c.local_only:
             raise NoModelAvailable(

@@ -211,7 +211,6 @@ async def run(
     constraints = Constraints(
         local_only=not policy.external_models,
         prefer_fast=ctx.prefer_fast,
-        require_no_training=policy.no_retention,
     )
     decision, models = await _plan(ctx, analysis, constraints)
     yield Routed(decision)

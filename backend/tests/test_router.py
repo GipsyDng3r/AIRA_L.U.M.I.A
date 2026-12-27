@@ -136,3 +136,12 @@ def test_extract_json(raw):
 def test_normalize_id():
     assert normalize_id("claude-opus-4-5-20251101") == normalize_id("anthropic/claude-opus-4.5")
     assert normalize_id("gpt-9-mini-2026-01-02") == normalize_id("openai/gpt-9-mini")
+
+
+def test_free_or_unevaluated_cloud_models_need_an_explicit_choice():
+    odd = [m("gratuit", 0, 0, 0.9, quality_source="benchmark"), m("specialise", 1e-9, 1e-9, 0.45)]
+    evaluated = m("evalue", 1e-6, 1e-6, 0.4, quality_source="benchmark")
+    for strategy in Strategy:
+        assert select([*odd, evaluated], classify("Bonjour"), strategy).model.name == "evalue"
+    assert select(odd, classify("Bonjour"), Strategy.ECONOMY).model.name == "specialise"  # faute de mieux
+    assert select([*odd, evaluated], classify("Bonjour"), Strategy.ECONOMY, forced_model="p:gratuit").forced

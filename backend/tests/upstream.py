@@ -38,6 +38,7 @@ CATALOG = [
     model("~alias/latest", 0.000001, 0.000001, 60),
     model("moyen/polyvalent:batch", 0.000001, 0.000005, 55),
     model("gratuit/modele:free", 0, 0, 50),
+    model("openrouter/free", 0, 0),
 ]
 LOCAL = {"models": [{"name": "llama-local:8b", "model": "llama-local:8b"}]}
 
