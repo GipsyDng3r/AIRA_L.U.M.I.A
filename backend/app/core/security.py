@@ -13,7 +13,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.fernet import Fernet, InvalidToken
 
 from app.core.config import get_settings
-from app.core.errors import NexusError, Unauthorized
+from app.core.errors import OriaError, Unauthorized
 
 _hasher = PasswordHasher()
 # Vérifié quand le compte n'existe pas, pour que la durée ne révèle pas l'existence d'une adresse.
@@ -73,7 +73,7 @@ def hash_token(token: str) -> str:
 def _fernet() -> Fernet:
     s = get_settings()
     source = (s.encryption_key or s.secret_key).get_secret_value().encode()
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"nexus-secrets-v1:" + source).digest()))
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"oria-secrets-v1:" + source).digest()))
 
 
 def encrypt_secret(value: str) -> str:
@@ -84,7 +84,7 @@ def decrypt_secret(value: str) -> str:
     try:
         return _fernet().decrypt(value.encode()).decode()
     except InvalidToken as exc:
-        raise NexusError(
+        raise OriaError(
             "Un secret enregistré ne peut plus être déchiffré : la clé de chiffrement a changé.",
             code="secret_illisible",
         ) from exc

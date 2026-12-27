@@ -2,6 +2,7 @@ import { Brain, History, LogOut, Menu as MenuIcon, SquarePen, Target, WifiOff, X
 import { Dialog } from "radix-ui";
 import { useEffect, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Wordmark } from "@/components/Oria";
 import { IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/display";
 import { t } from "@/i18n";
@@ -13,18 +14,6 @@ import { useSession } from "@/stores/session";
 import { useUi } from "@/stores/ui";
 import { nav } from "./nav";
 
-export const Logo = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 32 32" className={cn("size-7", className)} aria-hidden>
-    <path d="M12 25V9l12 16V9" fill="none" stroke="var(--drop)" strokeWidth="4" strokeLinecap="square" />
-    <path d="M10 23V7l12 16V7" fill="none" stroke="var(--primary)" strokeWidth="4" strokeLinecap="square" />
-  </svg>
-);
-
-/** « Nexus » en katakana, tracé pour ne pas embarquer une police japonaise entière. */
-export const Kana = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 100 400" className={className} fill="currentColor" aria-hidden><path d="M91 78Q82 74 76 71Q69 67 63 63V90H39V69Q27 74 13 78Q10 71 8 66Q5 61 1 56Q32 53 52 39H11V18H40V11H62V18H82L88 34Q77 47 63 57V59L77 49Q81 52 87 55Q93 57 99 58Q93 68 91 78ZM87 118 99 139Q92 153 84 163Q76 173 62 179Q56 182 45 184Q33 187 19 189Q14 176 4 164Q11 164 14 164Q5 154 -2 150Q18 137 21 111H47Q46 113 45 118ZM68 140H38Q32 155 23 163Q32 162 39 161Q46 159 51 157Q56 154 61 150Q65 146 68 140ZM96 220V242H87Q87 258 79 268Q71 278 58 282Q46 287 28 289Q24 282 21 276Q17 271 11 266Q28 265 39 263Q50 260 55 255Q60 250 61 242H40V259H14V242H4V220H14V212H40V220H59Q59 218 57 212H83L85 220ZM85 389Q72 383 55 374Q39 383 20 389Q16 383 12 377Q8 372 2 365Q24 363 38 356Q53 349 63 338H8V316L84 316L94 337Q85 350 74 360Q86 364 97 365Q89 379 85 389Z" /></svg>
-);
-
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user, leave } = useSession();
   const approvals = useGet<Approval[]>(["approvals"], "/approvals", { refetchInterval: 15_000 });
@@ -32,8 +21,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const waiting = approvals.data?.length ?? 0;
   return (
     <div className="tone flex h-full flex-col bg-surface">
-      <Link to="/" onClick={onNavigate} className="flex items-center gap-2.5 px-4 pt-4 pb-3 font-display text-lg">
-        <Logo /> NEXUS AI
+      <Link to="/" onClick={onNavigate} className="block w-fit px-4 pt-4 pb-3">
+        <Wordmark />
       </Link>
       <nav aria-label={t("Navigation principale")} className="px-2">
         {nav.map(({ to, label, icon: Icon }) => (

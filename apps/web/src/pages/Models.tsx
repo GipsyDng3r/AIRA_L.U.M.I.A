@@ -166,7 +166,7 @@ export default function Models() {
           {({ items }) => {
             const found = items.filter((m) => (!provider || m.provider === provider) && `${m.name} ${m.id}`.toLowerCase().includes(query));
             if (!items.length) return <Empty title={t("Aucun modèle")}>{t("Ajoute une clé OpenRouter ci-dessus pour charger le catalogue.")}</Empty>;
-            if (!found.length) return <Empty title={t("Aucun modèle ne correspond")} />;
+            if (!found.length) return <Empty mood="pense" title={t("Aucun modèle ne correspond")} />;
             return (
               <>
                 <ul className="divide-y divide-border">

@@ -15,7 +15,7 @@ Deux parties indépendantes : le serveur, sur un VPS, et le site, sur GitHub Pag
 3. **Code et réglages** :
 
    ```bash
-   git clone https://github.com/GipsyDng3r/NexusAI.git && cd NexusAI
+   git clone https://github.com/GipsyDng3r/ORIA.git && cd ORIA
    cp .env.example .env && chmod 600 .env
    nano .env
    ```
@@ -75,7 +75,7 @@ GitHub Pages ne sert que des fichiers : aucune conversation ni clé n'y passe.
 Sauvegarde chaque nuit, à copier ailleurs que sur le VPS :
 
 ```cron
-15 3 * * * cd /home/moi/NexusAI && infrastructure/scripts/backup.sh >> /var/log/nexus-backup.log 2>&1
+15 3 * * * cd /home/moi/ORIA && infrastructure/scripts/backup.sh >> /var/log/oria-backup.log 2>&1
 ```
 
 Les journaux sont en JSON, une ligne par événement, sans contenu de conversation.

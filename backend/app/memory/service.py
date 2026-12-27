@@ -1,4 +1,4 @@
-"""Mémoire appartenant à NEXUS AI, indépendante de tout fournisseur."""
+"""Mémoire appartenant à ORIA, indépendante de tout fournisseur."""
 
 import uuid
 from enum import StrEnum

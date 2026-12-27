@@ -33,7 +33,7 @@ test("premier lancement : serveur puis compte administrateur", async () => {
   await page.goto("/");
   await page.getByLabel("Adresse du serveur").fill("localhost:1");
   await page.getByRole("button", { name: "Continuer" }).click();
-  await expect(page.getByRole("alert")).toContainText("Aucun serveur NEXUS AI ne répond");
+  await expect(page.getByRole("alert")).toContainText("Aucun serveur ORIA ne répond");
   await page.getByLabel("Adresse du serveur").fill(API);
   await page.getByRole("button", { name: "Continuer" }).click();
   await expect(page.getByRole("heading", { name: "Créer le compte administrateur" })).toBeVisible();
@@ -86,7 +86,7 @@ test("incognito : rien dans l'historique", async () => {
   await page.getByRole("button", { name: /^Confidentialité/ }).click();
   await page.getByRole("button", { name: /^Incognito/ }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("NEXUS AI n'enregistre ni tes messages")).toBeVisible();
+  await expect(page.getByText("ORIA n'enregistre ni tes messages")).toBeVisible();
   await ask("Question très secrète");
   await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toBeVisible();
   await shot(page, "06-incognito");
@@ -149,6 +149,9 @@ test("budget, outils, agents et paramètres", async () => {
   await shot(page, "14-agents");
   await go("Historique");
   await shot(page, "15-historique");
+  await page.getByRole("tab", { name: "Archives" }).click();
+  await expect(page.getByText("Aucune archive")).toBeVisible();
+  await shot(page, "15-archives-vides");
   await go("Paramètres");
   await page.getByLabel("Thème").selectOption("light");
   await shot(page, "16-parametres-clair");

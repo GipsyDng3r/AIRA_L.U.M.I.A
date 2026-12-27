@@ -14,7 +14,7 @@ from app.api.conversations import check_project, owned
 from app.api.deps import CurrentUser, Db
 from app.billing.service import spent
 from app.core.config import get_settings
-from app.core.errors import Conflict, NexusError, NotFound
+from app.core.errors import Conflict, NotFound, OriaError
 from app.core.redis import enqueue
 from app.database.session import session_maker
 from app.models import Approval, AuditLog, Message, Mission, MissionEvent
@@ -193,7 +193,7 @@ async def decide(approval_id: uuid.UUID, body: DecisionIn, user: CurrentUser, db
     if a.status != "pending":
         raise Conflict("Cette demande a déjà reçu une réponse.")
     if m.status in FINAL:
-        raise NexusError("La mission est terminée.")
+        raise OriaError("La mission est terminée.")
     a.status, a.note, a.decided_at = "approved" if body.approve else "denied", body.note, func.now()
     if m.status in WAITING:
         m.status = "queued"

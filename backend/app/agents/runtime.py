@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from app.core.errors import NexusError, NoModelAvailable
+from app.core.errors import NoModelAvailable, OriaError
 from app.database.session import session_maker
 from app.models import Approval, Mission, MissionEvent
 from app.providers.base import ChatMessage, ToolDefinition
@@ -25,7 +25,7 @@ DEFAULT_LIMITS = {"max_steps": 60, "max_model_calls": 40, "timeout_seconds": 180
 HARD_LIMITS = {"max_steps": 300, "max_model_calls": 200, "timeout_seconds": 14400, "max_corrections": 4}
 
 
-class LimitReached(NexusError):
+class LimitReached(OriaError):
     code = "limite_mission"
 
 

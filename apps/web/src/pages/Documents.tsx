@@ -103,7 +103,7 @@ export default function Documents() {
                 </li>
               ))}
             </ul>
-          ) : <Empty title={t("Aucun passage trouvé")} />}
+          ) : <Empty mood="pense" title={t("Aucun passage trouvé")} />}
         </Load>
       ) : (
         <Load query={docs}>

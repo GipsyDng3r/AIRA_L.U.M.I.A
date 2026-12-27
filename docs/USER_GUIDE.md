@@ -23,7 +23,7 @@ En incognito, le fournisseur reçoit quand même ton texte et applique ses propr
 
 ## Lancer une mission
 
-Décris le résultat attendu, pas les étapes. NEXUS AI propose un plan que tu valides, puis les agents travaillent sur le serveur, même application fermée. Tu peux suspendre, reprendre ou arrêter à tout moment, et fixer un budget, une durée et un nombre d'étapes.
+Décris le résultat attendu, pas les étapes. ORIA propose un plan que tu valides, puis les agents travaillent sur le serveur, même application fermée. Tu peux suspendre, reprendre ou arrêter à tout moment, et fixer un budget, une durée et un nombre d'étapes.
 
 Une action à risque élevé (e-mail, suppression, publication) s'arrête toujours pour te montrer exactement ce qui va être fait. Ton accord vaut pour cette action précise, une seule fois.
 
@@ -31,7 +31,7 @@ Le rapport indique pour chaque tâche si elle a été vérifiée, non vérifiée
 
 ## Gérer la mémoire
 
-Après une conversation, NEXUS AI propose des souvenirs dans « À valider ». Rien n'est retenu sans toi, sauf si tu choisis « Retenir automatiquement » dans les paramètres. Un souvenir **sensible** n'est pas envoyé à un modèle externe, sauf si tu l'autorises.
+Après une conversation, ORIA propose des souvenirs dans « À valider ». Rien n'est retenu sans toi, sauf si tu choisis « Retenir automatiquement » dans les paramètres. Un souvenir **sensible** n'est pas envoyé à un modèle externe, sauf si tu l'autorises.
 
 ## Maîtriser les dépenses
 

@@ -13,7 +13,7 @@ from app.agents.runner import delete_state
 from app.api import serialize as ser
 from app.auth.service import public_user
 from app.core.config import get_settings
-from app.core.errors import NexusError
+from app.core.errors import OriaError
 from app.documents.service import image_path
 from app.models import Conversation, Document, Memory, Message, Mission, Project, UsageRecord, User
 
@@ -30,7 +30,7 @@ async def export_account(db: AsyncSession, user: User) -> dict[str, Any]:
         messages = [ser.message(m) for m in (await db.execute(q)).scalars()]
         conversations.append({**ser.conversation(c), "messages": messages})
     return {
-        "format": "nexus-export-v1",
+        "format": "oria-export-v1",
         "exported_at": datetime.now(UTC),
         "account": public_user(user),
         "projects": [ser.pick(p, "id", "name", "description", "created_at") for p in await rows(Project)],
@@ -49,7 +49,7 @@ async def export_account(db: AsyncSession, user: User) -> dict[str, Any]:
 async def delete_mission(db: AsyncSession, mission: Mission) -> None:
     """Efface aussi les points de reprise LangGraph et l'espace de travail, qui contiennent du contenu."""
     if mission.status in ACTIVE:
-        raise NexusError("Annule la mission avant de la supprimer.", code="mission_active")
+        raise OriaError("Annule la mission avant de la supprimer.", code="mission_active")
     mission_id = mission.id
     await db.delete(mission)
     await db.commit()
@@ -68,7 +68,7 @@ async def delete_conversation(db: AsyncSession, user_id: uuid.UUID, conversation
     ids = list(images.scalars())
     missions = (await db.execute(select(Mission).where(Mission.conversation_id == conversation.id))).scalars().all()
     if any(m.status in ACTIVE for m in missions):
-        raise NexusError("Une mission de cette conversation est en cours. Annule-la d'abord.", code="mission_active")
+        raise OriaError("Une mission de cette conversation est en cours. Annule-la d'abord.", code="mission_active")
     for m in missions:
         await delete_mission(db, m)
     await db.delete(conversation)
@@ -105,6 +105,6 @@ async def apply_retention(db: AsyncSession) -> int:
             try:
                 await delete_conversation(db, user.id, c)
                 removed += 1
-            except NexusError:
+            except OriaError:
                 continue
     return removed

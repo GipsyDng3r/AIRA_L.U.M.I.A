@@ -14,7 +14,7 @@ from sqlalchemy import func, or_, select
 from app.agents.graph import build_graph, status_table
 from app.agents.runtime import LimitReached, MissionRuntime, utcnow
 from app.core.config import get_settings
-from app.core.errors import BudgetBlocked, NexusError
+from app.core.errors import BudgetBlocked, OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Approval, Message, Mission
@@ -98,7 +98,7 @@ async def run_mission(mission_id: uuid.UUID, poll: float = 1.0) -> str:
         status, values = "paused", {"error": f"{exc.message} Augmente le budget puis reprends la mission."}
     except LimitReached as exc:
         status, values = "failed", {"error": exc.message}
-    except NexusError as exc:
+    except OriaError as exc:
         status, values = "failed", {"error": exc.message}
     except Exception as exc:
         log.error("mission_en_echec", mission_id=str(mission_id), **error_info(exc))

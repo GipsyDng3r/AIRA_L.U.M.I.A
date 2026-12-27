@@ -2,8 +2,8 @@ import { t } from "@/i18n";
 import { deviceName, isNative, storage } from "./platform";
 import type { User } from "./types";
 
-const REFRESH_KEY = "nexus.refresh";
-const URL_KEY = "nexus.server";
+const REFRESH_KEY = "oria.refresh";
+const URL_KEY = "oria.server";
 
 export class ApiError extends Error {
   constructor(
@@ -47,7 +47,7 @@ export async function setServer(input: string): Promise<void> {
   } catch {
     ok = false;
   }
-  if (!ok) throw new ApiError(0, "serveur_injoignable", t("Aucun serveur NEXUS AI ne répond à cette adresse. Vérifie l'adresse et que CORS_ORIGINS autorise {origin}.", { origin: location.origin }));
+  if (!ok) throw new ApiError(0, "serveur_injoignable", t("Aucun serveur ORIA ne répond à cette adresse. Vérifie l'adresse et que CORS_ORIGINS autorise {origin}.", { origin: location.origin }));
   if (url !== baseUrl) await clearTokens();
   baseUrl = url;
   await storage.set(URL_KEY, url);
@@ -113,7 +113,7 @@ export function refreshSession(): Promise<User | null> {
     throw error;
   };
   // Verrou partagé entre onglets : le jeton ne sert qu'une fois.
-  refreshing ??= (navigator.locks ? navigator.locks.request("nexus-refresh", () => attempt(true)) : attempt(true)).finally(
+  refreshing ??= (navigator.locks ? navigator.locks.request("oria-refresh", () => attempt(true)) : attempt(true)).finally(
     () => (refreshing = null),
   );
   return refreshing;

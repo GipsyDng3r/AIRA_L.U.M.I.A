@@ -4,7 +4,7 @@ import type { Approval, MissionStatus, Mode, Privacy, Strategy, Task } from "./t
 
 export const modes: { id: Mode; label: string; hint: string }[] = [
   { id: "chat", label: t("Chat rapide"), hint: t("Réponse directe, sans routage avancé vers des outils.") },
-  { id: "auto", label: t("Automatique"), hint: t("NEXUS AI analyse la demande et choisit le modèle.") },
+  { id: "auto", label: t("Automatique"), hint: t("ORIA analyse la demande et choisit le modèle.") },
   { id: "agent", label: t("Agent"), hint: t("Un agent utilise les outils que tu as autorisés.") },
   { id: "mission", label: t("Mission autonome"), hint: t("Plan, plusieurs agents, vérification et rapport.") },
 ];
@@ -15,7 +15,7 @@ export const strategies: { id: Strategy; label: string; hint: string }[] = [
 ];
 export const privacies: { id: Privacy; label: string; hint: string }[] = [
   { id: "memory", label: t("Mémoire"), hint: t("Conversation enregistrée, souvenirs utiles consultés.") },
-  { id: "incognito", label: t("Incognito"), hint: t("Rien n'est enregistré par NEXUS AI, sauf le coût.") },
+  { id: "incognito", label: t("Incognito"), hint: t("Rien n'est enregistré par ORIA, sauf le coût.") },
   { id: "local", label: t("100 % local"), hint: t("Modèles de ton serveur uniquement, aucun appel externe.") },
 ];
 export const categories: Record<string, string> = {

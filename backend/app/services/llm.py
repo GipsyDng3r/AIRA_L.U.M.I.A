@@ -15,7 +15,7 @@ from typing import Any
 from app.billing import service as billing
 from app.core import telemetry
 from app.core.background import spawn
-from app.core.errors import BudgetBlocked, NexusError, NoModelAvailable
+from app.core.errors import BudgetBlocked, NoModelAvailable, OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import UsageRecord
@@ -98,7 +98,7 @@ class Result:
 Event = Routed | TextDelta | Escalated | Result
 
 
-class CallFailed(NexusError):
+class CallFailed(OriaError):
     status, code = 502, "echec_modele"
 
 

@@ -3,7 +3,7 @@
 from typing import Any
 
 
-class NexusError(Exception):
+class OriaError(Exception):
     status = 400
     code = "erreur"
 
@@ -14,33 +14,33 @@ class NexusError(Exception):
         self.details = details or {}
 
 
-class NotFound(NexusError):
+class NotFound(OriaError):
     status, code = 404, "introuvable"
 
 
-class Forbidden(NexusError):
+class Forbidden(OriaError):
     status, code = 403, "interdit"
 
 
-class Unauthorized(NexusError):
+class Unauthorized(OriaError):
     status, code = 401, "non_authentifie"
 
 
-class Conflict(NexusError):
+class Conflict(OriaError):
     status, code = 409, "conflit"
 
 
-class RateLimited(NexusError):
+class RateLimited(OriaError):
     status, code = 429, "trop_de_requetes"
 
 
-class BudgetBlocked(NexusError):
+class BudgetBlocked(OriaError):
     status, code = 402, "budget_atteint"
 
 
-class NoModelAvailable(NexusError):
+class NoModelAvailable(OriaError):
     status, code = 503, "aucun_modele"
 
 
-class PrivacyViolation(NexusError):
+class PrivacyViolation(OriaError):
     status, code = 409, "confidentialite"

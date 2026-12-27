@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Info, LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { Link } from "react-router";
+import { Face, type Mood } from "@/components/Oria";
 import { IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/display";
 import { Popover } from "@/components/ui/overlay";
@@ -10,6 +11,7 @@ import { api } from "@/lib/api";
 import { providerLabels } from "@/lib/labels";
 import type { Attachment, CostStatus, Message, MessageMeta, Routing } from "@/lib/types";
 import type { Live } from "@/stores/chat";
+import { cn } from "@/lib/utils";
 import { CopyButton, Markdown } from "./Markdown";
 
 export function costText(cost: number | null | undefined, status: CostStatus | undefined): string {
@@ -83,6 +85,14 @@ function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
   );
 }
 
+/** Une prise de parole d'ORIA. Sur téléphone, son portrait passe au-dessus pour laisser toute la largeur au texte. */
+export const Spoken = ({ mood, className, children, ...props }: { mood: Mood } & React.ComponentProps<"article">) => (
+  <article className={cn("gap-3.5 sm:flex", className)} {...props}>
+    <Face mood={mood} className="mb-2" />
+    <div className="min-w-0 flex-1 sm:pt-1.5">{children}</div>
+  </article>
+);
+
 export function MessageView({ message: m, onRetry }: { message: Message; onRetry?: () => void }) {
   if (m.role === "user")
     return (
@@ -97,7 +107,7 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
     );
   const routing = m.meta.routing;
   return (
-    <article aria-label={t("Réponse")}>
+    <Spoken mood={m.status === "error" ? "desolee" : "calme"} aria-label={t("Réponse")}>
       {m.content && <Markdown>{m.content}</Markdown>}
       {m.status === "interrupted" && <Badge tone="warn" className="mt-2">{t("Réponse interrompue")}</Badge>}
       {m.status === "error" && m.meta.error && <p className="mt-2 text-sm text-danger">{m.meta.error}</p>}
@@ -112,13 +122,13 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
         {m.meta.mission_id && <Link to={`/missions/${m.meta.mission_id}`} className="rounded-lg px-2 py-1.5 hover:bg-raised hover:text-foreground">{t("Voir la mission")}</Link>}
         <span className="px-2">{time(m.created_at)}</span>
       </footer>
-    </article>
+    </Spoken>
   );
 }
 
 export function LiveView({ live }: { live: Live }) {
   return (
-    <article aria-label={t("Réponse en cours")} aria-busy>
+    <Spoken mood={live.text ? "calme" : "pense"} aria-label={t("Réponse en cours")} aria-busy>
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
           <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />
@@ -128,6 +138,6 @@ export function LiveView({ live }: { live: Live }) {
         {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}
       </div>
       {live.text && <Markdown>{live.text}</Markdown>}
-    </article>
+    </Spoken>
   );
 }

@@ -47,4 +47,4 @@ L'état est enregistré dans PostgreSQL après chaque étape. Une mission repren
 
 ## Interface
 
-React 19, Tailwind 4, Radix, Zustand pour l'état local et TanStack Query pour les données du serveur. Le style manga tient dans `src/index.css` : cases encrées (`panel`), trame (`tone`), lignes de vitesse (`speed-lines`), bulle (`bubble`), et des variables de couleur par thème.
+React 19, Tailwind 4, Radix, Zustand pour l'état local et TanStack Query pour les données du serveur. ORIA, le personnage, est dans `src/components/Oria.tsx` : symbole, logotype, visages et bustes selon l'humeur (`calme`, `pense`, `joie`, `desolee`). Ses images sont dans `src/assets/oria` ; elles sont décoratives, le texte voisin porte toujours l'information. Le style manga tient dans `src/index.css` : cases encrées (`panel`), trame (`tone`), lignes de vitesse (`speed-lines`), bulle (`bubble`), fond de portrait (`halo`), et des variables de couleur par thème.

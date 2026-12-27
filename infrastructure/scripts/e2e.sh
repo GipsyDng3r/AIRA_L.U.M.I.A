@@ -7,8 +7,8 @@ data=$(mktemp -d)
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true; rm -rf "$data"' EXIT
 
-admin=${E2E_ADMIN_URL:-postgresql://nexus:nexus@localhost:5432/postgres}
-export DATABASE_URL=${E2E_DATABASE_URL:-postgresql://nexus:nexus@localhost:5432/nexus_e2e}
+admin=${E2E_ADMIN_URL:-postgresql://oria:oria@localhost:5432/postgres}
+export DATABASE_URL=${E2E_DATABASE_URL:-postgresql://oria:oria@localhost:5432/oria_e2e}
 export REDIS_URL=${E2E_REDIS_URL:-redis://localhost:6379/9}
 export SECRET_KEY="e2e-$(head -c 32 /dev/urandom | base64 | tr -d '/+=\n')"
 export ENVIRONMENT=test DATA_DIR="$data" CORS_ORIGINS=http://localhost:4173

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.config import get_settings
-from app.core.errors import Conflict, Forbidden, NexusError, Unauthorized
+from app.core.errors import Conflict, Forbidden, OriaError, Unauthorized
 from app.models import AuditLog, AuthSession, User
 
 # Deux onglets peuvent renouveler en même temps : ce délai évite de les prendre pour un vol.
@@ -74,7 +74,7 @@ async def refresh(db: AsyncSession, token: str) -> dict[str, Any]:
         raise Unauthorized("Session expirée.", code="session_expiree")
     if session.token_hash != digest:
         if now - session.last_used_at < REUSE_GRACE:
-            raise NexusError("Jeton déjà renouvelé par un autre onglet.", code="renouvellement_concurrent")
+            raise OriaError("Jeton déjà renouvelé par un autre onglet.", code="renouvellement_concurrent")
         session.revoked_at = now
         db.add(AuditLog(user_id=session.user_id, action="jeton_reutilise", outcome="bloque", data={}))
         await db.commit()

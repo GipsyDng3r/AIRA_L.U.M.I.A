@@ -45,9 +45,9 @@ export default function History() {
     try {
       data = JSON.parse(await file.text());
     } catch {
-      throw new Error(t("Ce fichier n'est pas un export de conversation NEXUS AI."));
+      throw new Error(t("Ce fichier n'est pas un export de conversation ORIA."));
     }
-    if (data.format !== "nexus-conversation-v1" || !data.messages) throw new Error(t("Ce fichier n'est pas un export de conversation NEXUS AI."));
+    if (data.format !== "oria-conversation-v1" || !data.messages) throw new Error(t("Ce fichier n'est pas un export de conversation ORIA."));
     return api.post("/conversations/import", { format: data.format, title: data.title, privacy_mode: data.privacy_mode, messages: data.messages.map(({ role, content }) => ({ role, content })) });
   }, ["conversations"], t("Conversation importée."));
   const removeProject = useAct((id: string) => api.delete(`/projects/${id}`), ["projects", "conversations"], t("Projet supprimé."));
@@ -104,7 +104,7 @@ export default function History() {
               {total > items.length && <Button variant="outline" onClick={() => setLimit(Math.min(limit + PAGE, 200))} disabled={limit >= 200}>{limit >= 200 ? t("{n} autres : précise ta recherche", { n: total - items.length }) : t("Afficher plus")}</Button>}
             </>
           ) : (
-            <Empty title={query ? t("Aucun résultat") : view === "archived" ? t("Aucune archive") : t("Aucune conversation")} action={!query && view === "active" ? <Button asChild><Link to="/">{t("Commencer une conversation")}</Link></Button> : undefined}>
+            <Empty mood={query ? "pense" : "calme"} title={query ? t("Aucun résultat") : view === "archived" ? t("Aucune archive") : t("Aucune conversation")} action={!query && view === "active" ? <Button asChild><Link to="/">{t("Commencer une conversation")}</Link></Button> : undefined}>
               {query ? t("Essaie d'autres mots.") : t("Les sessions incognito n'apparaissent jamais ici.")}
             </Empty>
           )

@@ -3,8 +3,8 @@
 import os
 
 worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
-ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://nexus:nexus@localhost:5432/nexus_test")
-DB_NAME = f"nexus_test_{worker}"
+ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://oria:oria@localhost:5432/oria_test")
+DB_NAME = f"oria_test_{worker}"
 DB_URL = ADMIN_URL.rsplit("/", 1)[0] + f"/{DB_NAME}"
 REDIS_DB = 1 + (int(worker.removeprefix("gw")) if worker.startswith("gw") else 14)
 for key in list(os.environ):
@@ -20,7 +20,7 @@ os.environ.update(
     RATE_LIMIT_PER_MINUTE="5000",
     OPENROUTER_API_KEY="cle-openrouter-de-test",
     OLLAMA_BASE_URL="http://127.0.0.1:11434",
-    DATA_DIR=f"/tmp/nexus-tests-{worker}",
+    DATA_DIR=f"/tmp/oria-tests-{worker}",
 )
 
 import asyncio  # noqa: E402

@@ -1764,7 +1764,7 @@ wheels = [
 ]
 
 [[package]]
-name = "nexus-backend"
+name = "oria-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

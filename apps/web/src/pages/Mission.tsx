@@ -1,6 +1,7 @@
 import { ArrowLeft, Download, FileText, Pause, Play, Settings2, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { Face } from "@/components/Oria";
 import { Page } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Load, Notice, Section } from "@/components/ui/display";
@@ -116,7 +117,7 @@ function View({ mission: m }: { mission: MissionDetail }) {
       </div>
       {m.error && <Notice tone={m.status === "failed" ? "danger" : "warn"}>{m.error}</Notice>}
       {!final && pending.map((a) => <ApprovalCard key={a.id} approval={a} />)}
-      {m.report && <Section title={t("Rapport")}><Markdown>{m.report}</Markdown></Section>}
+      {m.report && <Section title={t("Rapport")} action={<Face mood={m.status === "completed" ? "joie" : "desolee"} />}><Markdown>{m.report}</Markdown></Section>}
       {m.files.length > 0 && (
         <Section title={t("Fichiers produits")}>
           <ul className="divide-y divide-border">

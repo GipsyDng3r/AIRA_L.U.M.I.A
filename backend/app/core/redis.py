@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 from app.core.config import get_settings
 
 _client: Redis | None = None
-QUEUE = "nexus:jobs"
+QUEUE = "oria:jobs"
 
 
 def get_redis() -> Redis:
@@ -36,7 +36,7 @@ async def enqueue(kind: str, **ids: Any) -> None:
 async def hit_rate_limit(key: str, limit: int, window: int = 60) -> bool:
     """Fenêtre fixe. Renvoie True si la limite est dépassée."""
     r = get_redis()
-    name = f"nexus:rl:{key}"
+    name = f"oria:rl:{key}"
     async with r.pipeline(transaction=True) as pipe:
         pipe.incr(name)
         pipe.expire(name, window, nx=True)

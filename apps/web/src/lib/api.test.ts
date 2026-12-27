@@ -39,7 +39,7 @@ describe("parseSse", () => {
 
 it("normalise l'adresse du serveur", () => {
   expect(normalizeServer(" api.exemple.fr/ ")).toBe("https://api.exemple.fr");
-  expect(normalizeServer("http://10.0.0.2:8000/nexus/")).toBe("http://10.0.0.2:8000/nexus");
+  expect(normalizeServer("http://10.0.0.2:8000/oria/")).toBe("http://10.0.0.2:8000/oria");
   expect(() => normalizeServer("pas une adresse")).toThrow();
 });
 
@@ -60,7 +60,7 @@ describe("session", () => {
 
   it("ne garde sur l'appareil que le jeton de renouvellement", () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain('"a1"');
-    expect(localStorage.getItem("nexus.refresh")).toBe("r1");
+    expect(localStorage.getItem("oria.refresh")).toBe("r1");
   });
   it("renouvelle une seule fois pour plusieurs requêtes simultanées, puis les rejoue", async () => {
     fetchMock.mockImplementation(async (url, init) => {
@@ -76,11 +76,11 @@ describe("session", () => {
     fetchMock.mockImplementation(async () => failure(401, "session_expiree"));
     await expect(api.get("/x")).rejects.toMatchObject({ code: "session_expiree" });
     expect(signedOut).toHaveBeenCalled();
-    expect(localStorage.getItem("nexus.refresh")).toBeNull();
+    expect(localStorage.getItem("oria.refresh")).toBeNull();
   });
   it("garde la session pendant une coupure réseau", async () => {
     fetchMock.mockRejectedValue(new TypeError("réseau"));
     await expect(api.get("/x")).rejects.toEqual(expect.objectContaining({ status: 0, code: "hors_ligne" }) as ApiError);
-    expect(localStorage.getItem("nexus.refresh")).toBe("r1");
+    expect(localStorage.getItem("oria.refresh")).toBe("r1");
   });
 });

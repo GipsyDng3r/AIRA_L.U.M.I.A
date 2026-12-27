@@ -7,8 +7,8 @@ Pour un serveur accessible depuis ton téléphone, suis plutôt [DEPLOYMENT.md](
 Il faut Git, Docker avec Compose, et Node 24 pour l'interface.
 
 ```bash
-git clone https://github.com/GipsyDng3r/NexusAI.git
-cd NexusAI
+git clone https://github.com/GipsyDng3r/ORIA.git
+cd ORIA
 cp .env.example .env
 ```
 
@@ -33,14 +33,14 @@ Ouvre http://localhost:5173, indique l'adresse `http://localhost:8000`, crée to
 Il faut en plus Python 3.12 ou plus récent, [uv](https://docs.astral.sh/uv/), PostgreSQL 16 avec l'extension pgvector, et Redis 7.
 
 ```bash
-sudo -u postgres psql -c "CREATE ROLE nexus LOGIN SUPERUSER PASSWORD 'nexus'"
-sudo -u postgres createdb -O nexus nexus
-sudo -u postgres createdb -O nexus nexus_test
+sudo -u postgres psql -c "CREATE ROLE oria LOGIN SUPERUSER PASSWORD 'oria'"
+sudo -u postgres createdb -O oria oria
+sudo -u postgres createdb -O oria oria_test
 
 cd backend
 uv sync
 export SECRET_KEY=$(openssl rand -hex 32)
-export DATABASE_URL=postgresql://nexus:nexus@localhost:5432/nexus
+export DATABASE_URL=postgresql://oria:oria@localhost:5432/oria
 export REDIS_URL=redis://localhost:6379/0
 uv run python -m app.migrate
 uv run uvicorn app.main:app --reload     # premier terminal

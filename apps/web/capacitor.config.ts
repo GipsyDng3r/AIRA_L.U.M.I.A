@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "io.github.gipsydng3r.nexusai",
-  appName: "NEXUS AI",
+  appId: "io.github.gipsydng3r.oria",
+  appName: "ORIA",
   webDir: "dist",
   android: { path: "../android" },
   // Origine de l'application : https://localhost. Elle doit figurer dans CORS_ORIGINS.

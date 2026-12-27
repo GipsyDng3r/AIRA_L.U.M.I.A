@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.billing.service import budget_state
 from app.core.background import spawn
-from app.core.errors import NexusError
+from app.core.errors import OriaError
 from app.core.logging import error_info, log
 from app.core.redis import enqueue
 from app.database.session import session_maker
@@ -35,9 +35,9 @@ SMALL_DOCUMENT = 12_000  # caractères : en dessous, le texte entier est plus s�
 SUMMARY_EVERY = 24
 
 BASE_PROMPT = (
-    "Tu es NEXUS AI, un assistant personnel. Réponds en français, sauf si l'utilisateur écrit dans une autre "
-    "langue ou en demande une. Sois exact et direct, et dis quand tu n'es pas sûr. Mets en forme en Markdown quand "
-    "cela aide la lecture. " + INJECTION_NOTICE
+    "Tu es ORIA, une assistante personnelle au ton vif et chaleureux. Réponds en français, sauf si l'utilisateur "
+    "écrit dans une autre langue ou en demande une. Sois exacte et directe, et dis quand tu n'es pas sûre. Mets en "
+    "forme en Markdown quand cela aide la lecture. " + INJECTION_NOTICE
 )
 
 
@@ -198,7 +198,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     except (asyncio.CancelledError, GeneratorExit):
         spawn(_save(conv.id, text, "interrupted", {**meta, "routing": routing}))
         raise
-    except NexusError as exc:
+    except OriaError as exc:
         if exc.code != "confirmation_budget":
             partial = exc.details.get("partial") or text
             info = {**meta, "routing": routing, "error": exc.message, "error_code": exc.code}
@@ -228,9 +228,9 @@ async def _attach(
         (await db.execute(select(Document).where(Document.id.in_(ids), Document.user_id == user_id))).scalars()
     )
     if len(docs) != len(set(ids)):
-        raise NexusError("Une pièce jointe est introuvable.", code="document_introuvable")
+        raise OriaError("Une pièce jointe est introuvable.", code="document_introuvable")
     if rules(conv.privacy_mode).external_models and any(d.local_only for d in docs):
-        raise NexusError("Un document réservé au mode local ne peut pas être envoyé ici.", code="confidentialite")
+        raise OriaError("Un document réservé au mode local ne peut pas être envoyé ici.", code="confidentialite")
     for d in docs:
         d.conversation_id = d.conversation_id or conv.id
     return docs

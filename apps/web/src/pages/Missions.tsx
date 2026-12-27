@@ -122,7 +122,7 @@ export default function Missions() {
               </li>
             ))}
           </ul>
-        ) : <Empty title={t("Aucune mission")} action={<Button onClick={open}>{t("Créer une mission")}</Button>}>{t("Une mission découpe un objectif en tâches confiées à plusieurs agents : recherche, développement, analyse, vérification.")}</Empty>}
+        ) : <Empty mood="joie" title={t("Aucune mission")} action={<Button onClick={open}>{t("Créer une mission")}</Button>}>{t("Une mission découpe un objectif en tâches confiées à plusieurs agents : recherche, développement, analyse, vérification.")}</Empty>}
       </Load>
       {creating && <NewMission onClose={() => setParams({})} />}
     </Page>

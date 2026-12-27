@@ -7,7 +7,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from app.core.errors import NexusError
+from app.core.errors import OriaError
 from app.database.session import session_maker
 from app.models import Approval, AuditLog, Mission
 from app.tools import net
@@ -126,13 +126,13 @@ async def test_someone_elses_approval_is_worthless(alice, bob, settings, tmp_pat
 
 @pytest.mark.parametrize("path", ["../x", "/etc/passwd", "a/../../x", "."])
 def test_workspace_escape_is_blocked(tmp_path, path):
-    with pytest.raises(NexusError):
+    with pytest.raises(OriaError):
         inside(tmp_path.resolve(), path)
 
 
 def test_symlink_escape_is_blocked(tmp_path):
     (tmp_path / "lien").symlink_to("/etc")
-    with pytest.raises(NexusError):
+    with pytest.raises(OriaError):
         inside(tmp_path.resolve(), "lien/passwd")
 
 
@@ -174,7 +174,7 @@ async def test_connection_is_pinned_to_the_checked_address(monkeypatch):
 def test_calculator():
     assert evaluate("(2 + 3) * 4 ** 2 / 8") == 10
     for bad in ("__import__('os')", "9**9**9", "1/0", "a", "'x'*9", "(" * 300):
-        with pytest.raises(NexusError):
+        with pytest.raises(OriaError):
             evaluate(bad)
 
 

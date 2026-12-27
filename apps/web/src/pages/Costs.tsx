@@ -123,7 +123,7 @@ export default function Costs() {
                   </div>
                 </div>
               </>
-            ) : <Empty title={t("Aucun appel sur cette période")}>{t("Les coûts apparaîtront dès ta première conversation.")}</Empty>}
+            ) : <Empty mood="joie" title={t("Aucun appel sur cette période")}>{t("Les coûts apparaîtront dès ta première conversation.")}</Empty>}
           </>
         )}
       </Load>

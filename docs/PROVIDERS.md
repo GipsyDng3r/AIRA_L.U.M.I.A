@@ -5,14 +5,14 @@
 Une seule clé donne accès aux modèles de tous les grands fournisseurs, avec une seule facture.
 
 1. Crée un compte sur https://openrouter.ai et ajoute du crédit.
-2. Crée une clé sur https://openrouter.ai/keys. Fixe-lui une limite de dépense : c'est un second garde-fou, en plus des budgets de NEXUS AI.
-3. Dans NEXUS AI, ouvre « Modèles IA », puis « Ajouter une clé » à côté d'OpenRouter.
+2. Crée une clé sur https://openrouter.ai/keys. Fixe-lui une limite de dépense : c'est un second garde-fou, en plus des budgets d'ORIA.
+3. Dans ORIA, ouvre « Modèles IA », puis « Ajouter une clé » à côté d'OpenRouter.
 
-NEXUS AI vérifie la clé, puis charge le catalogue et les tarifs. La clé est chiffrée dans ta base et n'est jamais renvoyée à l'interface. Ne la colle dans aucune conversation.
+ORIA vérifie la clé, puis charge le catalogue et les tarifs. La clé est chiffrée dans ta base et n'est jamais renvoyée à l'interface. Ne la colle dans aucune conversation.
 
 Autre possibilité : `OPENROUTER_API_KEY` dans le fichier `.env` du serveur. Une clé saisie dans l'interface est prioritaire.
 
-**Incognito** : NEXUS AI demande à OpenRouter de n'utiliser que des hébergeurs sans conservation des données. Certains modèles deviennent alors indisponibles.
+**Incognito** : ORIA demande à OpenRouter de n'utiliser que des hébergeurs sans conservation des données. Certains modèles deviennent alors indisponibles.
 
 ## Clés directes, facultatives
 

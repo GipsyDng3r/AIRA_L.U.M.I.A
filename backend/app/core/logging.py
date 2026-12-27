@@ -71,4 +71,4 @@ def error_info(exc: BaseException) -> dict[str, str]:
     return {"error_type": type(exc).__name__, "error_at": where}
 
 
-log = structlog.get_logger("nexus")
+log = structlog.get_logger("oria")

@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { Tabs as RadixTabs } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
+import { Bust, type Mood } from "@/components/Oria";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useUi } from "@/stores/ui";
@@ -53,12 +54,16 @@ export function Notice({ tone = "neutral", children, action, className }: { tone
   );
 }
 
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** Rien à afficher : ORIA le dit elle-même, dans une case. */
+export function Empty({ title, mood = "calme", children, action }: { title: string; mood?: Mood; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="speed-lines panel rounded-xl px-6 py-14 text-center">
-      <p className="font-display text-lg">{title}</p>
-      {children && <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">{children}</p>}
-      {action && <div className="mt-5 flex justify-center">{action}</div>}
+    <div className="panel grid overflow-hidden rounded-xl sm:grid-cols-[13rem_1fr]">
+      <div className="halo flex items-end justify-center border-b-2 border-ink pt-3 sm:border-r-2 sm:border-b-0"><Bust mood={mood} className="w-40 sm:w-52" /></div>
+      <div className="self-center px-5 py-6 sm:px-8">
+        <p className="font-display text-lg">{title}</p>
+        {children && <p className="mt-1.5 max-w-md text-sm text-muted">{children}</p>}
+        {action && <div className="mt-5 flex">{action}</div>}
+      </div>
     </div>
   );
 }

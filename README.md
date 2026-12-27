@@ -1,6 +1,8 @@
-# NEXUS AI
+<p align="center"><img src="docs/images/oria.webp" alt="ORIA, une magicienne aux cheveux indigo entourée de deux anneaux de lumière" width="360"></p>
 
-Assistant IA personnel : plusieurs modèles, des agents qui travaillent seuls sous ton contrôle, une mémoire que tu peux lire et effacer. Site web, application Android et serveur t'appartiennent.
+# ORIA
+
+ORIA (« Open Router IA ») est une assistante personnelle : plusieurs modèles, des agents qui travaillent seuls sous ton contrôle, une mémoire que tu peux lire et effacer. Site web, application Android et serveur t'appartiennent.
 
 - **Un routeur** choisit le modèle selon la demande, ta stratégie et ton budget, puis explique son choix et son coût.
 - **Trois modes de confidentialité** : mémoire, incognito, 100 % local.

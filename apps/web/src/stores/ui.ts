@@ -22,7 +22,7 @@ function applyTheme(theme: Theme) {
   const light = theme === "light" || (theme === "system" && media.matches);
   document.documentElement.classList.toggle("dark", !light);
   setSystemBars(light);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f7f5f0" : "#09090d");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f3f2fa" : "#0a0a18");
 }
 
 let toastId = 0;
@@ -32,7 +32,7 @@ export const useUi = create<UiState>((set, get) => ({
   sidebarOpen: false,
   setTheme: (theme) => {
     applyTheme(theme);
-    void storage.set("nexus.theme", theme);
+    void storage.set("oria.theme", theme);
     set({ theme });
   },
   setSidebar: (sidebarOpen) => set({ sidebarOpen }),
@@ -45,7 +45,7 @@ export const useUi = create<UiState>((set, get) => ({
 }));
 
 export async function initTheme() {
-  const saved = (await storage.get("nexus.theme")) as Theme | null;
+  const saved = (await storage.get("oria.theme")) as Theme | null;
   const theme = saved ?? "dark";
   applyTheme(theme);
   useUi.setState({ theme });

@@ -213,7 +213,7 @@ class McpServerPatch(In):
 
 
 class ConversationImportIn(In):
-    format: Literal["nexus-conversation-v1"]
+    format: Literal["oria-conversation-v1"]
     title: Short
     privacy_mode: Privacy = "memory"
     messages: list[TurnIn] = Field(max_length=5000)

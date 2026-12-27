@@ -1,5 +1,5 @@
 {
-  "name": "nexus-web",
+  "name": "oria-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,7 +13,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "android:sync": "NEXUS_TARGET=android npm run build && cap sync android",
+    "android:sync": "ORIA_TARGET=android npm run build && cap sync android",
     "test:e2e": "../../infrastructure/scripts/e2e.sh"
   },
   "dependencies": {

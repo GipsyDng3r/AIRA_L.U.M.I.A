@@ -2,7 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bot, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Kana, MenuButton } from "@/components/layout/Shell";
+import salut from "@/assets/oria/salut.webp";
+import { Face, Kana } from "@/components/Oria";
+import { MenuButton } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Loading, Meter, Notice } from "@/components/ui/display";
 import { Confirm } from "@/components/ui/overlay";
@@ -169,9 +171,11 @@ export function Chat() {
         <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-7 px-4 py-6 sm:px-6">
           {id && !c && <Loading />}
           {empty && !(id && !c) && (
-            <div className="my-auto space-y-5 pb-10">
-              <Kana className="h-32 text-primary sm:h-40" />
-              <h2 className="font-display text-3xl leading-tight sm:text-4xl">{user.display_name ? t("Bonjour {name}, par quoi commencer ?", { name: user.display_name }) : t("Par quoi commencer ?")}</h2>
+            <div className="mt-auto flex flex-col-reverse sm:my-auto sm:grid sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-end sm:gap-x-6">
+              <div className="space-y-4 sm:self-center sm:pb-6">
+              <div className="bubble bubble-oria px-5 py-4 sm:px-6 sm:py-5">
+                <h2 className="font-display text-2xl leading-tight sm:text-3xl"><span className="block">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
+              </div>
               {models.data && !models.data.items.some((m) => m.enabled) && (
                 <Notice tone="warn" action={<Button size="sm" asChild><Link to="/modeles">{t("Configurer les modèles")}</Link></Button>}>
                   {t("Aucun modèle n'est disponible pour l'instant. Enregistre ta clé OpenRouter pour commencer.")}
@@ -179,10 +183,15 @@ export function Chat() {
               )}
               {isIncognito && (
                 <Notice tone="primary">
-                  {t("NEXUS AI n'enregistre ni tes messages ni les réponses, et ne consulte pas ta mémoire. Seul le coût est conservé. Le fournisseur du modèle reçoit tout de même le texte et applique ses propres règles de conservation. Fermer la fenêtre efface la session.")}
+                  {t("ORIA n'enregistre ni tes messages ni les réponses, et ne consulte pas ta mémoire. Seul le coût est conservé. Le fournisseur du modèle reçoit tout de même le texte et applique ses propres règles de conservation. Fermer la fenêtre efface la session.")}
                 </Notice>
               )}
               {config.privacy === "local" && <Notice tone="good">{t("Tout reste sur ton serveur : aucun appel à OpenRouter ni à une autre API externe.")}</Notice>}
+              </div>
+              <div className="relative mx-auto w-60">
+                <Kana className="absolute top-2 -right-12 h-40 text-primary sm:hidden" />
+                <img src={salut} alt="" width={720} height={960} className="oria-fade relative w-full" />
+              </div>
             </div>
           )}
           {messages.map((m, i) => (
@@ -191,7 +200,9 @@ export function Chat() {
           {live && <LiveView live={live} />}
           {active.map((m) => <MissionCard key={m.id} mission={m} />)}
           {failure && (
-            <Notice tone="danger" action={
+            <div className="flex items-start gap-3.5">
+            <Face mood="desolee" className="hidden sm:block" />
+            <Notice tone="danger" className="min-w-0 flex-1" action={
               <>
                 {failure.code === "confirmation_budget" && <Button size="sm" onClick={() => void chat.retry(key, true)}>{t("Continuer malgré le budget")}</Button>}
                 {failure.code === "budget_atteint" && <Button size="sm" variant="outline" asChild><Link to="/couts">{t("Voir le budget")}</Link></Button>}
@@ -200,6 +211,7 @@ export function Chat() {
                 {failure.code !== "confirmation_budget" && <Button size="sm" variant="outline" onClick={() => void chat.retry(key)}>{t("Réessayer")}</Button>}
               </>
             }>{failure.message}</Notice>
+            </div>
           )}
         </div>
       </div>

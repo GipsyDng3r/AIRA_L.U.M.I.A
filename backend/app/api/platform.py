@@ -17,7 +17,7 @@ from app.api.conversations import check_project, owned
 from app.api.deps import AdminUser, CurrentUser, Db
 from app.billing import service as billing
 from app.core.config import get_settings
-from app.core.errors import Conflict, NexusError, NotFound
+from app.core.errors import Conflict, NotFound, OriaError
 from app.core.security import encrypt_secret
 from app.memory import service as memories
 from app.memory.search import semantic_available
@@ -85,7 +85,7 @@ async def create_memory(body: MemoryIn, user: CurrentUser, db: Db) -> dict[str, 
 @router.get("/memories/export", tags=["mémoire"])
 async def export_memories(user: CurrentUser, db: Db) -> dict[str, Any]:
     rows = (await db.execute(select(Memory).where(Memory.user_id == user.id))).scalars()
-    return {"format": "nexus-memories-v1", "memories": [ser.memory(m) for m in rows]}
+    return {"format": "oria-memories-v1", "memories": [ser.memory(m) for m in rows]}
 
 
 @router.post("/memories/import", tags=["mémoire"])
@@ -107,7 +107,7 @@ async def patch_memory(memory_id: uuid.UUID, body: MemoryPatch, user: CurrentUse
     m = await memories.get_memory(db, user.id, memory_id)
     changes = body.model_dump(exclude_unset=True)
     if any(v is None and k != "project_id" for k, v in changes.items()):
-        raise NexusError("Une valeur obligatoire est vide.")
+        raise OriaError("Une valeur obligatoire est vide.")
     await check_project(db, user.id, changes.get("project_id"))
     for k, v in changes.items():
         setattr(m, k, v)
@@ -291,7 +291,7 @@ async def set_permission(name: str, body: PermissionIn, user: CurrentUser, db: D
     if tool is None:
         raise NotFound("Outil inconnu.")
     if tool.risk == "high" and body.policy == "allow":
-        raise NexusError("Une action à risque élevé demande toujours une validation.", code="validation_obligatoire")
+        raise OriaError("Une action à risque élevé demande toujours une validation.", code="validation_obligatoire")
     await db.execute(
         insert(ToolPermission)
         .values(id=uuid.uuid4(), user_id=user.id, tool=name, policy=body.policy)
@@ -341,7 +341,7 @@ async def refresh_mcp(server_id: uuid.UUID, user: CurrentUser, db: Db) -> dict[s
     s = await owned(db, McpServer, user.id, server_id, "Serveur MCP")
     try:
         s.tools, s.last_error = await discover(s.url, server_headers(s)), ""
-    except NexusError as exc:
+    except OriaError as exc:
         s.last_error = exc.message
     await db.commit()
     return public_server(s)

@@ -1,4 +1,4 @@
-package io.github.gipsydng3r.nexusai;
+package io.github.gipsydng3r.oria;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

@@ -9,41 +9,45 @@
   --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: light;
-  --background: #f7f5f0;
+  --background: #f3f2fa;
   --surface: #ffffff;
-  --raised: #eeebf2;
-  --foreground: #15151d;
-  --muted: #5d5d6e;
-  --border: #cfcbd8;
-  --ink: #15151d;
-  --tone: #15151d2b;
+  --raised: #e8e6f4;
+  --foreground: #17162b;
+  --muted: #5a5972;
+  --border: #cac7dd;
+  --ink: #17162b;
+  --tone: #17162b26;
   --primary: #6d3df0;
   --primary-soft: #6d3df014;
-  --secondary: #2f63e6;
+  --secondary: #1a68c9;
   --on-primary: #ffffff;
   --good: #14733f;
   --warn: #8a5a00;
   --danger: #c22a3b;
-  --drop: #15151d;
+  --drop: #17162b;
+  --halo-from: #cbb8ff;
+  --halo-to: #a9d4ff;
 }
 .dark {
   color-scheme: dark;
-  --background: #09090d;
-  --surface: #111118;
-  --raised: #1a1a23;
-  --foreground: #ececf3;
-  --muted: #9a9aac;
-  --border: #2c2c39;
-  --ink: #4a4760;
-  --tone: #9b6cff3d;
-  --primary: #9b6cff;
-  --primary-soft: #9b6cff1f;
-  --secondary: #6a95ff;
-  --on-primary: #0d0718;
+  --background: #0a0a18;
+  --surface: #121226;
+  --raised: #1c1c38;
+  --foreground: #eeeefa;
+  --muted: #a0a0bd;
+  --border: #2e2e50;
+  --ink: #4e4b7c;
+  --tone: #a274ff3d;
+  --primary: #a274ff;
+  --primary-soft: #a274ff1f;
+  --secondary: #5cb8ff;
+  --on-primary: #0d0720;
   --good: #4ccb85;
   --warn: #e7b04a;
   --danger: #ff7180;
-  --drop: #5b36b8;
+  --drop: #5a34c4;
+  --halo-from: #7a4df0;
+  --halo-to: #3d8fe0;
 }
 
 @theme inline {
@@ -127,10 +131,26 @@
   mask: radial-gradient(ellipse 60% 52% at 50% 50%, transparent 52%, #000 96%);
   animation: burst 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
+/* Fond de ses portraits : trame sur dégradé, pour que ses cheveux sombres ressortent dans les deux thèmes. */
+.halo {
+  background:
+    radial-gradient(circle, #ffffff40 1.4px, transparent 1.7px) 0 0 / 8px 8px,
+    linear-gradient(160deg, var(--halo-from), var(--halo-to));
+}
+/* Bulle dont la pointe vise ORIA, en bas (téléphone) ou à droite (grand écran). */
 .bubble { position: relative; border: 2px solid var(--ink); background: var(--surface); border-radius: 18px; }
 .bubble::before, .bubble::after { content: ""; position: absolute; right: 20px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .bubble::before { bottom: -14px; width: 20px; height: 14px; background: var(--ink); }
 .bubble::after { bottom: -8.5px; right: 22px; width: 13.5px; height: 9.5px; background: var(--surface); }
+.bubble-oria::before, .bubble-oria::after { top: auto; bottom: auto; clip-path: polygon(0 100%, 100% 100%, 100% 0); }
+.bubble-oria::before { top: -14px; right: 50%; }
+.bubble-oria::after { top: -8.5px; right: calc(50% + 2px); }
+@media (width >= 40rem) {
+  .bubble-oria::before, .bubble-oria::after { clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .bubble-oria::before { top: 24px; right: -20px; width: 20px; height: 16px; }
+  .bubble-oria::after { top: 26px; right: -13px; width: 13.5px; height: 10.5px; }
+}
+.oria-fade { mask: linear-gradient(#000 82%, transparent); filter: drop-shadow(0 0 1px var(--primary)) drop-shadow(0 0 14px var(--primary-soft)); }
 }
 @keyframes burst { from { opacity: 0; scale: 1.25; } }
 

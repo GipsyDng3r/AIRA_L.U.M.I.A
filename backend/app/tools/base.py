@@ -16,7 +16,7 @@ from referencing import Registry
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NexusError
+from app.core.errors import OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Approval, AuditLog, ToolPermission
@@ -44,7 +44,7 @@ class ToolContext:
         from app.core.config import get_settings
 
         if self.mission_id is None:
-            raise NexusError("Cet outil n'est disponible que dans une mission.")
+            raise OriaError("Cet outil n'est disponible que dans une mission.")
         path = (get_settings().data_dir / "workspaces" / str(self.mission_id)).resolve()
         path.mkdir(parents=True, exist_ok=True, mode=0o700)
         return path
@@ -171,7 +171,7 @@ async def execute(
     outcome = "ok"
     try:
         output = await spec.handler(ctx, args)
-    except NexusError as exc:
+    except OriaError as exc:
         outcome, output = "erreur", f"ERREUR : {exc.message}"
     except Exception as exc:
         log.error("outil_en_echec", tool=spec.name, **error_info(exc))

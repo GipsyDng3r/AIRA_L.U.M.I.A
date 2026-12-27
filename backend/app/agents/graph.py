@@ -15,7 +15,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
 from app.agents.runtime import MissionRuntime
-from app.core.errors import NexusError
+from app.core.errors import OriaError
 from app.providers.base import ChatMessage, Image, ToolCall
 from app.router.classifier import Task, classify
 from app.router.escalation import extract_json
@@ -30,39 +30,39 @@ AGENTS: dict[str, dict[str, Any]] = {
     "orchestrateur": {
         "label": "Orchestrateur",
         "description": "Comprend l'objectif, coordonne les agents, contrôle le budget et rédige le rapport final.",
-        "prompt": "Tu es l'orchestrateur de NEXUS AI. Tu rédiges des rapports fidèles aux résultats obtenus : tu "
+        "prompt": "Tu es l'orchestrateur d'ORIA. Tu rédiges des rapports fidèles aux résultats obtenus : tu "
         "n'inventes rien, tu cites les sources et tu signales clairement ce qui a échoué ou n'a pas été vérifié.",
     },
     "planificateur": {
         "label": "Planificateur",
         "description": "Découpe l'objectif en tâches ordonnées, avec dépendances et critères de réussite.",
-        "prompt": "Tu es l'agent planificateur de NEXUS AI. Tu produis le plan le plus court qui atteigne l'objectif.",
+        "prompt": "Tu es l'agent planificateur d'ORIA. Tu produis le plan le plus court qui atteigne l'objectif.",
     },
     "recherche": {
         "label": "Recherche",
         "description": "Cherche dans les documents et sur le Web, extrait, synthétise et cite ses sources.",
-        "prompt": "Tu es l'agent de recherche de NEXUS AI. Appuie chaque affirmation sur une source consultée avec "
+        "prompt": "Tu es l'agent de recherche d'ORIA. Appuie chaque affirmation sur une source consultée avec "
         "tes outils et cite son adresse exacte ou le nom du document. N'invente jamais une source.",
         "task": Task.WEB_SEARCH,
     },
     "developpeur": {
         "label": "Développeur",
         "description": "Écrit, analyse, corrige et teste du code dans un espace de travail isolé.",
-        "prompt": "Tu es l'agent développeur de NEXUS AI. Écris les fichiers dans l'espace de travail et, si le "
+        "prompt": "Tu es l'agent développeur d'ORIA. Écris les fichiers dans l'espace de travail et, si le "
         "terminal est disponible, exécute les tests. Ne prétends jamais avoir exécuté ce que tu n'as pas exécuté.",
         "task": Task.CODING,
     },
     "analyste": {
         "label": "Analyste",
         "description": "Analyse des documents, extrait et compare des données, produit des rapports structurés.",
-        "prompt": "Tu es l'agent analyste de NEXUS AI. Utilise la calculatrice pour les calculs et indique d'où "
+        "prompt": "Tu es l'agent analyste d'ORIA. Utilise la calculatrice pour les calculs et indique d'où "
         "vient chaque donnée.",
         "task": Task.DOCUMENTS,
     },
     "verificateur": {
         "label": "Vérificateur",
         "description": "Contrôle les résultats, relève les incohérences et demande des corrections.",
-        "prompt": "Tu es l'agent vérificateur de NEXUS AI. Tu es exigeant et factuel : tu compares le résultat au "
+        "prompt": "Tu es l'agent vérificateur d'ORIA. Tu es exigeant et factuel : tu compares le résultat au "
         "critère et aux actions réellement effectuées.",
     },
 }
@@ -169,7 +169,7 @@ async def plan_node(state: State, runtime: Runtime[MissionRuntime]) -> State:
                     ChatMessage("user", f"Plan refusé : {exc}. Corrige-le en respectant le format JSON."),
                 ]
         if not plan:
-            raise NexusError("Le planificateur n'a pas produit de plan exploitable.", code="plan_invalide")
+            raise OriaError("Le planificateur n'a pas produit de plan exploitable.", code="plan_invalide")
     cost = await rt.estimate(plan)
     await rt.update(plan=plan, estimated_cost=cost)
     await rt.emit(
@@ -190,7 +190,7 @@ async def approve_plan_node(state: State, runtime: Runtime[MissionRuntime]) -> S
     if approval.status == "pending":
         interrupt({"kind": "plan"})
     if approval.status == "denied":
-        raise NexusError("Plan refusé par l'utilisateur." + (f" {approval.note}" if approval.note else ""),
+        raise OriaError("Plan refusé par l'utilisateur." + (f" {approval.note}" if approval.note else ""),
                          code="plan_refuse")  # fmt: skip
     return {}
 
