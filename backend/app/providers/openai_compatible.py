@@ -1,0 +1,205 @@
+"""API « chat completions » : OpenRouter, OpenAI et tout service compatible."""
+
+import json
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from app.providers.base import (
+    ChatMessage,
+    ChatRequest,
+    Completed,
+    ModelInfo,
+    Provider,
+    ProviderError,
+    StreamEvent,
+    TextDelta,
+    ToolCall,
+    Usage,
+    parse_arguments,
+)
+
+FINISH = {"stop": "stop", "length": "length", "tool_calls": "tool_calls", "content_filter": "refusal"}
+
+
+def _decimal(value: Any) -> Decimal | None:
+    try:
+        d = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return d if d.is_finite() and d >= 0 else None
+
+
+class OpenAICompatible(Provider):
+    max_tokens_field = "max_completion_tokens"
+
+    def headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+
+    def _message(self, m: ChatMessage) -> dict[str, Any]:
+        if m.role == "tool":
+            return {"role": "tool", "tool_call_id": m.tool_call_id, "content": m.content}
+        out: dict[str, Any] = {"role": m.role, "content": m.content}
+        if m.images:
+            out["content"] = [{"type": "text", "text": m.content}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{i.mime};base64,{i.data_b64}"}}
+                for i in m.images
+            ]
+        if m.tool_calls:
+            out["tool_calls"] = [
+                {
+                    "id": c.id,
+                    "type": "function",
+                    "function": {"name": c.name, "arguments": json.dumps(c.arguments, ensure_ascii=False)},
+                }
+                for c in m.tool_calls
+            ]
+            out["content"] = m.content or None
+        if m.extra.get("reasoning_details"):
+            out["reasoning_details"] = m.extra["reasoning_details"]
+        return out
+
+    def payload(self, req: ChatRequest) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "model": req.model,
+            "messages": [self._message(m) for m in req.messages],
+            "stream": True,
+            "stream_options": {"include_usage": True},
+            self.max_tokens_field: req.max_tokens,
+        }
+        if req.tools:
+            body["tools"] = [
+                {
+                    "type": "function",
+                    "function": {"name": t.name, "description": t.description, "parameters": t.parameters},
+                }
+                for t in req.tools
+            ]
+        if req.json_mode:
+            body["response_format"] = {"type": "json_object"}
+        return body
+
+    async def stream_chat(self, req: ChatRequest) -> AsyncIterator[StreamEvent]:
+        calls: dict[int, dict[str, str]] = {}
+        reasoning: list[Any] = []
+        finish = "error"
+        async for chunk in self._sse("/chat/completions", self.payload(req)):
+            if chunk.get("error"):
+                raise ProviderError(self.name, "unavailable")
+            if usage := chunk.get("usage"):
+                yield Usage(
+                    int(usage.get("prompt_tokens") or 0),
+                    int(usage.get("completion_tokens") or 0),
+                    _decimal(usage["cost"]) if usage.get("cost") is not None else None,
+                )
+            for choice in chunk.get("choices") or []:
+                delta = choice.get("delta") or {}
+                if delta.get("content"):
+                    yield TextDelta(delta["content"])
+                reasoning += delta.get("reasoning_details") or []
+                for tc in delta.get("tool_calls") or []:
+                    slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
+                    fn = tc.get("function") or {}
+                    slot["id"] = tc.get("id") or slot["id"]
+                    slot["name"] = fn.get("name") or slot["name"]
+                    slot["args"] += fn.get("arguments") or ""
+                if choice.get("finish_reason"):
+                    finish = FINISH.get(choice["finish_reason"], "stop")
+        if finish == "error":
+            # Flux coupé avant sa fin : une réponse tronquée ne doit pas passer pour complète.
+            raise ProviderError(self.name, "unavailable")
+        tool_calls = [
+            ToolCall(c["id"] or f"call_{i}", c["name"], parse_arguments(c["args"]))
+            for i, c in sorted(calls.items())
+        ]
+        yield Completed(
+            "tool_calls" if tool_calls else finish,  # type: ignore[arg-type]
+            tool_calls,
+            {"reasoning_details": reasoning} if reasoning else {},
+        )
+
+    async def embed(self, model: str, texts: list[str]) -> list[list[float]]:
+        data = await self._post("/embeddings", {"model": model, "input": texts})
+        return [d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"])]
+
+
+class OpenAIProvider(OpenAICompatible):
+    name = "openai"
+
+    async def list_models(self) -> list[ModelInfo]:
+        # Cette API ne publie ni tarifs ni capacités : le registre les complète avec le catalogue OpenRouter.
+        data = await self._get("/models")
+        return [
+            ModelInfo(
+                provider=self.name,
+                model_id=m["id"],
+                name=m["id"],
+                released_at=datetime.fromtimestamp(m["created"], UTC) if m.get("created") else None,
+            )
+            for m in data.get("data", [])
+        ]
+
+
+class OpenRouterProvider(OpenAICompatible):
+    name = "openrouter"
+    max_tokens_field = "max_tokens"
+
+    def headers(self) -> dict[str, str]:
+        return {**super().headers(), "X-Title": "NEXUS AI"}
+
+    def payload(self, req: ChatRequest) -> dict[str, Any]:
+        body = super().payload(req)
+        if req.no_retention:
+            body["provider"] = {"data_collection": "deny", "zdr": True}
+        return body
+
+    async def list_models(self) -> list[ModelInfo]:
+        data = await self._get("/models")
+        return [m for raw in data.get("data", []) if (m := self.parse_model(raw))]
+
+    def parse_model(self, raw: dict[str, Any]) -> ModelInfo | None:
+        model_id = raw["id"]
+        arch = raw.get("architecture") or {}
+        # Écartés : alias mouvants, variantes par lots (non interactives) et modèles sans sortie texte.
+        if model_id.startswith("~") or model_id.endswith(":batch"):
+            return None
+        if (arch.get("output_modalities") or ["text"]) != ["text"]:
+            return None
+        pricing = raw.get("pricing") or {}
+        prompt, completion = _decimal(pricing.get("prompt")), _decimal(pricing.get("completion"))
+        if prompt is None or completion is None:
+            return None  # prix négatif : méta-routeur au coût imprévisible
+        params = set(raw.get("supported_parameters") or [])
+        caps = set()
+        if "tools" in params:
+            caps.add("tools")
+        if params & {"reasoning", "reasoning_effort"}:
+            caps.add("reasoning")
+        if params & {"response_format", "structured_outputs"}:
+            caps.add("json")
+        modalities = set(arch.get("input_modalities") or ["text"])
+        if "image" in modalities:
+            caps.add("vision")
+        bench = (raw.get("benchmarks") or {}).get("artificial_analysis") or {}
+        intelligence = bench.get("intelligence_index")
+        coding = bench.get("coding_agent_index") or bench.get("coding_index")
+        efforts = (raw.get("reasoning") or {}).get("supported_efforts") or []
+        top = raw.get("top_provider") or {}
+        return ModelInfo(
+            provider=self.name,
+            model_id=model_id,
+            name=raw.get("name") or model_id,
+            capabilities=caps,
+            modalities=modalities,
+            input_price=prompt,
+            output_price=completion,
+            price_source="openrouter",
+            context_window=raw.get("context_length"),
+            max_output=top.get("max_completion_tokens"),
+            reasoning_level=min(3, 1 + len(efforts) // 2) if "reasoning" in caps else 0,
+            quality=float(intelligence) if intelligence else -1,  # brut, normalisé par le registre
+            coding_quality=float(coding) if coding else None,
+            quality_source="benchmark" if intelligence else "heuristique",
+            released_at=datetime.fromtimestamp(raw["created"], UTC) if raw.get("created") else None,
+        )

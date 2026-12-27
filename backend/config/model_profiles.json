@@ -1,0 +1,9 @@
+{
+  "_commentaire": "Ajustements éditoriaux facultatifs, appliqués uniquement quand aucun score de référence n'est publié pour un modèle. La première expression régulière qui correspond à l'identifiant l'emporte. Aucun prix ne doit figurer ici.",
+  "quality": [
+    ["(opus|fable)", 0.92],
+    ["(sonnet|gemini.*pro|deepseek.*pro)", 0.82],
+    ["(haiku|flash|mini|nano|lite|small|luna)", 0.55]
+  ],
+  "exclude": ["(embedding|moderation|whisper|tts|dall-e|realtime|audio|transcribe|image|sora|babbage|davinci|instruct-0914|codex-mini|deep-research|search-preview|computer-use)"]
+}

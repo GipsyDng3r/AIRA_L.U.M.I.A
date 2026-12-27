@@ -1,0 +1,177 @@
+"""Registre dynamique : modèles, tarifs et capacités lus auprès des fournisseurs."""
+
+import json
+import re
+from dataclasses import replace
+from datetime import UTC, datetime
+from functools import lru_cache
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.logging import error_info, log
+from app.models import ModelEntry, UsageRecord
+from app.providers.base import ModelInfo, ProviderError
+from app.providers.openai_compatible import OpenRouterProvider
+from app.providers.registry import ALL_PROVIDERS, get_providers, http_client
+
+OPENROUTER_PREFIX = {"anthropic": "anthropic", "openai": "openai", "gemini": "google"}
+
+
+@lru_cache
+def profiles() -> dict[str, Any]:
+    path = get_settings().model_profiles_path
+    if not path.exists():
+        return {"quality": [], "exclude": []}
+    raw = json.loads(path.read_text())
+    return {
+        "quality": [(re.compile(p, re.I), float(v)) for p, v in raw.get("quality", [])],
+        "exclude": [re.compile(p, re.I) for p in raw.get("exclude", [])],
+    }
+
+
+def normalize_id(model_id: str) -> str:
+    """« claude-opus-4-5-20251101 » et « anthropic/claude-opus-4.5 » désignent le même modèle."""
+    name = model_id.split("/")[-1].split(":")[0].lower().replace(".", "-")
+    return re.sub(r"-(20\d{6}|20\d\d-\d\d-\d\d|latest)$", "", name)
+
+
+def finalize(models: list[ModelInfo], catalog: list[ModelInfo]) -> list[ModelInfo]:
+    """Complète tarifs et qualité. `catalog` : modèles OpenRouter, seule source publique de prix par API."""
+    prof = profiles()
+    models = [m for m in models if m.is_local or not any(p.search(m.model_id) for p in prof["exclude"])]
+    best = max((m.quality for m in catalog if m.quality_source == "benchmark"), default=0)
+    best_code = max((m.coding_quality or 0 for m in catalog), default=0)
+    index = {f"{m.model_id.split('/')[0]}/{normalize_id(m.model_id)}": m for m in reversed(catalog)}
+
+    for m in models:
+        if m.is_local:
+            continue
+        ref = m
+        if m.provider != "openrouter":
+            found = index.get(f"{OPENROUTER_PREFIX[m.provider]}/{normalize_id(m.model_id)}")
+            if found:
+                ref = found
+                m.input_price, m.output_price = found.input_price, found.output_price
+                m.price_source = "catalogue_openrouter"
+                m.capabilities = m.capabilities or set(found.capabilities)
+                m.modalities |= found.modalities
+                m.context_window = m.context_window or found.context_window
+                m.max_output = m.max_output or found.max_output
+                m.reasoning_level = m.reasoning_level or found.reasoning_level
+                m.quality_source = found.quality_source
+        raw_q, raw_c = ref.quality, ref.coding_quality
+        if ref.quality_source == "benchmark" and best > 0:
+            m.quality = round(raw_q / best, 3)
+        else:
+            m.quality_source = "heuristique"
+            m.quality = next((v for p, v in prof["quality"] if p.search(m.model_id)), 0.45)
+        m.coding_quality = round(raw_c / best_code, 3) if raw_c and best_code else None
+    return models
+
+
+async def public_catalog(listed: dict[str, list[ModelInfo]]) -> list[ModelInfo]:
+    """Copie du catalogue OpenRouter. Il est public : ses tarifs servent même sans compte OpenRouter."""
+    models = listed.get("openrouter")
+    if models is None and get_settings().public_price_catalog and any(n in OPENROUTER_PREFIX for n in listed):
+        try:
+            source = OpenRouterProvider(get_settings().openrouter_base_url, None, http_client())
+            models = await source.list_models()
+        except Exception as exc:
+            log.warning("catalogue_tarifs_indisponible", **error_info(exc))
+    return [replace(m) for m in models or []]
+
+
+async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
+    """Interroge chaque fournisseur configuré. Une panne réseau ne détruit pas les données connues."""
+    providers = await get_providers(db)
+    report: dict[str, dict[str, Any]] = {}
+    listed: dict[str, list[ModelInfo]] = {}
+    for name in ALL_PROVIDERS:
+        if name not in providers:
+            await db.execute(update(ModelEntry).where(ModelEntry.provider == name).values(available=False))
+            report[name] = {"configured": False, "ok": False, "models": 0}
+            continue
+        try:
+            listed[name] = await providers[name].list_models()
+            report[name] = {"configured": True, "ok": True, "models": len(listed[name])}
+        except ProviderError as exc:
+            report[name] = {"configured": True, "ok": False, "models": 0, "error": exc.user_message}
+            # Ollama injoignable ou clé refusée : ces modèles ne sont réellement pas utilisables.
+            if name == "ollama" or exc.kind == "auth":
+                await db.execute(
+                    update(ModelEntry).where(ModelEntry.provider == name).values(available=False)
+                )
+        except Exception as exc:
+            log.error("registre_fournisseur_illisible", provider=name, **error_info(exc))
+            report[name] = {"configured": True, "ok": False, "models": 0, "error": "Réponse inattendue."}
+
+    catalog = await public_catalog(listed)
+    now = datetime.now(UTC)
+    for name, models in listed.items():
+        ready = finalize(models, catalog)
+        for m in ready:
+            values = {
+                "provider": m.provider, "model_id": m.model_id, "name": m.name[:260],
+                "capabilities": sorted(m.capabilities), "modalities": sorted(m.modalities),
+                "context_window": m.context_window, "max_output": m.max_output,
+                "reasoning_level": m.reasoning_level, "quality": m.quality,
+                "coding_quality": m.coding_quality, "quality_source": m.quality_source,
+                "available": True, "is_local": m.is_local, "released_at": m.released_at, "updated_at": now,
+            }  # fmt: skip
+            if m.input_price is not None or m.is_local:
+                values |= {
+                    "input_price": m.input_price, "output_price": m.output_price,
+                    "price_source": m.price_source, "price_updated_at": now,
+                }  # fmt: skip
+            stmt = insert(ModelEntry).values(id=m.id, enabled=True, **values)
+            await db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=values))
+        report[name]["models"] = len(ready)
+        seen = [m.id for m in ready]
+        await db.execute(
+            update(ModelEntry)
+            .where(ModelEntry.provider == name, ModelEntry.id.not_in(seen))
+            .values(available=False)
+        )
+    await _update_latency(db)
+    await db.commit()
+    return report
+
+
+async def _update_latency(db: AsyncSession) -> None:
+    """Latence observée (médiane des 7 derniers jours) plutôt que supposée."""
+    rows = await db.execute(
+        select(UsageRecord.model, func.percentile_cont(0.5).within_group(UsageRecord.latency_ms))
+        .where(
+            UsageRecord.latency_ms.is_not(None),
+            UsageRecord.success,
+            UsageRecord.created_at > func.now() - func.make_interval(0, 0, 0, 7),
+        )
+        .group_by(UsageRecord.model)
+    )
+    for model, latency in rows.all():
+        await db.execute(update(ModelEntry).where(ModelEntry.id == model).values(latency_ms=int(latency)))
+
+
+def to_info(e: ModelEntry) -> ModelInfo:
+    return ModelInfo(
+        provider=e.provider, model_id=e.model_id, name=e.name, capabilities=set(e.capabilities),
+        modalities=set(e.modalities), input_price=e.input_price, output_price=e.output_price,
+        price_source=e.price_source, context_window=e.context_window, max_output=e.max_output,
+        reasoning_level=e.reasoning_level, quality=e.quality, coding_quality=e.coding_quality,
+        quality_source=e.quality_source, latency_ms=e.latency_ms, available=e.available, enabled=e.enabled,
+        is_local=e.is_local, released_at=e.released_at,
+    )  # fmt: skip
+
+
+async def load_models(db: AsyncSession) -> list[ModelInfo]:
+    rows = (await db.execute(select(ModelEntry).where(ModelEntry.available, ModelEntry.enabled))).scalars()
+    return [to_info(r) for r in rows]
+
+
+async def registry_age_minutes(db: AsyncSession) -> float | None:
+    latest = (await db.execute(select(func.max(ModelEntry.updated_at)))).scalar()
+    return (datetime.now(UTC) - latest).total_seconds() / 60 if latest else None

@@ -1,0 +1,73 @@
+"""Détection d'une réponse insuffisante et choix d'un modèle plus capable, sans boucle infinie."""
+
+import json
+import re
+
+from app.core.errors import NoModelAvailable
+from app.providers.base import ModelInfo, ProviderError
+from app.router.classifier import Analysis
+from app.router.selector import Constraints, Decision, Strategy, select, task_quality
+
+MAX_ESCALATIONS = 2
+# Une clé refusée ou un crédit épuisé condamne tout le fournisseur, pas seulement le modèle.
+PROVIDER_WIDE = {"auth", "credits"}
+
+
+def extract_json(text: str) -> object | None:
+    """Lit un objet JSON même s'il est entouré de texte ou de balises Markdown."""
+    text = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text.strip())
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    start = min((i for i in (text.find("{"), text.find("[")) if i >= 0), default=-1)
+    if start < 0:
+        return None
+    try:
+        return json.JSONDecoder().raw_decode(text[start:])[0]
+    except json.JSONDecodeError:
+        return None
+
+
+def assess(text: str, finish_reason: str, analysis: Analysis) -> str | None:
+    """Renvoie le motif d'insuffisance, ou None si la réponse est exploitable."""
+    if finish_reason == "refusal":
+        return "le modèle a refusé de répondre"
+    if finish_reason == "tool_calls":
+        return None
+    if not text.strip():
+        return "réponse vide"
+    if analysis.needs_json and "{" not in text and "[" not in text:
+        return "aucune donnée structurée dans la réponse"
+    tail = text[-600:]
+    if len(tail) == 600 and tail[-60:].strip() and tail.count(tail[-60:]) >= 5:
+        return "réponse répétitive"
+    return None
+
+
+def escalate(
+    models: list[ModelInfo],
+    failed: ModelInfo,
+    analysis: Analysis,
+    strategy: Strategy,
+    constraints: Constraints,
+    error: ProviderError | None = None,
+) -> Decision | None:
+    exclude = constraints.exclude | {failed.id}
+    if error and error.kind in PROVIDER_WIDE:
+        exclude |= {m.id for m in models if m.provider == failed.provider}
+    if error and error.kind == "context" and failed.context_window:
+        exclude |= {m.id for m in models if (m.context_window or 0) <= failed.context_window}
+    constraints.exclude = exclude
+    # Insuffisance de qualité : viser plus haut. Panne : un équivalent suffit.
+    floor = task_quality(failed, analysis) + 0.02 if error is None else 0.0
+    for minimum in (floor, 0.0):
+        try:
+            return select(
+                models, analysis, strategy,
+                Constraints(constraints.local_only, constraints.max_cost, constraints.prefer_fast,
+                            constraints.require_no_training, exclude, minimum),
+            )  # fmt: skip
+        except NoModelAvailable:
+            continue
+    return None

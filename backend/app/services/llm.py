@@ -1,0 +1,308 @@
+"""Passerelle unique vers les modèles : confidentialité, routage, budget, escalade et comptabilité.
+
+Aucun autre module ne doit appeler un fournisseur de conversation directement.
+"""
+
+import asyncio
+import time
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any
+
+from app.billing import service as billing
+from app.core import telemetry
+from app.core.errors import BudgetBlocked, NexusError, NoModelAvailable
+from app.core.logging import error_info, log
+from app.database.session import session_maker
+from app.models import UsageRecord
+from app.privacy.policy import enforce, rules
+from app.providers.base import (
+    ChatMessage,
+    ChatRequest,
+    Completed,
+    ModelInfo,
+    ProviderError,
+    TextDelta,
+    ToolCall,
+    ToolDefinition,
+    Usage,
+)
+from app.providers.registry import get_providers
+from app.router.classifier import Analysis, estimate_tokens
+from app.router.escalation import MAX_ESCALATIONS, assess, escalate
+from app.router.registry import load_models
+from app.router.selector import Constraints, Decision, Strategy, select
+
+MIN_OUTPUT = 256
+
+
+@dataclass(slots=True)
+class CallContext:
+    user_id: uuid.UUID
+    privacy: str = "memory"
+    strategy: Strategy = Strategy.BALANCED
+    forced_model: str | None = None
+    conversation_id: uuid.UUID | None = None
+    mission_id: uuid.UUID | None = None
+    agent: str = "assistant"
+    kind: str = "chat"
+    confirm_over_budget: bool = False
+    prefer_fast: bool = False
+
+
+@dataclass(slots=True)
+class Routed:
+    decision: Decision
+
+
+@dataclass(slots=True)
+class Escalated:
+    reason: str
+    failed: ModelInfo
+    decision: Decision
+    partial: str
+
+
+@dataclass(slots=True)
+class CallCost:
+    amount: Decimal | None
+    status: str
+    input_tokens: int
+    output_tokens: int
+
+    def public(self) -> dict[str, Any]:
+        return {
+            "cost_usd": float(self.amount) if self.amount is not None else None,
+            "cost_status": self.status,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+        }
+
+
+@dataclass(slots=True)
+class Result:
+    text: str
+    decision: Decision
+    finish_reason: str
+    cost: CallCost
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    extra: dict[str, Any] = field(default_factory=dict)
+    attempts: list[dict[str, Any]] = field(default_factory=list)
+    suggestion: dict[str, str] | None = None
+
+
+Event = Routed | TextDelta | Escalated | Result
+
+
+class CallFailed(NexusError):
+    status, code = 502, "echec_modele"
+
+
+async def _plan(
+    ctx: CallContext, analysis: Analysis, constraints: Constraints
+) -> tuple[Decision, list[ModelInfo]]:
+    """Choisit un modèle en appliquant la politique de budget de l'utilisateur."""
+    async with session_maker()() as db:
+        models = await load_models(db)
+        state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
+    if state.remaining is not None and not ctx.confirm_over_budget:
+        constraints.max_cost = state.remaining
+        if state.exhausted and state.policy == "local_only":
+            constraints.local_only = True
+    try:
+        decision = select(models, analysis, ctx.strategy, constraints, ctx.forced_model)
+    except NoModelAvailable as exc:
+        if exc.code == "budget_insuffisant":
+            raise _budget_error(state) from exc
+        raise
+    if constraints.max_cost is not None and not decision.model.is_local:
+        cost = decision.estimated_cost
+        if cost is None or cost > constraints.max_cost:  # possible seulement avec un modèle imposé
+            if state.policy == "downgrade":
+                try:
+                    cheaper = select(models, analysis, ctx.strategy, constraints)
+                except NoModelAvailable as exc:
+                    raise _budget_error(state) from exc
+                cheaper.reasons.insert(0, f"Budget : « {decision.model.name} » remplacé par un modèle moins cher.")
+                return cheaper, models
+            raise _budget_error(state, unknown_price=cost is None)
+    return decision, models
+
+
+def _budget_error(state: billing.BudgetState, unknown_price: bool = False) -> BudgetBlocked:
+    scope = state.tightest()
+    labels = {"monthly": "mensuel", "daily": "journalier", "conversation": "de la conversation",
+              "mission": "de la mission"}  # fmt: skip
+    label = labels.get(scope.name, "") if scope else ""
+    text = (
+        "Le tarif de ce modèle est inconnu alors qu'un budget est actif."
+        if unknown_price
+        else f"Le budget {label} ne permet pas cet appel payant."
+    )
+    code = "confirmation_budget" if state.policy == "confirm" else "budget_atteint"
+    return BudgetBlocked(text, code=code, details=state.public())
+
+
+async def _reserve(
+    ctx: CallContext, model: ModelInfo, analysis: Analysis, max_tokens: int
+) -> tuple[uuid.UUID, int]:
+    """Réserve le coût attendu et borne la sortie pour qu'elle ne puisse pas dépasser le budget."""
+    async with session_maker()() as db, db.begin():
+        await billing.lock_user_budget(db, ctx.user_id)
+        state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
+        remaining = None if ctx.confirm_over_budget or model.is_local else state.remaining
+        if remaining is not None and model.priced:
+            left = remaining - (model.cost(analysis.input_tokens, 0) or Decimal(0))
+            if model.output_price:
+                max_tokens = min(max_tokens, int(left / model.output_price)) if left > 0 else 0
+            if max_tokens < MIN_OUTPUT:
+                raise _budget_error(state)
+        try:
+            record = await billing.reserve(
+                db, user_id=ctx.user_id, model=model, input_tokens=analysis.input_tokens,
+                output_tokens=min(analysis.expected_output_tokens, max_tokens), max_cost=remaining,
+                conversation_id=ctx.conversation_id, mission_id=ctx.mission_id, agent=ctx.agent, kind=ctx.kind,
+            )  # fmt: skip
+        except BudgetBlocked as exc:
+            raise _budget_error(state) from exc
+    return record, max_tokens
+
+
+async def _settle(ctx: CallContext, analysis: Analysis, record: uuid.UUID, model: ModelInfo, **kw: Any) -> CallCost:
+    async with session_maker()() as db, db.begin():
+        r: UsageRecord = await billing.settle(db, record, model, **kw)
+        amount = r.confirmed_cost if r.confirmed_cost is not None else r.estimated_cost
+        cost = CallCost(
+            None if r.status == "unknown" else Decimal(amount), r.status, r.input_tokens, r.output_tokens
+        )
+    if rules(ctx.privacy).observability:
+        telemetry.record_generation(
+            model=model.id, agent=ctx.agent, task=analysis.task.value, input_tokens=cost.input_tokens,
+            output_tokens=cost.output_tokens, cost_usd=float(cost.amount or 0), cost_status=cost.status,
+            latency_ms=kw.get("latency_ms"), success=kw["success"],
+        )  # fmt: skip
+    return cost
+
+
+async def run(
+    ctx: CallContext,
+    messages: list[ChatMessage],
+    analysis: Analysis,
+    tools: list[ToolDefinition] | None = None,
+    *,
+    json_mode: bool = False,
+    max_tokens: int = 8192,
+) -> AsyncIterator[Event]:
+    policy = rules(ctx.privacy)
+    # Le comptage du routeur porte sur la demande ; ici on compte ce qui part vraiment.
+    sent = sum(estimate_tokens(m.content) + 1200 * len(m.images) for m in messages)
+    sent += sum(estimate_tokens(t.description + str(t.parameters)) for t in tools or [])
+    analysis.input_tokens = max(sent, 1)
+    analysis.needs_tools = bool(tools)
+    analysis.needs_json = analysis.needs_json or json_mode
+    constraints = Constraints(
+        local_only=not policy.external_models,
+        prefer_fast=ctx.prefer_fast,
+        require_no_training=policy.no_retention,
+    )
+    decision, models = await _plan(ctx, analysis, constraints)
+    yield Routed(decision)
+
+    attempts: list[dict[str, Any]] = []
+    for attempt in range(MAX_ESCALATIONS + 1):
+        model = decision.model
+        enforce(ctx.privacy, model)
+        record, allowed = await _reserve(ctx, model, analysis, min(max_tokens, model.max_output or max_tokens))
+        async with session_maker()() as db:
+            provider = (await get_providers(db)).get(model.provider)
+        text, usage, done = "", None, None
+        error: ProviderError | None = None
+        started, first_token = time.monotonic(), None
+        settled = False
+        try:
+            if provider is None:
+                raise ProviderError(model.provider, "auth")
+            request = ChatRequest(model.model_id, messages, tools or [], allowed, json_mode, policy.no_retention)
+            async for ev in provider.stream_chat(request):
+                if first_token is None:
+                    first_token = int((time.monotonic() - started) * 1000)
+                if isinstance(ev, TextDelta):
+                    text += ev.text
+                    yield ev
+                elif isinstance(ev, Usage):
+                    usage = ev
+                else:
+                    done = ev
+        except ProviderError as exc:
+            error = exc
+        except (asyncio.CancelledError, GeneratorExit):
+            # Interruption par l'utilisateur : la dépense déjà engagée est tout de même comptée.
+            settled = True
+            await asyncio.shield(
+                _settle(ctx, analysis, record, model, usage=usage, success=True, latency_ms=first_token,
+                        produced_chars=len(text))
+            )  # fmt: skip
+            raise
+        except Exception as exc:
+            log.error("reponse_fournisseur_illisible", provider=model.provider, **error_info(exc))
+            error = ProviderError(model.provider, "unavailable")
+        finally:
+            if not settled:
+                cost = await _settle(
+                    ctx, analysis, record, model, usage=usage, success=error is None, latency_ms=first_token,
+                    produced_chars=len(text), billable=error is None or bool(text),
+                )  # fmt: skip
+
+        done = done or Completed("error")
+        reason = error.user_message if error else assess(text, done.finish_reason, analysis)
+        attempts.append({"model": model.id, "reason": reason, **cost.public()})
+        if reason is None:
+            alt = decision.alternative
+            suggestion = {"id": alt.id, "name": alt.name} if alt and done.finish_reason == "length" else None
+            yield Result(text, decision, done.finish_reason, cost, done.tool_calls, done.extra, attempts, suggestion)
+            return
+
+        log.warning("modele_insuffisant", model=model.id, attempt=attempt, kind=error.kind if error else "qualite")
+        constraints.max_cost = await _remaining(ctx)
+        nxt = (
+            escalate(models, model, analysis, ctx.strategy, constraints, error)
+            if attempt < MAX_ESCALATIONS
+            else None
+        )
+        if nxt is None or ctx.forced_model:
+            # Modèle imposé : on propose un remplaçant, on ne le substitue pas.
+            if text.strip() and error is None:
+                proposal = {"id": nxt.model.id, "name": nxt.model.name} if nxt else None
+                yield Result(text, decision, done.finish_reason, cost, done.tool_calls, done.extra, attempts, proposal)
+                return
+            raise CallFailed(
+                f"{model.name} : {reason}",
+                details={
+                    "alternative": {"id": nxt.model.id, "name": nxt.model.name} if nxt else None,
+                    "partial": text,
+                    "attempts": attempts,
+                },
+            )
+        nxt.reasons.insert(0, f"Relais de « {model.name} » : {reason}")
+        yield Escalated(reason, model, nxt, text)
+        decision = nxt
+
+
+async def _remaining(ctx: CallContext) -> Decimal | None:
+    if ctx.confirm_over_budget:
+        return None
+    async with session_maker()() as db:
+        return (await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)).remaining
+
+
+async def complete(ctx: CallContext, messages: list[ChatMessage], analysis: Analysis, **kw: Any) -> Result:
+    """Variante sans streaming, pour les agents et les tâches de fond."""
+    result = None
+    async for ev in run(ctx, messages, analysis, **kw):
+        if isinstance(ev, Result):
+            result = ev
+    if result is None:
+        raise CallFailed("Le modèle n'a renvoyé aucun résultat.")
+    return result
