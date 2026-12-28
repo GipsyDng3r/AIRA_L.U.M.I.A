@@ -1,0 +1,47 @@
+{
+  "name": "oria-desktop",
+  "productName": "ORIA",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ORIA sur ton bureau Windows",
+  "author": "ORIA",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "postinstall": "install-electron",
+    "voice": "node scripts/voice.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:app": "vitest run --config vitest.e2e.config.ts",
+    "build": "tsc --noEmit && vite build && node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run voice && npm run build && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "^2.0.4"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.96.0",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "typescript": "~6.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

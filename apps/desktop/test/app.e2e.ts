@@ -1,0 +1,182 @@
+/**
+ * Parcours complet dans la vraie application, contre un faux serveur.
+ * ORIA_EXE : application installée à essayer, à la place du dossier de développement.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron, type ElectronApplication, type Page } from "playwright";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { startServer } from "./fake-server";
+
+const shots = join(import.meta.dirname, "..", "test-results");
+let server: Awaited<ReturnType<typeof startServer>>;
+let app: ElectronApplication;
+let avatar: Page;
+let chat: Page;
+// Un nom accentué, comme peut l'être celui d'un compte Windows.
+const data = mkdtempSync(join(tmpdir(), "oria-zoé-"));
+
+async function launch() {
+  const exe = process.env.ORIA_EXE;
+  app = await _electron.launch({
+    ...(exe ? { executablePath: exe, args: [] } : { args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
+    env: { ...(process.env as Record<string, string>), ORIA_DATA: data },
+  });
+  const find = async (name: string) => {
+    for (;;) {
+      const page = app.windows().find((w) => w.url().includes(name));
+      if (page) return page;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  [avatar, chat] = [await find("avatar.html"), await find("chat.html")];
+  for (const p of [avatar, chat]) p.on("pageerror", (e) => console.error("Erreur de page :", e));
+}
+const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ url: w.webContents.getURL(), visible: w.isVisible(), bounds: w.getBounds() })));
+const chatVisible = async () => (await windows()).find((w) => w.url.includes("chat"))!.visible;
+
+beforeAll(async () => {
+  mkdirSync(shots, { recursive: true });
+  server = await startServer();
+  await launch();
+}, 60_000);
+afterAll(async () => {
+  await app?.close();
+  server?.close();
+}, 20_000);
+
+it("se connecte au serveur", async () => {
+  await expect.poll(chatVisible).toBe(true);
+  await chat.getByLabel("Adresse d'ORIA Server").fill("http://exemple.fr");
+  await chat.getByRole("button", { name: "Continuer" }).click();
+  await chat.getByText("doit commencer par https://").waitFor();
+  await chat.getByLabel("Adresse d'ORIA Server").fill(server.url);
+  await chat.getByRole("button", { name: "Continuer" }).click();
+  await chat.getByLabel("Adresse e-mail").fill("a@b.fr");
+  await chat.getByLabel("Mot de passe").fill("mauvais-mdp");
+  await chat.getByRole("button", { name: "Se connecter" }).click();
+  await chat.getByText("Adresse ou mot de passe incorrect.").waitFor();
+  await chat.getByLabel("Mot de passe").fill("motdepasse1");
+  await chat.getByRole("button", { name: "Se connecter" }).click();
+  await chat.getByText("Salut Ludo !").waitFor();
+}, 30_000);
+
+it("dessine ORIA, sur un fond transparent", async () => {
+  const png = await avatar.screenshot({ path: join(shots, "avatar.png"), omitBackground: true });
+  const [body, corner] = await avatar.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+    pen.drawImage(img, 0, 0);
+    return [[0.56, 0.6], [0.02, 0.02]].map(([x, y]) => pen.getImageData(img.width * x!, img.height * y!, 1, 1).data[3]);
+  }, `data:image/png;base64,${png.toString("base64")}`);
+  expect(body).toBeGreaterThan(250);
+  expect(corner).toBe(0);
+});
+
+it("envoie un fichier et une question, affiche la réponse et la lit à voix haute", async () => {
+  // Le son produit par la voix est compté à son arrivée dans l'avatar.
+  await avatar.evaluate(() => {
+    const w = window as unknown as { spoken: { seconds: number; peak: number }[] };
+    w.spoken = [];
+    window.oria.onAvatar((e) => {
+      if (e.type === "speech") w.spoken.push({ seconds: e.samples.length / e.rate, peak: e.samples.reduce((a, b) => Math.max(a, Math.abs(b)), 0) });
+    });
+  });
+  await chat.locator("input[type=file]").setInputFiles({ name: "été.txt", mimeType: "text/plain", buffer: Buffer.from("bonjour") });
+  await chat.getByText("été.txt").waitFor();
+  await chat.getByLabel("Message").fill("Une idée pour ce soir ?");
+  await chat.getByLabel("Message").press("Enter");
+  await chat.getByLabel("ORIA réfléchit").waitFor();
+  await avatar.screenshot({ path: join(shots, "avatar-pense.png"), omitBackground: true });
+  await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
+  await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
+  const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { seconds: number; peak: number }[] }).spoken);
+  await expect.poll(async () => (await spoken()).length, { timeout: 40_000 }).toBeGreaterThanOrEqual(5);
+  const all = await spoken();
+  expect(all.every((s) => s.peak > 0.05 && s.seconds > 0.3)).toBe(true);
+  await avatar.screenshot({ path: join(shots, "avatar-parle.png"), omitBackground: true });
+  // Le bureau entier, tel qu'on le voit : fenêtres transparentes comprises.
+  if (process.platform === "win32") {
+    const file = join(shots, "bureau.png").replaceAll("'", "''");
+    execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${file}')`]);
+  }
+  const sent = server.seen.find((r) => r.path === "/conversations/c1/messages")!;
+  expect(JSON.parse(sent.body)).toMatchObject({ content: "Une idée pour ce soir ?", document_ids: ["d1"] });
+}, 90_000);
+
+it("propose de continuer quand le budget est atteint", async () => {
+  server.fail.next = "confirmation_budget";
+  await chat.getByLabel("Message").fill("Encore une ?");
+  await chat.getByRole("button", { name: "Envoyer" }).click();
+  await chat.getByText("Limite de budget atteinte.").waitFor();
+  await chat.getByRole("button", { name: "Continuer quand même" }).click();
+  await expect.poll(() => JSON.parse(server.seen.filter((r) => r.path.endsWith("/messages")).at(-1)!.body)).toMatchObject({ retry: true, confirm_over_budget: true });
+  await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+}, 30_000);
+
+it("prévient quand une mission se termine", async () => {
+  await app.evaluate(({ Notification }) => {
+    const g = globalThis as unknown as { shown: string[] };
+    g.shown = [];
+    const show = Notification.prototype.show;
+    Notification.prototype.show = function () {
+      g.shown.push(`${this.title} : ${this.body}`);
+      show.call(this);
+    };
+  });
+  Object.assign(server.mission, { status: "completed", report: "## Verdict\n\nLe deuxième est le meilleur." });
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { shown: string[] }).shown), { timeout: 20_000 }).toEqual(["Comparer trois aspirateurs : Terminée"]);
+  await chat.getByRole("button", { name: "Missions" }).click();
+  await chat.getByRole("button", { name: /Comparer trois aspirateurs/ }).click();
+  await chat.getByText("Le deuxième est le meilleur.").waitFor();
+  await chat.screenshot({ path: join(shots, "mission.png"), omitBackground: true });
+}, 40_000);
+
+it("laisse passer les clics autour d'ORIA et ouvre la bulle quand on la touche", async () => {
+  const size = await avatar.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+  await app.evaluate(({ BrowserWindow }) => {
+    const g = globalThis as unknown as { through: boolean };
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes("avatar"))!;
+    const set = w.setIgnoreMouseEvents.bind(w);
+    w.setIgnoreMouseEvents = (ignore, o) => {
+      g.through = ignore;
+      set(ignore, o);
+    };
+  });
+  const through = () => app.evaluate(() => (globalThis as unknown as { through: boolean }).through);
+  await avatar.mouse.move(size.w * 0.5, size.h * 0.45);
+  await expect.poll(through).toBe(false);
+  await avatar.mouse.move(size.w * 0.04, size.h * 0.03);
+  await expect.poll(through).toBe(true);
+  await avatar.mouse.move(size.w * 0.5, size.h * 0.45);
+  for (const visible of [false, true]) {
+    await avatar.mouse.down();
+    await avatar.mouse.up();
+    await expect.poll(chatVisible).toBe(visible);
+  }
+});
+
+it("règle la taille, la voix et le raccourci", async () => {
+  await chat.evaluate(() => window.oria.call("view", "settings"));
+  await chat.getByLabel("Taille d'ORIA").selectOption("grande");
+  await expect.poll(async () => (await windows()).find((w) => w.url.includes("avatar"))!.bounds.height).toBe(640);
+  await chat.getByRole("button", { name: /Ctrl/ }).click();
+  await chat.keyboard.press("Control+Alt+KeyJ");
+  await chat.getByRole("button", { name: "Ctrl + Alt + J" }).waitFor();
+  await chat.screenshot({ path: join(shots, "reglages.png"), omitBackground: true });
+  await avatar.screenshot({ path: join(shots, "avatar-grande.png"), omitBackground: true });
+});
+
+it("retrouve la session et la conversation au redémarrage", async () => {
+  const saved = readFileSync(join(data, "oria.json"), "utf8");
+  expect(saved).not.toMatch(/motdepasse1|"r\d+"/);
+  if (!JSON.parse(saved).session) return; // pas de coffre système sur ce poste d'essai
+  await app.close();
+  await launch();
+  await chat.evaluate(() => window.oria.call("view", "chat"));
+  await chat.getByText("Une idée pour ce soir ?").waitFor();
+}, 40_000);

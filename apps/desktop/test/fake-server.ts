@@ -1,0 +1,63 @@
+/** Faux ORIA Server : juste ce que le compagnon appelle, avec les mêmes formes de réponses. */
+import { createServer, type IncomingMessage } from "node:http";
+
+const user = { id: "u", email: "a@b.fr", display_name: "Ludo", settings: { default_privacy: "memory", default_mode: "auto", default_strategy: "balanced" } };
+export const reply = "Bien sûr ! Voici **trois idées** pour ce soir.\n\n1. Une balade au coucher du soleil.\n2. Un film d'animation.\n3. Une soupe maison, avec du pain grillé.\n\n```js\nconsole.log('non lu')\n```\n\nLaquelle te tente ?";
+
+export async function startServer() {
+  const seen: { method: string; path: string; body: string }[] = [];
+  let refresh = 0;
+  let stored: { id: string; role: string; content: string; status: string; attachments: unknown[] }[] = [];
+  const documents: { id: string; name: string; kind: string }[] = [];
+  const mission = { id: "m1", title: "Comparer trois aspirateurs", status: "running", report: "", error: "", created_at: "" };
+  const fail = { next: "" };
+  const read = async (r: IncomingMessage) => {
+    const parts: Buffer[] = [];
+    for await (const c of r) parts.push(c as Buffer);
+    return Buffer.concat(parts).toString("utf8");
+  };
+  const server = createServer(async (req, res) => {
+    const path = req.url!.replace("/api/v1", "");
+    const body = await read(req);
+    seen.push({ method: req.method!, path, body });
+    const json = (value: unknown, status = 200) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
+    const session = () => json({ access_token: "acces", refresh_token: `r${++refresh}`, user });
+    if (path === "/health") return json({ status: "ok" });
+    if (path === "/auth/login") return JSON.parse(body).password === "motdepasse1" ? session() : json({ error: { code: "identifiants_invalides", message: "Adresse ou mot de passe incorrect.", details: {} } }, 401);
+    if (path === "/auth/refresh") return JSON.parse(body).refresh_token === `r${refresh}` ? session() : json({ error: { code: "x", message: "x" } }, 401);
+    if (req.headers.authorization !== "Bearer acces") return json({ error: { code: "x", message: "x" } }, 401);
+    if (path === "/conversations" && req.method === "POST") return json({ id: "c1", title: "Nouvelle conversation", messages: [] }, 201);
+    if (path === "/conversations/c1") return json({ id: "c1", title: "Idées pour ce soir", messages: stored });
+    if (path.startsWith("/documents?")) {
+      const doc = { id: `d${documents.length + 1}`, name: decodeURIComponent(String(req.headers["x-file-name"])), kind: "text", size: body.length };
+      documents.push(doc);
+      return json(doc, 201);
+    }
+    if (path === "/missions") return json([mission]);
+    if (path === "/approvals") return json([]);
+    if (path === "/conversations/c1/messages") {
+      const { content, document_ids = [], retry } = JSON.parse(body);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      if (!retry) stored = [...stored, { id: `q${stored.length}`, role: "user", content, status: "complete", attachments: documents.filter((d) => document_ids.includes(d.id)) }];
+      send("message", { id: "q" });
+      await new Promise((r) => setTimeout(r, 700));
+      if (fail.next) {
+        send("error", { code: fail.next, message: "Limite de budget atteinte." });
+        fail.next = "";
+        return res.end();
+      }
+      for (const word of reply.split(/(?<= )/)) {
+        send("delta", { text: word });
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      stored = [...stored, { id: `a${stored.length}`, role: "assistant", content: reply, status: "complete", attachments: [{ id: "f1", name: "idées.pdf", kind: "pdf", size: 1200 }] as unknown[] }];
+      send("done", { id: "a", meta: {}, budget: {} });
+      return res.end();
+    }
+    json({ error: { code: "introuvable", message: "Introuvable" } }, 404);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as { port: number };
+  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, close: () => { server.closeAllConnections(); server.close(); } };
+}

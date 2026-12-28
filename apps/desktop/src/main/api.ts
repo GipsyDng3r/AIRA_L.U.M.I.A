@@ -1,0 +1,155 @@
+/** Échanges avec ORIA Server. Ils passent par ici, jamais par les fenêtres, qui ne voient donc aucun jeton. */
+import { net } from "electron";
+import { parseSse, type SseEvent } from "../shared/sse";
+import { refreshToken, setRefreshToken, store, stored } from "./store";
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+export const isOffline = (e: unknown) => e instanceof ApiError && e.status === 0;
+
+export interface User {
+  display_name: string;
+  settings: { default_privacy: string; default_mode: string; default_strategy: string };
+}
+interface Session {
+  access_token: string;
+  refresh_token: string;
+  user: User;
+}
+
+let accessToken: string | null = null;
+let refreshing: Promise<User | null> | null = null;
+let onSignedOut = () => {};
+export const setSignedOutHandler = (fn: () => void) => (onSignedOut = fn);
+
+const isLocal = (url: URL) => ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+
+export function normalizeServer(input: string): string {
+  const text = input.trim().replace(/\/+$/, "");
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    throw new ApiError(400, "adresse_invalide", "Cette adresse n'est pas valide.");
+  }
+  if (url.protocol !== "https:" && !isLocal(url)) throw new ApiError(400, "https_requis", "L'adresse doit commencer par https://.");
+  return url.origin + (url.pathname === "/" ? "" : url.pathname);
+}
+
+export async function setServer(input: string): Promise<void> {
+  const url = normalizeServer(input);
+  let ok = false;
+  try {
+    const r = await net.fetch(`${url}/health`, { signal: AbortSignal.timeout(8000) });
+    ok = r.ok && ((await r.json()) as { status?: string }).status === "ok";
+  } catch {
+    // Traité comme une absence de réponse.
+  }
+  if (!ok) throw new ApiError(0, "serveur_injoignable", "Aucun serveur ORIA ne répond à cette adresse. Vérifie l'adresse, et que Tailscale est connecté sur ce PC.");
+  if (url !== stored().server) {
+    forgetSession();
+    store({ server: url, conversation: "", missions: null });
+  }
+}
+
+export function forgetSession(): void {
+  accessToken = null;
+  setRefreshToken(null);
+}
+
+async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await net.fetch(`${stored().server}/api/v1${path}`, init);
+  } catch (e) {
+    if (init.signal?.aborted) throw e;
+    throw new ApiError(0, "hors_ligne", "Le serveur est injoignable. Vérifie ta connexion et Tailscale.");
+  }
+}
+
+async function toError(r: Response): Promise<ApiError> {
+  try {
+    const { error } = (await r.json()) as { error: { code: string; message: string } };
+    return new ApiError(r.status, error.code, error.message);
+  } catch {
+    return new ApiError(r.status, "erreur_http", `Le serveur a répondu ${r.status}.`);
+  }
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" },
+});
+
+function accept(s: Session): User {
+  accessToken = s.access_token;
+  setRefreshToken(s.refresh_token);
+  return s.user;
+}
+
+/** Null si la session est finie. Un seul renouvellement à la fois : le jeton ne sert qu'une fois. */
+export function refreshSession(): Promise<User | null> {
+  const attempt = async () => {
+    const token = refreshToken();
+    if (!token) return null;
+    const r = await raw("/auth/refresh", { ...json("POST", { refresh_token: token }), signal: AbortSignal.timeout(15_000) });
+    if (r.ok) return accept((await r.json()) as Session);
+    if (r.status !== 401) throw await toError(r);
+    forgetSession();
+    return null;
+  };
+  return (refreshing ??= attempt().finally(() => (refreshing = null)));
+}
+
+export async function login(email: string, password: string): Promise<User> {
+  const r = await raw("/auth/login", json("POST", { email, password, device: "Compagnon Windows" }));
+  if (!r.ok) throw await toError(r);
+  return accept((await r.json()) as Session);
+}
+
+export async function logout(): Promise<void> {
+  try {
+    if (accessToken) await authorized("/auth/logout", { method: "POST" });
+  } catch {
+    // Hors ligne : la session locale est tout de même effacée.
+  }
+  forgetSession();
+}
+
+async function authorized(path: string, init: RequestInit = {}): Promise<Response> {
+  const expired = () => {
+    onSignedOut();
+    return new ApiError(401, "session_expiree", "Ta session a expiré.");
+  };
+  const send = () => raw(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${accessToken}` } });
+  if (!accessToken && !(await refreshSession())) throw expired();
+  let r = await send();
+  if (r.status === 401) {
+    accessToken = null;
+    if (!(await refreshSession())) throw expired();
+    r = await send();
+  }
+  if (!r.ok) throw await toError(r);
+  return r;
+}
+
+export const api = {
+  get: async <T>(path: string) => (await (await authorized(path)).json()) as T,
+  post: async <T>(path: string, body: unknown) => (await (await authorized(path, json("POST", body))).json()) as T,
+  bytes: async (path: string) => {
+    const r = await authorized(path);
+    return { type: r.headers.get("content-type") ?? "", data: Buffer.from(await r.arrayBuffer()) };
+  },
+  upload: async <T>(path: string, name: string, data: ArrayBuffer) =>
+    (await (await authorized(path, { method: "POST", body: data, headers: { "X-File-Name": encodeURIComponent(name) } })).json()) as T,
+  stream: async function* (path: string, body: unknown, signal: AbortSignal): AsyncGenerator<SseEvent> {
+    const r = await authorized(path, { ...json("POST", body), signal });
+    try {
+      yield* parseSse(r.body as unknown as AsyncIterable<Uint8Array>);
+    } catch (e) {
+      if (signal.aborted || e instanceof ApiError) throw e;
+      throw new ApiError(0, "flux_coupe", "La connexion a été coupée pendant la réponse.");
+    }
+  },
+};

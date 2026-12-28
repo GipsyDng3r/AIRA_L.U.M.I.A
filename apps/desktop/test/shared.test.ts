@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { mouthAt, mouthTrack } from "../src/avatar/mouth";
+import { Reader, speakable } from "../src/shared/speech";
+import { parseSse } from "../src/shared/sse";
+
+describe("speakable", () => {
+  it("retire ce qui ne se lit pas", () => {
+    expect(speakable("## Titre\n\nVoici **un** [lien](https://a.fr) 🎉 et `code`.\n```js\nx\n```\n| a | b |\n|---|---|\nFin.")).toBe("Titre\n\nVoici un lien et code.\n\n\nFin.");
+  });
+  it("garde les mots composés et les apostrophes", () => {
+    expect(speakable("Aujourd'hui, peut-être 3 * 4 et nom_de_fichier")).toBe("Aujourd'hui, peut-être 3 4 et nom_de_fichier");
+  });
+});
+
+describe("Reader", () => {
+  const stream = (text: string, all = true) => {
+    const r = new Reader(all);
+    const out: string[] = [];
+    for (let i = 1; i <= text.length; i++) out.push(...r.feed(text.slice(0, i)));
+    return [...out, ...r.feed(text, true)];
+  };
+  it("parle dès qu'une phrase est finie, sans rien répéter ni perdre", () => {
+    expect(stream("Salut ! Ça va ? Il fait 3.5 degrés. Bon")).toEqual(["Salut !", "Ça va ?", "Il fait 3.5 degrés.", "Bon"]);
+  });
+  it("ne lit ni le code ni les numéros de liste", () => {
+    expect(stream("Voici :\n1. Un. \n2. Deux.\n```js\nlet a = 1. \nb\n```\nFini.")).toEqual(["Voici :", "Un.", "Deux.", "Fini."]);
+  });
+  it("s'arrête sur les longues réponses, sauf si on veut tout", () => {
+    const long = "Une phrase assez longue pour compter dans le total. ".repeat(30);
+    const short = stream(long, false);
+    expect(short.at(-1)).toBe("Je t'ai mis la suite à l'écran.");
+    expect(short.length).toBeLessThan(13);
+    expect(stream(long)).toHaveLength(30);
+  });
+});
+
+it("parseSse recolle les événements et les accents coupés", async () => {
+  const bytes = new TextEncoder().encode('event: delta\ndata: {"text": "été"}\n\n: maintien\n\nevent: done\ndata: {}\n\n');
+  async function* chunks() {
+    for (const b of bytes) yield Uint8Array.of(b);
+  }
+  const events = [];
+  for await (const e of parseSse(chunks())) events.push(e);
+  expect(events).toEqual([{ event: "delta", data: { text: "été" } }, { event: "done", data: {} }]);
+});
+
+it("la bouche s'ouvre quand le son est fort et se ferme dans le silence", () => {
+  const samples = Float32Array.from({ length: 44100 }, (_, i) => (i < 22050 ? Math.sin(i / 20) * 0.3 : 0));
+  const track = mouthTrack(samples, 44100);
+  expect(mouthAt(track, 0.2)).toBe("ouverte");
+  expect(mouthAt(track, 0.9)).toBe("fermee");
+  expect(mouthAt(track, 5)).toBe("fermee");
+});
