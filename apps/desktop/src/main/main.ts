@@ -1,11 +1,13 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
-import type { AvatarEvent, Calls, Settings, View } from "../shared/types";
+import type { AvatarEvent, Calls, Settings, Side, View } from "../shared/types";
 import * as companion from "./companion";
+import { isHush } from "../shared/wake";
+import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { clean, store, stored } from "./store";
 
-const SITE = "https://gipsydng3r.github.io/NexusAI/";
+const SITE = "https://gipsydng3r.github.io/ORIA/";
 const HEIGHT = { petite: 330, moyenne: 460, grande: 640 };
 const CHAT = { width: 400, height: 600 };
 
@@ -49,15 +51,46 @@ function makeWindow(page: string, options: Electron.BrowserWindowConstructorOpti
 }
 
 function ready(): void {
-  // Aucune page n'a besoin d'une autorisation (micro, caméra, position…).
-  session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false));
+  // Une seule autorisation : le micro, pour l'avatar, quand l'écoute est activée.
+  session.defaultSession.setPermissionRequestHandler((page, permission, answer, details) => {
+    const { mediaTypes = [] } = details as Electron.MediaAccessPermissionRequest;
+    const micOnly = permission === "media" && mediaTypes.length > 0 && mediaTypes.every((t) => t === "audio");
+    answer(micOnly && page === avatar.webContents && companion.state.settings.listen);
+  });
   Menu.setApplicationMenu(null);
   avatar = makeWindow("avatar.html", { ...avatarBounds(), focusable: false });
   avatar.setIgnoreMouseEvents(true, { forward: true });
   chat = makeWindow("chat.html", CHAT);
 
+  chat.on("show", () => {
+    toAvatar({ type: "alert", on: false });
+    tellDock();
+  });
+  chat.on("hide", tellDock);
+
   setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
+  });
+  setupListener({
+    changed: (ear) => companion.update({ ear }),
+    mic: (on) => toAvatar({ type: "mic", on }),
+    heard: (reply) => {
+      if (reply.type === "call") {
+        hush();
+        toAvatar({ type: "hearing", text: "" });
+        peek(12_000);
+      } else if (reply.type === "words") toAvatar({ type: "hearing", text: reply.text });
+      else toAvatar({ type: "hearing", text: null });
+      if (reply.type !== "question") return;
+      if (isHush(reply.text)) return companion.stop();
+      companion.update({ view: "chat" });
+      if (!chat.isVisible()) {
+        // Sans prendre le clavier : on était peut-être en train d'écrire ailleurs.
+        placeChat();
+        chat.showInactive();
+      }
+      void companion.ask(reply.text);
+    },
   });
   ipcMain.handle("call", async (event: IpcMainInvokeEvent, name: keyof Calls, ...args: unknown[]) => {
     if (event.sender !== avatar.webContents && event.sender !== chat.webContents) throw new Error("Appel refusé.");
@@ -76,13 +109,28 @@ function ready(): void {
   tray.on("click", () => (avatar.isVisible() ? toggleChat() : showAll()));
   tray.on("right-click", () => tray.popUpContextMenu(menu()));
 
+  // La page de l'avatar se recharge si la carte graphique est réinitialisée.
+  let loaded = false;
+  avatar.webContents.on("did-finish-load", () => {
+    if (!loaded) return void (loaded = true);
+    tellDock();
+    void companion.dress();
+    if (companion.state.ear.status === "on") toAvatar({ type: "mic", on: true });
+  });
   avatar.webContents.once("did-finish-load", () => {
     avatar.showInactive();
+    tellDock();
+    planHello();
     void companion.begin({
       publish: (state) => {
         for (const w of [avatar, chat]) if (!w.isDestroyed()) w.webContents.send("state", state);
       },
       avatar: toAvatar,
+      news: () => {
+        if (chat.isVisible()) return;
+        toAvatar({ type: "alert", on: true });
+        peek(9000);
+      },
       notify: (title, body) => {
         const n = new Notification({ title, body, icon, silent: companion.state.settings.voice });
         n.on("click", () => {
@@ -92,6 +140,7 @@ function ready(): void {
         n.show();
       },
     }).then(() => {
+      if (companion.state.settings.listen) void setListening(true);
       if (companion.state.phase !== "ready" && companion.state.phase !== "offline") openChat();
     });
   });
@@ -107,10 +156,16 @@ const toAvatar = (event: AvatarEvent) => {
 
 // --- Placement --------------------------------------------------------------
 
-function avatarBounds(at = stored().position) {
+function avatarBounds() {
+  const { position: at, dock } = stored();
   const height = HEIGHT[companion.state.settings.size];
   const width = Math.round((height * 2) / 3);
   const area = (at ? screen.getDisplayNearestPoint({ x: at.x + width / 2, y: at.y + height / 2 }) : screen.getPrimaryDisplay()).workArea;
+  if (dock) {
+    // Rangée, sa fenêtre longe le bord : c'est le dessin qui glisse dehors, jamais sur l'écran voisin.
+    const y = Math.min(area.y + area.height - height, Math.max(area.y, at?.y ?? area.y));
+    return { x: dock === "left" ? area.x : area.x + area.width - width, y: Math.round(y), width, height };
+  }
   const x = at?.x ?? area.x + area.width - width - 24;
   const y = at?.y ?? area.y + area.height - height;
   // Elle reste toujours au moins à moitié visible et attrapable.
@@ -128,8 +183,11 @@ function placeChat(): void {
   const a = avatar.getBounds();
   const area = screen.getDisplayMatching(a).workArea;
   const height = Math.min(CHAT.height, area.height - 16);
-  const left = a.x - CHAT.width + 20;
-  const x = left >= area.x ? left : a.x + a.width - 20;
+  const { dock } = stored();
+  // Sortie du bord, elle n'occupe qu'une partie de sa fenêtre.
+  const [from, to] = dock === "right" ? [a.x + a.width * 0.36, a.x + a.width] : dock ? [a.x, a.x + a.width * 0.64] : [a.x, a.x + a.width];
+  const left = from - CHAT.width + 20;
+  const x = left >= area.x ? left : to - 20;
   const y = a.y + a.height - height - 12;
   chat.setBounds({
     x: Math.round(Math.max(area.x, Math.min(area.x + area.width - CHAT.width, x))),
@@ -151,6 +209,49 @@ function toggleChat(): void {
 function showAll(): void {
   avatar.showInactive();
   openChat();
+}
+
+// --- Rangement au bord de l'écran --------------------------------------------
+
+let peekTimer: NodeJS.Timeout | null = null;
+function tellDock(): void {
+  toAvatar({ type: "dock", side: stored().dock, out: chat.isVisible() || peekTimer !== null });
+}
+function setDock(side: Side | null): void {
+  if (stored().dock === side) return;
+  store({ dock: side });
+  tellDock();
+}
+/** Se montre un moment, puis retourne au bord. Sans effet si elle n'est pas rangée. */
+function peek(ms: number): void {
+  if (!stored().dock || !avatar.isVisible()) return;
+  if (peekTimer) clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => {
+    peekTimer = null;
+    tellDock();
+  }, ms);
+  tellDock();
+}
+/** Un coucou toutes les 8 à 20 minutes, seulement si quelqu'un est devant le PC. */
+function planHello(): void {
+  const wait = Number(process.env.ORIA_COUCOU) || (8 + Math.random() * 12) * 60_000;
+  setTimeout(() => {
+    planHello();
+    if (!companion.state.settings.hello || !stored().dock || chat.isVisible() || powerMonitor.getSystemIdleTime() > 120) return;
+    peek(4500);
+    setTimeout(() => toAvatar({ type: "wave" }), 500);
+  }, wait);
+}
+/** Le bord contre lequel on l'a poussée, s'il n'y a pas d'autre écran derrière. */
+function edge(): Side | null {
+  const p = screen.getCursorScreenPoint();
+  const { bounds } = screen.getDisplayNearestPoint(p);
+  const b = avatar.getBounds();
+  const free = (x: number) => !screen.getAllDisplays().some(({ bounds: o }) => x >= o.x && x < o.x + o.width && p.y >= o.y && p.y < o.y + o.height);
+  const right = bounds.x + bounds.width;
+  if ((p.x >= right - 6 || b.x + b.width - right > b.width * 0.22) && free(right + 4)) return "right";
+  if ((p.x <= bounds.x + 6 || bounds.x - b.x > b.width * 0.22) && free(bounds.x - 4)) return "left";
+  return null;
 }
 
 /** ORIA suit la souris des yeux, où qu'elle soit sur l'écran. */
@@ -175,6 +276,7 @@ function dragStart(): void {
     const p = screen.getCursorScreenPoint();
     if (!mine.moved && Math.hypot(p.x - from.x, p.y - from.y) < 6) return;
     mine.moved = true;
+    setDock(null);
     // Taille répétée à chaque pas : sinon Windows l'agrandit peu à peu quand l'affichage est à 125 ou 150 %.
     avatar.setBounds({ x: b.x + p.x - from.x, y: b.y + p.y - from.y, width: b.width, height: b.height });
     if (chat.isVisible()) placeChat();
@@ -188,7 +290,9 @@ function dragEnd(quiet = false): void {
   drag = null;
   if (moved) {
     const { x, y } = avatar.getBounds();
+    const side = edge();
     store({ position: { x, y } });
+    setDock(side);
     place();
   } else if (!quiet) toggleChat();
 }
@@ -221,6 +325,8 @@ function change(patch: Partial<Settings>): void {
     companion.update({});
   }
   if (!settings.voice) hush();
+  if (settings.listen !== before.listen) void setListening(settings.listen);
+  if (settings.outfit !== before.outfit || settings.city !== before.city) void companion.dress();
   if (settings.autostart !== before.autostart && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
 }
 
@@ -231,9 +337,20 @@ function menu(): Menu {
     { label: "Mes missions", enabled: phase === "ready", click: () => openChat("missions") },
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
+    { label: "Écouter « Dis ORIA »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
     })) },
+    stored().dock
+      ? { label: "Sortir du bord", click: () => { store({ position: null }); setDock(null); place(); } }
+      : { label: "Ranger sur le côté", click: () => {
+        const b = avatar.getBounds();
+        const { workArea: w } = screen.getDisplayMatching(b);
+        store({ position: { x: b.x, y: b.y } });
+        chat.hide();
+        setDock(b.x + b.width / 2 < w.x + w.width / 2 ? "left" : "right");
+        place();
+      } },
     { label: "Paramètres", click: () => openChat("settings") },
     { type: "separator" },
     avatar.isVisible()
@@ -280,6 +397,10 @@ const calls: Calls = {
     speak("Salut ! Moi, c'est ORIA. Dis-moi ce que je peux faire pour toi.");
   },
   hideChat: () => chat.hide(),
+  micOpened: (ok) => micOpened(ok === true),
+  hear: (samples, rate) => {
+    if (samples instanceof Float32Array && samples.length < 100_000 && rate >= 8000 && rate <= 192_000) hear(samples, rate);
+  },
   hit: (over) => avatar.setIgnoreMouseEvents(over !== true, { forward: true }),
   dragStart: () => dragStart(),
   dragEnd: () => dragEnd(),

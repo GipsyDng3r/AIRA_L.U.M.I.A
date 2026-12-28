@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
+import { outfitFor, type Weather } from "../shared/weather";
 import { api, ApiError, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
@@ -12,6 +13,8 @@ interface Host {
   publish: (state: State) => void;
   avatar: (event: AvatarEvent) => void;
   notify: (title: string, body: string) => void;
+  /** Il y a du nouveau, que les notifications soient permises ou non. */
+  news: () => void;
 }
 interface Conversation {
   id: string;
@@ -36,9 +39,9 @@ let last: { text: string; accepted: boolean; attachments: Attachment[] } | null 
 let creating: Promise<string> | null = null;
 
 export const state: State = {
-  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, failure: null,
+  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
-  voiceError: "", view: "chat", version: app.getVersion(),
+  voiceError: "", ear: { status: "off", progress: 0, message: "" }, weather: "", view: "chat", version: app.getVersion(),
 };
 
 let scheduled: NodeJS.Timeout | null = null;
@@ -70,6 +73,7 @@ export async function begin(h?: Host): Promise<void> {
       update({ phase: "signed-out" });
     });
     setInterval(() => void tick(), 10_000);
+    setInterval(() => void dress(), 30 * 60_000);
   }
   const { server } = stored();
   update({ server });
@@ -87,6 +91,7 @@ async function enter(found: User): Promise<void> {
   user = found;
   update({ phase: "ready", name: found.display_name, prefersIncognito: found.settings.default_privacy === "incognito", failure: null });
   host.avatar({ type: "wave" });
+  void dress();
   await Promise.allSettled([reload(), watch()]);
 }
 
@@ -169,6 +174,13 @@ export async function send(text: string): Promise<void> {
   await answer({ content, document_ids: attachments.map((f) => f.id) });
 }
 
+/** Question posée à la voix. Elle interrompt la réponse en cours. */
+export async function ask(text: string): Promise<void> {
+  if (state.live !== null) stop();
+  for (let i = 0; i < 50 && state.live !== null; i++) await new Promise((done) => setTimeout(done, 100));
+  await send(text);
+}
+
 export async function retry(confirm: boolean): Promise<void> {
   if (!last || state.live !== null) return;
   await answer({
@@ -188,7 +200,8 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   const reader = new Reader(state.settings.readAll);
   hush();
   host.avatar({ type: "mood", mood: "pense" });
-  update({ live: "", failure: null });
+  host.avatar({ type: "spin", on: true });
+  update({ live: "", searching: null, failure: null });
   let text = "";
   const read = (final: boolean) => {
     if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
@@ -200,10 +213,18 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       if (event === "message") {
         if (last) last.accepted = true;
       } else if (event === "delta") {
-        if (!text) host.avatar({ type: "mood", mood: "calme" });
+        if (!text || state.searching !== null) {
+          host.avatar({ type: "mood", mood: "calme" });
+          host.avatar({ type: "spin", on: false });
+          update({ searching: null });
+        }
         text += (data as { text: string }).text;
         update({ live: text });
         read(false);
+      } else if (event === "search") {
+        host.avatar({ type: "mood", mood: "pense" });
+        host.avatar({ type: "spin", on: true });
+        update({ searching: String((data as { query?: unknown }).query ?? "").slice(0, 200) });
       } else if (event === "escalation") {
         // La réponse déjà commencée est abandonnée, ce qui en a été lu aussi.
         text = (data as { text?: string }).text ?? "";
@@ -229,7 +250,9 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       update({ failure: failure(e) });
     }
   } finally {
+    if (controller === mine || !controller) host.avatar({ type: "spin", on: false });
     if (controller === mine) {
+      update({ searching: null });
       await reload().catch(() => {
         if (text) update({ messages: [...state.messages, { id: `local-reply-${Date.now()}`, role: "assistant", content: text, status: "interrupted", attachments: [] }] });
       });
@@ -238,6 +261,30 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         update({ live: null });
       }
     }
+  }
+}
+
+// --- Tenue ------------------------------------------------------------------
+
+/** Tenue du jour : celle des réglages, ou celle du temps qu'il fait ici ou, sans ville, dans celle réglée sur le serveur. */
+export async function dress(): Promise<void> {
+  const { outfit, city } = state.settings;
+  if (outfit !== "auto") {
+    host.avatar({ type: "outfit", outfit });
+    return update({ weather: "" });
+  }
+  if (state.phase !== "ready") return;
+  try {
+    const now = await api.get<Weather>(city ? `/weather?place=${encodeURIComponent(city)}` : "/weather");
+    // Les réglages ont pu changer pendant la demande.
+    if (state.settings.outfit !== "auto" || state.settings.city !== city) return;
+    host.avatar({ type: "outfit", outfit: outfitFor(now) });
+    update({ weather: `${now.place} : ${Math.round(now.temperature)} °C` });
+  } catch (e) {
+    if (!city) {
+      host.avatar({ type: "outfit", outfit: "grise" });
+      update({ weather: "" });
+    } else update({ weather: e instanceof ApiError && e.status === 404 ? "Météo introuvable : vérifie le nom de la ville, et que ton serveur est à jour." : "La météo ne répond pas pour le moment." });
   }
 }
 
@@ -262,6 +309,7 @@ export async function watch(): Promise<void> {
   const news = missions.filter((m) => before[m.id] !== m.status && worthTelling(m.status));
   if (!news.length) return;
   if (state.settings.notifications) for (const m of news.slice(0, 3)) host.notify(m.title, statusLabel[m.status]);
+  host.news();
   if (state.live === null) announce(news);
   // Le rapport d'une mission lancée ici s'ajoute à la conversation.
   if (state.live === null) await reload().catch(() => {});
