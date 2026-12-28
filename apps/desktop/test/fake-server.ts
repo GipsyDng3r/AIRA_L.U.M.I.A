@@ -4,6 +4,8 @@ import { createServer, type IncomingMessage } from "node:http";
 const user = { id: "u", email: "a@b.fr", display_name: "Ludo", settings: { default_privacy: "memory", default_mode: "auto", default_strategy: "balanced" } };
 export const reply = "Bien sûr ! Voici **trois idées** pour ce soir.\n\n1. Une balade au coucher du soleil.\n2. Un film d'animation.\n3. Une soupe maison, avec du pain grillé.\n\n```js\nconsole.log('non lu')\n```\n\nLaquelle te tente ?";
 
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 export async function startServer() {
   const seen: { method: string; path: string; body: string }[] = [];
   let refresh = 0;
@@ -13,6 +15,7 @@ export async function startServer() {
   const fail = { next: "" };
   /** Actions demandées au PC pendant la prochaine réponse, et ce qu'il en dit. */
   const device: { calls: [string, Record<string, unknown>][]; answers: Record<string, string>[] } = { calls: [], answers: [] };
+  const paint = { next: false };
   let answered = () => {};
   const read = async (r: IncomingMessage) => {
     const parts: Buffer[] = [];
@@ -37,6 +40,7 @@ export async function startServer() {
       return json(doc, 201);
     }
     if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
+    if (path === "/documents/f2/image") return void res.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(PIXEL, "base64"));
     if (path === "/missions") return json([mission]);
     if (path === "/approvals") return json([]);
     if (path.startsWith("/device/")) {
@@ -63,11 +67,19 @@ export async function startServer() {
         fail.next = "";
         return res.end();
       }
+      const drawn = paint.next ? [{ id: "f2", name: "plage.png", kind: "image", size: 70 }] : [];
+      if (paint.next) {
+        paint.next = false;
+        send("painting", {});
+        await new Promise((r) => setTimeout(r, 1000));
+        send("file", drawn[0]);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
       for (const word of reply.split(/(?<= )/)) {
         send("delta", { text: word });
         await new Promise((r) => setTimeout(r, 25));
       }
-      stored = [...stored, { id: `a${stored.length}`, role: "assistant", content: reply, status: "complete", attachments: [{ id: "f1", name: "idées.pdf", kind: "pdf", size: 1200 }] as unknown[] }];
+      stored = [...stored, { id: `a${stored.length}`, role: "assistant", content: reply, status: "complete", attachments: [{ id: "f1", name: "idées.pdf", kind: "pdf", size: 1200 }, ...drawn] as unknown[] }];
       send("done", { id: "a", meta: {}, budget: {} });
       return res.end();
     }
@@ -75,5 +87,5 @@ export async function startServer() {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, device, close: () => { server.closeAllConnections(); server.close(); } };
+  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, device, paint, close: () => { server.closeAllConnections(); server.close(); } };
 }

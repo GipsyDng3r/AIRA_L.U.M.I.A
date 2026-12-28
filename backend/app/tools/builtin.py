@@ -464,6 +464,28 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc_delete", "PC : mise à la corbeille", "Met un fichier ou un dossier du PC à la corbeille.",
             schema(["path"], path=PC_PATH), "pc:supprimer", PC_CONSENT,
         ),
+        pc_tool(
+            "pc_open", "PC : ouverture d'un dossier",
+            "Ouvre un dossier dans l'Explorateur Windows, devant l'utilisateur, ou y montre un fichier sans le lancer.",
+            schema(["path"], path=string(
+                "Dossier utilisateur, Bureau, Documents, Téléchargements, Images, Musique ou Vidéos, même non autorisés. "
+                "Sinon, un chemin donné par le PC, dans un dossier autorisé", 1000)),
+            "pc:montrer", "Affiche une fenêtre sur ton PC. Aucun programme n'est lancé, et Aira n'en lit rien.",
+        ),
+        pc_tool(
+            "pc_launch", "PC : lancement d'une application", "Lance une application installée sur le PC, par son nom.",
+            schema(["app"], app=string("Nom dans le menu Démarrer, sans chemin ni argument : Bloc-notes, Spotify…", 120)),
+            "pc:lancer", "Applications du menu Démarrer seulement. Ton accord est demandé sur le PC à chaque fois.",
+        ),
+        pc_tool(
+            "pc_type", "PC : saisie de texte",
+            "Saisit un texte là où se trouve le curseur dans une fenêtre du PC, sans appuyer sur Entrée.",
+            schema(["text"], text=string("Texte exact à saisir", 5000),
+                   window={"type": "string", "maxLength": 200, "description":
+                           "Mot du titre de la fenêtre ou nom de l'application, sinon la dernière fenêtre utilisée"}),
+            "pc:saisir",
+            "Jamais dans un terminal ni un champ de mot de passe. Ton accord est demandé sur le PC à chaque fois.",
+        ),
     ]
 }
 

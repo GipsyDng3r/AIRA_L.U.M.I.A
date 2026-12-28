@@ -6,6 +6,7 @@ import { isHush } from "../shared/wake";
 import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { addFolder, clearJournal, cut, removeFolder, settle, setupDevice } from "./device";
+import { setupWindows } from "./windows";
 import { clean, store, stored } from "./store";
 
 const SITE = "https://gipsydng3r.github.io/ORIA/";
@@ -72,6 +73,7 @@ function ready(): void {
   setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
   });
+  setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows", "pc.ps1"));
   setupDevice({
     changed: (patch) => companion.update(patch),
     asked: () => {
@@ -366,7 +368,7 @@ function menu(): Menu {
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
     { label: "Écouter « Dis Aira »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
-    { label: "Accès aux fichiers du PC", type: "checkbox", checked: settings.files, click: () => change({ files: !settings.files }) },
+    { label: "Accès au PC", type: "checkbox", checked: settings.files, click: () => change({ files: !settings.files }) },
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
     })) },

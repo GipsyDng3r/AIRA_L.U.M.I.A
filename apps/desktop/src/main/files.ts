@@ -101,6 +101,31 @@ export async function locate(folders: readonly Folder[], path: string, fresh = f
   return { real, root, shown: [folder.name, ...way].join("/") };
 }
 
+const USUAL: [RegExp, string][] = [
+  [/^((mon |le )?dossier )?(utilisateur|personnel|perso|user|home|profil|compte)$/, "home"], [/^(bureau|desktop)$/, "desktop"], [/^(mes )?documents?$/, "documents"],
+  [/^(mes )?(telechargements?|downloads?)$/, "downloads"], [/^(mes )?(images?|photos?|pictures?)$/, "pictures"], [/^(ma )?(musiques?|music)$/, "music"], [/^(mes )?videos?$/, "videos"],
+];
+
+/**
+ * Ce que l'Explorateur doit montrer. Les dossiers habituels s'ouvrent sans être autorisés : l'utilisateur les voit, Aira n'en
+ * apprend rien. Un fichier est montré dans son dossier, jamais lancé.
+ */
+export async function toShow(folders: readonly Folder[], path: string, usual: (name: string) => string): Promise<Place & { file: boolean }> {
+  const wanted = plain(path).replace(/^[\s/\\]+|[\s/\\]+$/g, "");
+  const known = USUAL.find(([r]) => r.test(wanted))?.[1];
+  if (known && !folders.some((f) => plain(f.name) === wanted)) {
+    const real = await realpath(usual(known)).catch(() => {
+      throw new Refused("Ce dossier est introuvable sur ce PC.");
+    });
+    return { real, root: real, shown: path.trim(), file: false };
+  }
+  const place = await locate(folders, path);
+  const file = !(await stat(place.real)).isDirectory();
+  // « Nom.{identifiant} » : Windows y verrait un composant du système, pas un dossier.
+  if (!file && place.real.split(sep).some((p) => p.includes(".{"))) throw new Refused("Ce dossier ne peut pas être ouvert ainsi.");
+  return { ...place, file };
+}
+
 const size = (n: number) => (n < 1024 ? `${n} o` : n < 1024 ** 2 ? `${Math.round(n / 1024)} Ko` : `${(n / 1024 ** 2).toFixed(1).replace(".", ",")} Mo`);
 const line = (shown: string, s: Stats) => (s.isDirectory() ? `${shown}/` : `${shown} (${size(s.size)}, ${s.mtime.toISOString().slice(0, 10)})`);
 

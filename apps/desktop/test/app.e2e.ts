@@ -309,6 +309,98 @@ it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () =
   }
 }, 60_000);
 
+it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", async () => {
+  const folder = mkdtempSync(join(homedir(), "oria-montre-"));
+  const name = folder.split(/[\\/]/).at(-1)!;
+  const windows = process.platform === "win32";
+  /** Emplacements ouverts : les vraies fenêtres sous Windows, l'appel ailleurs. */
+  const shown = async () => windows
+    ? execFileSync("powershell", ["-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.Folder.Self.Path }"]).toString()
+    : app.evaluate(() => ((globalThis as { shownPaths?: string[] }).shownPaths ?? []).join("\n"));
+  if (!windows) await app.evaluate(({ shell }) => void (shell.openPath = async (path) => (((globalThis as { shownPaths?: string[] }).shownPaths ??= []).push(path), "")));
+  try {
+    await app.evaluate(({ dialog }, path) => void (dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as unknown as typeof dialog.showOpenDialog), folder);
+    await chat.evaluate(() => (window as unknown as Window).oria.call("addFolder"));
+    const from = server.device.answers.length;
+    server.device.calls = [["pc_open", { path: "dossier utilisateur" }], ["pc_open", { path: name }], ["pc_open", { path: "C:/Windows/System32/calc.exe" }]];
+    server.paint.next = true;
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    const drawing = chat.getByText("Je dessine…").waitFor();
+    await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Ouvre mon dossier utilisateur"));
+    await expect.poll(() => server.device.answers.length, { timeout: 15_000 }).toBe(from + 3);
+    const [home, own, program] = server.device.answers.slice(from);
+    expect(home).toMatchObject({ text: expect.stringContaining("est ouvert") });
+    expect(home!.text).not.toContain(homedir());
+    expect(own).toMatchObject({ text: expect.stringContaining("est ouvert") });
+    expect(program!.error).toContain("autorisé");
+    await expect.poll(async () => (await shown()).split(/\r?\n/).map((p) => p.replace(/[\\/]$/, "")), { timeout: 15_000 }).toEqual(expect.arrayContaining([homedir(), folder]));
+
+    await drawing;
+    await chat.getByAltText("plage.png").waitFor();
+    expect(await chat.getByRole("button", { name: "Envoyer" }).count()).toBe(0); // la réponse n'est pas finie
+    await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+    await chat.getByAltText("plage.png").waitFor();
+    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+  } finally {
+    if (windows) execFileSync("powershell", ["-NoProfile", "-Command", "@((New-Object -ComObject Shell.Application).Windows()) | ForEach-Object { $_.Quit() }"]);
+    await chat.evaluate((n) => (window as unknown as Window).oria.call("removeFolder", n), name);
+    rmSync(folder, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it.runIf(process.platform === "win32")("lance une application et saisit du texte, jamais un mot de passe", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "oria-saisie-"));
+  const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${command}`]).toString();
+  const card = chat.getByRole("alertdialog");
+  /** Demande une action, répond à la carte s'il en vient une, et rend ce que le PC a dit. */
+  const act = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
+    const from = server.device.answers.length;
+    server.device.calls = [[tool, args]];
+    await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Écris dans le Bloc-notes"));
+    if (click) {
+      await card.waitFor({ timeout: 40_000 });
+      if (tool === "pc_type") await chat.screenshot({ path: join(shots, "saisie.png"), omitBackground: true });
+      await card.getByRole("button", { name: click }).click();
+    }
+    await expect.poll(() => server.device.answers.length, { timeout: 40_000 }).toBe(from + 1);
+    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+    const { text, error } = server.device.answers.at(-1)!;
+    return error ?? text;
+  };
+  /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */
+  const page = (name: string, field: string) => {
+    const file = join(folder, `${name}.html`);
+    writeFileSync(file, `<meta charset="utf-8"><title>${name}</title><form onsubmit="document.title='ENVOI';return false">${field}</form><script>const f=document.forms[0][0];f.focus();f.oninput=()=>document.title='${name} '+JSON.stringify(f.value)</script>`);
+    ps(`Start-Process msedge -ArgumentList '--no-first-run','--user-data-dir=${join(folder, "edge")}','--app=file:///${file.replaceAll("\\", "/")}'`);
+  };
+  const titles = () => ps("(Get-Process | Where-Object MainWindowTitle).MainWindowTitle -join [char]10");
+  try {
+    expect(await act("pc_launch", { app: "cmd.exe /c calc" })).toContain("Aucune application");
+    expect(await act("pc_launch", { app: "Notepad" }, "Refuser")).toContain("refusé");
+    expect(ps("@(Get-Process notepad -ErrorAction SilentlyContinue).Count").trim()).toBe("0");
+    expect(await act("pc_launch", { app: "Notepad" }, "Autoriser")).toContain("se lance");
+    expect(await act("pc_type", { window: "Notepad", text: "Été à Toulouse 😀" }, "Autoriser")).toContain("Texte saisi");
+    expect(ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $r=[Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Where-Object MainWindowTitle)[0].MainWindowHandle); $c=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty,$true); $r.FindFirst('Descendants',$c).GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)")).toContain("Été à Toulouse 😀");
+
+    page("Lettre", "<textarea></textarea>");
+    expect(await act("pc_type", { window: "Lettre", text: "Bonjour,\nà demain" }, "Autoriser")).toContain("Texte saisi");
+    await expect.poll(titles, { timeout: 10_000 }).toContain('Lettre "Bonjour,\\nà demain"');
+    page("Recherche", "<input>");
+    expect(await act("pc_type", { window: "Recherche", text: "deux\nlignes" }, "Autoriser")).toContain("Texte saisi");
+    await expect.poll(titles, { timeout: 10_000 }).toContain('Recherche "');
+    page("Connexion", '<input type="password">');
+    expect(await act("pc_type", { window: "Connexion", text: "secret" }, "Autoriser")).toContain("mot de passe");
+    expect(titles()).not.toMatch(/ENVOI|Connexion "/);
+
+    ps("Start-Process cmd -ArgumentList '/k title Invite'");
+    expect(await act("pc_type", { window: "Invite", text: "dir" })).toContain("terminaux");
+  } finally {
+    ps("Get-Process notepad,msedge,cmd,WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force");
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
+}, 240_000);
+
 it("change de tenue avec la météo", async () => {
   /** Rouge moyen d'un carré à la hanche : pull blanc, robe noire ou paréo bleu. */
   const hip = async (name: string) => {

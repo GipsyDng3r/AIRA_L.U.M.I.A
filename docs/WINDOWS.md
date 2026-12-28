@@ -18,7 +18,7 @@ Aucun réglage n'est à changer sur le serveur, `CORS_ORIGINS` compris. Une nouv
 | Glisser Aira | la déplace ; les clics à côté de sa silhouette passent aux fenêtres du dessous |
 | Pousser Aira contre le bord gauche ou droit de l'écran | la range : seuls une aile et ses anneaux dépassent ; un clic la fait ressortir avec la bulle, la glisser la libère |
 | Dire « Dis Aira », puis sa question | elle écoute, affiche ce qu'elle comprend et répond ; « Dis Aira, stop » la fait taire |
-| Clic droit sur Aira, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, accès aux fichiers, taille, paramètres, cacher, quitter |
+| Clic droit sur Aira, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, accès au PC, taille, paramètres, cacher, quitter |
 | Déposer, coller ou joindre un fichier dans la bulle | l'ajoute à la question (25 Mo au maximum) |
 
 Ses anneaux s'animent quand elle réfléchit ou cherche, et battent quand elle a une nouvelle à annoncer, jusqu'à l'ouverture de la bulle. Rangée au bord, elle sort saluer toutes les 8 à 20 minutes si quelqu'un utilise le PC ; cela se coupe dans les paramètres.
@@ -35,16 +35,19 @@ Les réponses sont lues par [Supertonic 3](https://github.com/supertone-inc/supe
 
 Quiconque parle près du PC peut l'appeler, une vidéo aussi. Une action sensible demande toujours un clic.
 
-## Fichiers du PC
+## Accès au PC
 
-Aira peut chercher, lire et ranger des fichiers du PC, à ces conditions :
+Aira peut chercher, lire et ranger des fichiers, ouvrir des dossiers, lancer des applications et saisir du texte, à ces conditions :
 
 - Aucun dossier n'est ouvert au départ. Elle demande quand elle en a besoin, et tu choisis le dossier. Un disque entier, ton dossier utilisateur, Windows et les données des applications ne peuvent pas être autorisés.
 - Les fichiers dont le nom annonce des mots de passe, des clés ou des codes, et ceux qui contiennent une clé privée, restent bloqués. Un mot de passe noté dans un fichier au nom banal ne se repère pas : ne lui ouvre pas ce dossier.
 - Créer, modifier, déplacer ou supprimer demande ton accord à chaque fois, avec le contenu sous les yeux. Les suppressions et les anciennes versions vont dans la corbeille.
-- Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès aux fichiers du PC*, dans le menu du clic droit, coupe tout.
+- Elle peut ouvrir un dossier dans l'Explorateur, ou y montrer un fichier sans le lancer. Le dossier utilisateur, le Bureau, Documents, Téléchargements, Images, Musique et Vidéos s'ouvrent ainsi sans être autorisés : tu les vois, elle n'en lit rien.
+- Elle lance une application du menu Démarrer, par son nom, sans commande ni argument. Ton accord est demandé à chaque fois.
+- Elle saisit un texte là où se trouve ton curseur. La carte d'accord montre le texte exact et la fenêtre visée. Elle n'appuie jamais sur Entrée. Terminaux, boîtes de dialogue, Explorateur, coffres de mots de passe, programmes en administrateur et champs de mot de passe restent fermés ; un champ que Windows ne sait pas décrire aussi.
+- Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès au PC*, dans le menu du clic droit, coupe tout.
 
-Elle n'écrit que du texte, jamais un programme ni un script Windows. Le texte lu est envoyé au modèle qui répond, sauf dans une conversation 100 % locale. Il faut un serveur en version 0.7.0 ou plus récente.
+Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle crée un fichier. Le texte lu est envoyé au modèle qui répond, sauf dans une conversation 100 % locale. Il faut un serveur en version 0.7.0 ou plus récente ; ouvrir un dossier, lancer une application et saisir du texte demandent la version publiée après le compagnon 0.5.0.
 
 ## Tenue
 

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rename
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { checkFolder, isSensitive, list, planDelete, planMove, planWrite, read, search } from "../src/main/files";
+import { checkFolder, isSensitive, list, planDelete, planMove, planWrite, read, search, toShow } from "../src/main/files";
 
 let base: string;
 let docs: string;
@@ -50,6 +50,20 @@ describe("lecture", () => {
     for (const path of ["Documents/Mots de passe.txt", "Documents/.ssh/config", "Documents/sauvegarde.txt"]) await expect(read(folders, path), path).rejects.toThrow("protégé");
     for (const name of [".env", "id_rsa", "Login Data", "logins.json", "coffre.kdbx", "mdp perso.docx", "Clés API.txt", "Codes de récupération.pdf", "MOT_DE_PASSE.txt", "key4.db"]) expect(isSensitive(name), name).toBe(true);
     for (const name of ["Facture.pdf", "secrétariat.docx", "Passeport.pdf", "keynote notes.txt", "Clémentine.jpg", "monkey.txt"]) expect(isSensitive(name), name).toBe(false);
+  });
+});
+
+describe("Explorateur", () => {
+  const usual = (name: string) => (name === "home" ? base : join(base, "absent"));
+  it("ouvre les dossiers habituels sans autorisation, et rien d'autre", async () => {
+    for (const path of ["dossier utilisateur", "Utilisateur", "mon dossier utilisateur"]) expect(await toShow([], path, usual), path).toMatchObject({ real: base, shown: path, file: false });
+    await expect(toShow([], "Téléchargements", usual)).rejects.toThrow("introuvable");
+    for (const path of ["Utilisateur/AppData", "C:/Windows", base, "calc.exe", ""]) await expect(toShow([], path, usual), path).rejects.toThrow("autorisé");
+  });
+  it("montre un fichier autorisé sans le lancer, et garde le reste fermé", async () => {
+    expect(await toShow(folders, "Documents", usual)).toMatchObject({ real: docs, file: false });
+    expect(await toShow(folders, "Documents/notes.md", usual)).toMatchObject({ real: join(docs, "notes.md"), file: true });
+    for (const path of ["Documents/raccourci", "Documents/.ssh", "Documents/Mots de passe.txt"]) await expect(toShow(folders, path, usual), path).rejects.toThrow();
   });
 });
 
