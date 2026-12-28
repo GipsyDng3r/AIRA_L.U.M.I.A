@@ -95,20 +95,27 @@ if ($ask.do -eq 'type') {
 
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
   $auto = [System.Windows.Automation.AutomationElement]
-  # Les navigateurs ne décrivent leurs champs qu'après une première question.
-  try { [void]$auto::FocusedElement.Current.ControlType } catch {}
-  Start-Sleep -Milliseconds 500
-  try {
-    $field = $auto::FocusedElement
-    $now = $field.Current
-    $kind = $now.ControlType.ProgrammaticName
-    $names = "$($now.Name) $($now.ClassName) $($now.AutomationId)"
-  } catch { Refuse 'Impossible de vérifier le champ : rien n''a été saisi. L''utilisateur doit d''abord cliquer dedans.' }
-  if ($now.IsPassword) { Refuse 'C''est un champ de mot de passe : Aira n''y écrit jamais.' }
-  if ($names -match 'terminal|xterm|console') { Refuse 'C''est un terminal : Aira n''y écrit jamais.' }
   $browser = [Pc]::Class($w) -match '^(Chrome_WidgetWin|Mozilla)'
-  # Dans un navigateur, « Document » est la page entière : le champ réel n'est pas connu.
-  if ($kind -ne 'ControlType.Edit' -and ($browser -or $kind -ne 'ControlType.Document')) { Refuse 'Aucun champ de texte n''est sélectionné dans cette fenêtre. L''utilisateur doit d''abord cliquer dedans.' }
+  $has = New-Object System.Windows.Automation.PropertyCondition ($auto::HasKeyboardFocusProperty, $true)
+  $root = $auto::FromHandle($w)
+  # Une fenêtre à peine ouverte, ou un navigateur, met parfois quelques secondes à décrire son champ.
+  $kind = ''
+  for ($i = 0; $i -lt 16; $i++) {
+    Start-Sleep -Milliseconds 400
+    if ([Pc]::GetForegroundWindow() -ne $w) { Refuse 'La fenêtre n''était plus devant : rien n''a été saisi.' }
+    $seen = @()
+    try { $seen += $auto::FocusedElement.Current } catch {}
+    if ($browser) { try { $seen += @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $has) | ForEach-Object { $_.Current }) } catch {} }
+    foreach ($now in $seen) {
+      if ($now.IsPassword) { Refuse 'C''est un champ de mot de passe : Aira n''y écrit jamais.' }
+      if ("$($now.Name) $($now.ClassName) $($now.AutomationId)" -match 'terminal|xterm|console') { Refuse 'C''est un terminal : Aira n''y écrit jamais.' }
+    }
+    # Dans un navigateur, « Document » est la page entière : le champ réel n'est pas encore connu.
+    $kinds = @($seen | ForEach-Object { $_.ControlType.ProgrammaticName })
+    $kind = @($kinds | Where-Object { $_ -eq 'ControlType.Edit' -or (-not $browser -and $_ -eq 'ControlType.Document') })[0]
+    if ($kind) { break }
+  }
+  if (-not $kind) { Refuse "Aucun champ de texte n'est sélectionné dans cette fenêtre ($($kinds -join ', ')). L'utilisateur doit d'abord cliquer dedans." }
 
   $text = [string]$ask.text
   if ($text.Length -le 200 -and $text -notmatch "[`n`t]") {
