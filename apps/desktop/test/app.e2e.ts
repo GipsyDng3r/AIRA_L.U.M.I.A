@@ -3,9 +3,10 @@
  * ORIA_EXE : application installée à essayer, à la place du dossier de développement.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OfflineTts, writeWave } from "sherpa-onnx-node";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startServer } from "./fake-server";
@@ -18,11 +19,36 @@ let chat: Page;
 // Un nom accentué, comme peut l'être celui d'un compte Windows.
 const data = mkdtempSync(join(tmpdir(), "oria-zoé-"));
 
+/** Ce que le faux micro entend : la voix d'ORIA fait la question, puis se tait. Chromium veut un chemin sans accent. */
+const question = join(mkdtempSync(join(tmpdir(), "oria-micro-")), "question.wav");
+function record() {
+  const voice = new OfflineTts({
+    model: {
+      supertonic: {
+        durationPredictor: "voice/duration_predictor.int8.onnx", textEncoder: "voice/text_encoder.int8.onnx",
+        vectorEstimator: "voice/vector_estimator.int8.onnx", vocoder: "voice/vocoder.int8.onnx",
+        ttsJson: "voice/tts.json", unicodeIndexer: "voice/unicode_indexer.bin", voiceStyle: "voice/voice.bin",
+      },
+      numThreads: 2,
+    },
+    maxNumSentences: 1,
+  });
+  const { samples, sampleRate } = voice.generate({
+    text: "Dis Oria, quel temps fait-il demain à Toulouse ?",
+    generationConfig: { sid: 3, speed: 1, numSteps: 8, silenceScale: 0.2, extra: { lang: "fr" } },
+  });
+  // Une seconde de silence avant, trois après.
+  const padded = new Float32Array(samples.length + 4 * sampleRate);
+  padded.set(samples, sampleRate);
+  writeWave(question, { samples: padded, sampleRate });
+}
+
 async function launch() {
   const exe = process.env.ORIA_EXE;
+  const mic = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${question}%noloop`];
   app = await _electron.launch({
-    ...(exe ? { executablePath: exe, args: [] } : { args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
-    env: { ...(process.env as Record<string, string>), ORIA_DATA: data },
+    ...(exe ? { executablePath: exe, args: mic } : { args: [".", ...mic, ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
+    env: { ...(process.env as Record<string, string>), ORIA_DATA: data, ORIA_COUCOU: "10000" },
   });
   const find = async (name: string) => {
     for (;;) {
@@ -39,6 +65,9 @@ const chatVisible = async () => (await windows()).find((w) => w.url.includes("ch
 
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
+  record();
+  // Hors de Windows, un modèle déjà téléchargé peut servir : ORIA_ECOUTE donne son dossier.
+  if (process.env.ORIA_ECOUTE) cpSync(process.env.ORIA_ECOUTE, join(data, "ecoute"), { recursive: true });
   server = await startServer();
   await launch();
 }, 60_000);
@@ -91,7 +120,8 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await chat.getByLabel("Message").fill("Une idée pour ce soir ?");
   await chat.getByLabel("Message").press("Enter");
   await chat.getByLabel("ORIA réfléchit").waitFor();
-  await avatar.screenshot({ path: join(shots, "avatar-pense.png"), omitBackground: true });
+  await chat.getByText("Je cherche « idées soirée »…").waitFor();
+  await avatar.screenshot({ path: join(shots, "avatar-cherche.png"), omitBackground: true });
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
   await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
   const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { seconds: number; peak: number }[] }).spoken);
@@ -170,6 +200,90 @@ it("règle la taille, la voix et le raccourci", async () => {
   await chat.screenshot({ path: join(shots, "reglages.png"), omitBackground: true });
   await avatar.screenshot({ path: join(shots, "avatar-grande.png"), omitBackground: true });
 });
+
+it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la bulle", async () => {
+  /** Colonnes de la fenêtre où ORIA est dessinée, de 0 à 1. */
+  const drawn = async (name: string) => {
+    const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
+    return avatar.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      pen.drawImage(img, 0, 0);
+      const { data } = pen.getImageData(0, 0, img.width, img.height);
+      const columns = Array.from({ length: img.width }, (_, x) => x).filter((x) => {
+        for (let y = 0; y < img.height; y++) if (data[(y * img.width + x) * 4 + 3]! > 128) return true;
+        return false;
+      });
+      return [columns[0]! / img.width, (columns.at(-1)! + 1) / img.width];
+    }, `data:image/png;base64,${png.toString("base64")}`);
+  };
+  const choose = async (label: string) => {
+    await app.evaluate(({ Menu }) => {
+      Menu.prototype.popup = function () {
+        (globalThis as unknown as { opened: Electron.Menu }).opened = this;
+      };
+    });
+    await avatar.evaluate(() => window.oria.call("menu"));
+    await app.evaluate((_, l) => (globalThis as unknown as { opened: Electron.Menu }).opened.items.find((i) => i.label === l)!.click(), label);
+  };
+  await choose("Ranger sur le côté");
+  await expect.poll(chatVisible).toBe(false);
+  const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+  const at = (await windows()).find((w) => w.url.includes("avatar"))!.bounds;
+  expect(at.x + at.width).toBe(area.x + area.width);
+  // Seuls ses anneaux dépassent…
+  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 6000 }).toBeGreaterThan(0.8);
+  // … puis elle vient saluer (si quelqu'un est devant le PC : le poste d'essai ne bouge pas la souris).
+  await app.evaluate(({ powerMonitor }) => void (powerMonitor.getSystemIdleTime = () => 0));
+  await expect.poll(async () => (await drawn("coucou"))[0], { timeout: 15_000 }).toBeLessThan(0.45);
+  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 9000 }).toBeGreaterThan(0.8);
+  await avatar.evaluate(() => (window.oria.call("dragStart"), window.oria.call("dragEnd")));
+  await expect.poll(chatVisible).toBe(true);
+  await expect.poll(async () => (await drawn("sortie"))[0], { timeout: 6000 }).toBeLessThan(0.5);
+  await choose("Sortir du bord");
+  await expect.poll(async () => (await drawn("libre"))[1], { timeout: 6000 }).toBeLessThan(0.97);
+}, 60_000);
+
+it("change de tenue avec la météo", async () => {
+  /** Clarté moyenne d'un carré du buste : pull blanc, ou haut noir. */
+  const chest = async (name: string) => {
+    const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
+    return avatar.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      pen.drawImage(img, 0, 0);
+      const { data } = pen.getImageData(img.width * 0.58, img.height * 0.32, 12, 12);
+      return data.reduce((sum, v, i) => (i % 4 === 1 ? sum + v : sum), 0) / 144;
+    }, `data:image/png;base64,${png.toString("base64")}`);
+  };
+  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await expect.poll(() => chest("tenue-manteau"), { timeout: 6000 }).toBeLessThan(120);
+  await chat.getByLabel("Ma ville").fill("Toulouse");
+  await chat.getByLabel("Ma ville").press("Enter");
+  await chat.getByText("Toulouse, France : 8 °C").waitFor();
+  await expect.poll(() => chest("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(170);
+  await chat.getByLabel("Tenue d'ORIA").selectOption("Plage");
+  await expect.poll(() => chest("tenue-plage"), { timeout: 6000 }).toBeLessThan(120);
+  await chat.getByLabel("Tenue d'ORIA").selectOption("Selon la météo");
+}, 30_000);
+
+it("répond à « Dis ORIA »", async () => {
+  await chat.getByLabel("Répondre quand je dis").click();
+  await chat.getByText("Un micro reste affiché").waitFor();
+  const badge = avatar.locator("#ear");
+  await badge.waitFor({ timeout: 90_000 });
+  await avatar.screenshot({ path: join(shots, "ecoute.png"), omitBackground: true });
+  await avatar.locator("#ear.hearing").getByText("quel temps").waitFor({ timeout: 20_000 });
+  await avatar.screenshot({ path: join(shots, "ecoute-question.png"), omitBackground: true });
+  await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps fait-il demain à Toulouse/i);
+  await chat.getByText(/quel temps fait-il demain/i).waitFor();
+  await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { listen: false }));
+  await expect.poll(() => badge.isVisible()).toBe(false);
+}, 130_000);
 
 it("retrouve la session et la conversation au redémarrage", async () => {
   const saved = readFileSync(join(data, "oria.json"), "utf8");

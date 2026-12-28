@@ -33,6 +33,7 @@ export async function startServer() {
       documents.push(doc);
       return json(doc, 201);
     }
+    if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
     if (path === "/missions") return json([mission]);
     if (path === "/approvals") return json([]);
     if (path === "/conversations/c1/messages") {
@@ -42,6 +43,8 @@ export async function startServer() {
       if (!retry) stored = [...stored, { id: `q${stored.length}`, role: "user", content, status: "complete", attachments: documents.filter((d) => document_ids.includes(d.id)) }];
       send("message", { id: "q" });
       await new Promise((r) => setTimeout(r, 700));
+      send("search", { query: "idées soirée" });
+      await new Promise((r) => setTimeout(r, 1500));
       if (fail.next) {
         send("error", { code: fail.next, message: "Limite de budget atteinte." });
         fail.next = "";

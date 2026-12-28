@@ -2,7 +2,7 @@
 import { app, safeStorage } from "electron";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaults, VOICES, type MissionStatus, type Settings } from "../shared/types";
+import { defaults, VOICES, type MissionStatus, type Settings, type Side } from "../shared/types";
 
 interface Saved {
   server: string;
@@ -10,6 +10,7 @@ interface Saved {
   session: string;
   conversation: string;
   position: { x: number; y: number } | null;
+  dock: Side | null;
   settings: Settings;
   /** Dernier état annoncé de chaque mission, pour prévenir aussi de ce qui s'est fini PC éteint. */
   missions: Record<string, MissionStatus> | null;
@@ -22,7 +23,7 @@ const file = () => join(app.getPath("userData"), "oria.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {
-  const empty: Saved = { server: "", session: "", conversation: "", position: null, settings: defaults, missions: null };
+  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, settings: defaults, missions: null };
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
     return { ...empty, ...saved, settings: clean({ ...defaults, ...saved.settings }) };
@@ -42,7 +43,11 @@ export function clean(s: Settings): Settings {
     voice: bool("voice"),
     readAll: bool("readAll"),
     notifications: bool("notifications"),
+    hello: bool("hello"),
     autostart: bool("autostart"),
+    listen: bool("listen"),
+    outfit: ["auto", "grise", "soleil", "pluie"].includes(s.outfit) ? s.outfit : defaults.outfit,
+    city: typeof s.city === "string" ? s.city.trim().slice(0, 80) : defaults.city,
   };
 }
 

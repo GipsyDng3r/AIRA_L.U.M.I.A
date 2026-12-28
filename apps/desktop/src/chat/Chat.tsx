@@ -108,7 +108,7 @@ export function Chat({ state }: { state: State }) {
           </div>
         )}
         {messages.map((m) => <Message key={m.id} m={m} />)}
-        {busy && <article className="assistant">{live ? <Markdown>{live}</Markdown> : <span className="dots" aria-label="ORIA réfléchit"><i /><i /><i /></span>}</article>}
+        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">Je cherche{state.searching && ` « ${state.searching} »`}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="ORIA réfléchit"><i /><i /><i /></span>}</article>}
         {failure && (
           <div className="failure" role="alert">
             <p>{failure.message}</p>
