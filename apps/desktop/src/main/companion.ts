@@ -43,7 +43,7 @@ let last: { text: string; accepted: boolean; attachments: Attachment[] } | null 
 let creating: Promise<string> | null = null;
 
 export const state: State = {
-  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, failure: null,
+  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, made: [], failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", ear: { status: "off", progress: 0, message: "" },
   folders: [...stored().folders], journal: [...stored().journal], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
@@ -208,6 +208,9 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_search") return `Je cherche « ${String(args.query ?? "").slice(0, 80)} » sur ton PC`;
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
+  if (tool === "pc_launch") return `Je cherche l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_type") return "Je cherche la fenêtre";
+  if (tool === "pc_open") return `J'ouvre « ${name} »`;
   return "J'attends ton accord";
 }
 
@@ -217,7 +220,7 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   hush();
   host.avatar({ type: "mood", mood: "pense" });
   host.avatar({ type: "spin", on: true });
-  update({ live: "", searching: null, failure: null });
+  update({ live: "", searching: null, made: [], failure: null });
   let text = "";
   const read = (final: boolean) => {
     if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
@@ -248,6 +251,13 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         host.avatar({ type: "mood", mood: "pense" });
         host.avatar({ type: "spin", on: true });
         update({ searching: `Je cherche « ${String((data as { query?: unknown }).query ?? "").slice(0, 200)} »` });
+      } else if (event === "painting") {
+        host.avatar({ type: "mood", mood: "pense" });
+        host.avatar({ type: "spin", on: true });
+        update({ searching: "Je dessine" });
+      } else if (event === "file") {
+        const { id: file, name, kind, size } = data as Attachment;
+        update({ searching: null, made: [...state.made.filter((f) => f.id !== file), { id: file, name, kind, size }] });
       } else if (event === "device") {
         const request = data as Parameters<typeof device>[0];
         host.avatar({ type: "mood", mood: "pense" });
@@ -287,7 +297,7 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       });
       if (controller === mine) {
         controller = null;
-        update({ live: null });
+        update({ live: null, made: [] });
       }
     }
   }

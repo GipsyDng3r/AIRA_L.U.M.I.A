@@ -61,7 +61,7 @@ const Message = memo(function Message({ m }: { m: ChatMessage }) {
   );
 });
 
-const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément" };
+const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", launch: "Aira voudrait lancer une application", type: "Aira voudrait saisir un texte" };
 
 /** Rien ne change sur le PC sans ce clic. Le contenu entier est affiché : c'est lui qu'on autorise. */
 function Permission({ demand: d }: { demand: Demand }) {
@@ -83,7 +83,7 @@ function Permission({ demand: d }: { demand: Demand }) {
       {d.to && <><small>vers</small><code>{d.to}</code></>}
       {d.detail && <small>{d.detail}</small>}
       {d.before !== undefined && <details><summary>Contenu actuel</summary><pre>{d.before}</pre></details>}
-      {d.after !== undefined && <><small>{d.before === undefined ? "Contenu" : "Nouveau contenu"}</small><pre>{d.after || "(vide)"}</pre></>}
+      {d.after !== undefined && <><small>{d.kind === "type" ? "Texte exact" : d.before === undefined ? "Contenu" : "Nouveau contenu"}</small><pre>{d.after || "(vide)"}</pre></>}
       <div className="buttons">
         <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : "Autoriser"}</button>
         <button disabled={sent} onClick={() => settle(false)}>Refuser</button>
@@ -104,7 +104,7 @@ export function Chat({ state }: { state: State }) {
 
   useLayoutEffect(() => {
     if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages, live, failure, state.demand]);
+  }, [messages, live, failure, state.demand, state.made]);
   useEffect(() => {
     const focus = () => input.current?.focus();
     focus();
@@ -130,7 +130,7 @@ export function Chat({ state }: { state: State }) {
   };
   return (
     <section className="chat" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(false)} onDrop={drop}>
-      <div className="messages" ref={list} onScroll={(e) => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
+      <div className="messages" ref={list} onLoadCapture={() => { if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight; }} onScroll={(e) => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
         {!messages.length && !busy && (
           <div className="empty">
             <h1>Salut{state.name ? ` ${state.name}` : ""} !</h1>
@@ -139,7 +139,7 @@ export function Chat({ state }: { state: State }) {
           </div>
         )}
         {messages.map((m) => <Message key={m.id} m={m} />)}
-        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="Aira réfléchit"><i /><i /><i /></span>}</article>}
+        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="Aira réfléchit"><i /><i /><i /></span>}<Files files={state.made} mine={false} /></article>}
         {state.demand && <Permission key={state.demand.id} demand={state.demand} />}
         {failure && (
           <div className="failure" role="alert">
