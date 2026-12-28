@@ -30,6 +30,10 @@ WEIGHTS = {
 }
 
 
+# 1minAI conserve les échanges et ne propose pas de l'éviter : incompatible avec le mode incognito.
+RETAINING = {"onemin"}
+
+
 @dataclass(slots=True)
 class Constraints:
     local_only: bool = False
@@ -37,6 +41,8 @@ class Constraints:
     prefer_fast: bool = False
     exclude: set[str] = field(default_factory=set)
     min_quality: float = 0.0
+    no_retention: bool = False
+    prefer: str | None = None  # fournisseur dont les crédits passent avant les autres
 
 
 @dataclass(slots=True)
@@ -82,6 +88,8 @@ def rejection(m: ModelInfo, a: Analysis, c: Constraints) -> str | None:
         return "déjà essayé"
     if c.local_only and not m.is_local:
         return "non local"
+    if c.no_retention and m.provider in RETAINING:
+        return "ce fournisseur conserve les échanges, ce que le mode incognito exclut"
     if a.needs_vision and "vision" not in m.capabilities:
         return "ne lit pas les images"
     if a.needs_tools and "tools" not in m.capabilities:
@@ -109,7 +117,7 @@ def select(
         m = next((x for x in models if x.id == forced_model), None)
         if m is None:
             raise NoModelAvailable("Le modèle choisi n'est plus dans le registre.", code="modele_inconnu")
-        why = rejection(m, analysis, Constraints(local_only=c.local_only))
+        why = rejection(m, analysis, Constraints(local_only=c.local_only, no_retention=c.no_retention))
         if why:
             raise NoModelAvailable(
                 f"« {m.name} » ne peut pas traiter cette demande : {why}.", code="modele_inadapte"
@@ -139,7 +147,7 @@ def select(
                 "compatible est installé.", code="aucun_modele_local",
             )  # fmt: skip
         blocked = c.max_cost is not None and any(
-            rejection(m, analysis, Constraints(exclude=c.exclude)) is None for m in models
+            rejection(m, analysis, Constraints(exclude=c.exclude, no_retention=c.no_retention)) is None for m in models
         )
         if blocked:
             raise NoModelAvailable("Aucun modèle ne tient dans le budget restant.", code="budget_insuffisant")
@@ -148,6 +156,13 @@ def select(
         )
 
     need = 0.3 + 0.6 * analysis.complexity
+    preferred = False
+    if c.prefer and any(m.provider != c.prefer for m in pool):
+        # Ses crédits d'abord, sauf si aucun de ses modèles n'est au niveau de la demande.
+        target = min(need, max(task_quality(m, analysis) for m in pool)) - 0.05
+        able = [m for m in pool if m.provider == c.prefer and task_quality(m, analysis) >= target]
+        preferred = bool(able)
+        pool = able or pool
     costs = {
         m.id: float(m.cost(analysis.input_tokens, analysis.expected_output_tokens) or 0) for m in pool
     }
@@ -177,6 +192,8 @@ def select(
         f"Tâche reconnue : {LABELS[analysis.task]} (complexité {round(analysis.complexity * 100)} %).",
         f"Stratégie {STRATEGY_LABELS[strategy]} : meilleur score parmi {len(pool)} modèle(s) compatible(s).",
     ]
+    if preferred:
+        reasons.append("Tes crédits 1minAI sont utilisés en premier (réglable dans Modèles IA).")
     if analysis.signals:
         reasons.append("Indices : " + ", ".join(analysis.signals) + ".")
     if q < need:

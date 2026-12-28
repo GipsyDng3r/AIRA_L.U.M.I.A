@@ -102,9 +102,7 @@ class Conversation(Base, IdMixin, TimeMixin):
 
 class Message(Base, IdMixin):
     __tablename__ = "messages"
-    conversation_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
-    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(16))
     content: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(16), default="complete")
@@ -127,18 +125,14 @@ class Memory(Base, IdMixin, TimeMixin):
     project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     embedding: Mapped[Any | None] = mapped_column(Vector())
     embedding_model: Mapped[str | None] = mapped_column(String(200))
-    __table_args__ = (
-        Index("ix_memories_fts", text("to_tsvector('french', content)"), postgresql_using="gin"),
-    )
+    __table_args__ = (Index("ix_memories_fts", text("to_tsvector('french', content)"), postgresql_using="gin"),)
 
 
 class Document(Base, IdMixin, TimeMixin):
     __tablename__ = "documents"
     user_id: Mapped[uuid.UUID] = user_fk()
     project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
-    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
-    )
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[str] = mapped_column(String(20))
     mime: Mapped[str] = mapped_column(String(120))
@@ -147,6 +141,8 @@ class Document(Base, IdMixin, TimeMixin):
     error: Mapped[str] = mapped_column(Text, default="")
     char_count: Mapped[int] = mapped_column(Integer, default=0)
     local_only: Mapped[bool] = mapped_column(default=False)
+    # Fichier créé par ORIA : son contenu binaire est conservé et peut être téléchargé.
+    stored: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class DocumentChunk(Base, IdMixin):
@@ -158,9 +154,7 @@ class DocumentChunk(Base, IdMixin):
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[Any | None] = mapped_column(Vector())
     embedding_model: Mapped[str | None] = mapped_column(String(200))
-    __table_args__ = (
-        Index("ix_chunks_fts", text("to_tsvector('french', content)"), postgresql_using="gin"),
-    )
+    __table_args__ = (Index("ix_chunks_fts", text("to_tsvector('french', content)"), postgresql_using="gin"),)
 
 
 class ModelEntry(Base):
@@ -206,9 +200,7 @@ class UsageRecord(Base, IdMixin):
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("conversations.id", ondelete="SET NULL"), index=True
     )
-    mission_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("missions.id", ondelete="SET NULL"), index=True
-    )
+    mission_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("missions.id", ondelete="SET NULL"), index=True)
     agent: Mapped[str] = mapped_column(String(40), default="assistant")
     kind: Mapped[str] = mapped_column(String(20), default="chat")
     provider: Mapped[str] = mapped_column(String(30))

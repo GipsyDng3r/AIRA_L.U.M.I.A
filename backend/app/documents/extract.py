@@ -32,7 +32,7 @@ class Section:
 
 def file_kind(name: str) -> str:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-    if ext in ("pdf", "docx", "csv", "xlsx"):
+    if ext in ("pdf", "docx", "csv", "xlsx", "pptx"):
         return ext
     if ext in IMAGES:
         return "image"
@@ -90,6 +90,24 @@ def _docx(data: bytes) -> list[Section]:
     return [*sections, Section(title, "\n".join(lines))]
 
 
+def _pptx(data: bytes) -> list[Section]:
+    from pptx import Presentation
+
+    _check_zip(data)
+    out = []
+    for i, slide in enumerate(Presentation(io.BytesIO(data)).slides, 1):
+        lines = []
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                lines.append(shape.text_frame.text)
+            elif shape.has_table:
+                lines += [" | ".join(c.text.strip() for c in row.cells) for row in shape.table.rows]
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
+            lines.append(slide.notes_slide.notes_text_frame.text)
+        out.append(Section(f"diapositive {i}", "\n".join(x for x in lines if x.strip())))
+    return out
+
+
 def _table(rows: list[list[str]], label: str) -> list[Section]:
     """Chaque bloc rappelle les en-têtes, pour rester lisible isolément."""
     rows = [r for r in rows if any(c.strip() for c in r)]
@@ -128,6 +146,8 @@ def extract(name: str, data: bytes) -> tuple[str, list[Section]]:
             sections = _pdf(data)
         elif kind == "docx":
             sections = _docx(data)
+        elif kind == "pptx":
+            sections = _pptx(data)
         elif kind == "xlsx":
             sections = _xlsx(data)
         elif kind == "csv":

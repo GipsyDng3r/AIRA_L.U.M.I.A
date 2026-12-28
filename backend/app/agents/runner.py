@@ -18,6 +18,7 @@ from app.core.errors import BudgetBlocked, OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Approval, Message, Mission
+from app.tools.builtin import workspace_files
 
 LEASE = timedelta(seconds=60)
 _pool: AsyncConnectionPool[Any] | None = None
@@ -162,9 +163,15 @@ async def _finish(rt: MissionRuntime, status: str, values: dict[str, Any]) -> No
         m.finished_at = utcnow() if final else None
         if final and m.conversation_id:
             text = m.report if status == "completed" else (m.report or m.error or "Mission annulée.")
+            root = get_settings().data_dir / "workspaces" / str(m.id)
+            files = [
+                {"id": f"{m.id}/{n}", "mission_id": str(m.id), "path": n, "name": p.name, "kind": "file",
+                 "size": p.stat().st_size}
+                for n, p in list(workspace_files(root).items())[:20]
+            ]  # fmt: skip
             db.add(
                 Message(
-                    conversation_id=m.conversation_id, role="assistant", content=text,
+                    conversation_id=m.conversation_id, role="assistant", content=text, attachments=files,
                     status="complete" if status == "completed" else "error",
                     meta={"mission_id": str(m.id), "mission_status": status},
                 )
@@ -177,5 +184,3 @@ async def _finish(rt: MissionRuntime, status: str, values: dict[str, Any]) -> No
     await rt.emit("etat", labels[status], status=status, error=values.get("error"))
     if final:
         await delete_state(rt.mission_id)
-
-

@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import NotFound, OriaError
-from app.documents.extract import check_image, chunk, extract
+from app.documents.extract import Section, UnsupportedDocument, check_image, chunk, extract, file_kind
+from app.documents.render import MIME, extension
 from app.memory.search import embed, hybrid_search
 from app.models import Document, DocumentChunk
 from app.privacy.policy import rules
@@ -17,6 +18,16 @@ from app.privacy.policy import rules
 
 def image_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
     return get_settings().data_dir / "images" / str(user_id) / str(document_id)
+
+
+def file_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
+    """Contenu d'un fichier créé par ORIA. Les fichiers importés, eux, ne sont pas conservés."""
+    return get_settings().data_dir / "files" / str(user_id) / str(document_id)
+
+
+def _write(path: Any, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.write_bytes(data)
 
 
 async def import_document(
@@ -40,25 +51,47 @@ async def import_document(
     db.add(doc)
     await db.flush()
     if kind == "image":
-        path = image_path(user_id, doc.id)
-
-        def save() -> None:
-            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            path.write_bytes(data)
-
-        await asyncio.to_thread(save)
+        await asyncio.to_thread(_write, image_path(user_id, doc.id), data)
         return doc
+    await _index(db, doc, sections)
+    return doc
+
+
+async def store_generated(
+    db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID, name: str, data: bytes, source: str,
+    *, local_only: bool,
+) -> Document:  # fmt: skip
+    """Conserve un fichier créé par ORIA. Son texte source est indexé, pour qu'elle puisse le modifier ensuite."""
+    try:
+        kind = file_kind(name)
+    except UnsupportedDocument:
+        kind = "file"
+    source = source.replace("\x00", "")
+    doc = Document(
+        id=uuid.uuid4(), user_id=user_id, conversation_id=conversation_id, name=name, size=len(data), stored=True,
+        # Une image créée en texte ou en base64 n'est pas passée par les contrôles des images importées.
+        kind="file" if kind == "image" else kind, mime=MIME.get(extension(name), "application/octet-stream"),
+        char_count=len(source), local_only=local_only, status="ready",
+    )  # fmt: skip
+    db.add(doc)
+    await db.flush()
+    await asyncio.to_thread(_write, file_path(user_id, doc.id), data)
+    if source.strip():
+        await _index(db, doc, [Section("", source)])
+    return doc
+
+
+async def _index(db: AsyncSession, doc: Document, sections: list[Section]) -> None:
     parts = await asyncio.to_thread(chunk, sections)
-    vectors = await embed(db, user_id, [p.text for p in parts], external_allowed=not local_only)
+    vectors = await embed(db, doc.user_id, [p.text for p in parts], external_allowed=not doc.local_only)
     db.add_all(
         DocumentChunk(
-            document_id=doc.id, user_id=user_id, position=i, location=p.location, content=p.text,
+            document_id=doc.id, user_id=doc.user_id, position=i, location=p.location, content=p.text,
             embedding=vectors[1][i] if vectors else None, embedding_model=vectors[0] if vectors else None,
         )
         for i, p in enumerate(parts)
     )  # fmt: skip
     await db.flush()
-    return doc
 
 
 async def get_document(db: AsyncSession, user_id: uuid.UUID, document_id: uuid.UUID) -> Document:
@@ -74,7 +107,16 @@ async def delete_document(db: AsyncSession, user_id: uuid.UUID, document_id: uui
     d = await get_document(db, user_id, document_id)
     await db.delete(d)
     await db.flush()
-    await asyncio.to_thread(image_path(user_id, document_id).unlink, missing_ok=True)
+    await remove_files(user_id, [document_id])
+
+
+async def remove_files(user_id: uuid.UUID, ids: list[uuid.UUID]) -> None:
+    def remove() -> None:
+        for i in ids:
+            image_path(user_id, i).unlink(missing_ok=True)
+            file_path(user_id, i).unlink(missing_ok=True)
+
+    await asyncio.to_thread(remove)
 
 
 async def read_document(
@@ -107,9 +149,7 @@ async def search_documents(
         db, DocumentChunk, user_id, query, filters=[DocumentChunk.document_id.in_(allowed)],
         external_allowed=external, limit=limit,
     )  # fmt: skip
-    rows = await db.execute(
-        select(Document.id, Document.name).where(Document.id.in_({c.document_id for c, _ in hits}))
-    )
+    rows = await db.execute(select(Document.id, Document.name).where(Document.id.in_({c.document_id for c, _ in hits})))
     names = {r.id: r.name for r in rows}
     return [
         {

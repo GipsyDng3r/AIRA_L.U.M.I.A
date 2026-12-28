@@ -15,10 +15,10 @@ from app.core.config import get_settings
 from app.core.logging import error_info, log
 from app.models import ModelEntry, UsageRecord
 from app.providers.base import ModelInfo, ProviderError
-from app.providers.openai_compatible import OpenRouterProvider
+from app.providers.openai_compatible import OneMinProvider, OpenRouterProvider
 from app.providers.registry import ALL_PROVIDERS, get_providers, http_client
 
-OPENROUTER_PREFIX = {"anthropic": "anthropic", "openai": "openai", "gemini": "google"}
+OPENROUTER_PREFIX = {"anthropic": "anthropic", "openai": "openai", "gemini": "google", "onemin": None}
 
 
 @lru_cache
@@ -45,14 +45,18 @@ def finalize(models: list[ModelInfo], catalog: list[ModelInfo]) -> list[ModelInf
     models = [m for m in models if m.is_local or not any(p.search(m.model_id) for p in prof["exclude"])]
     best = max((m.quality for m in catalog if m.quality_source == "benchmark"), default=0)
     best_code = max((m.coding_quality or 0 for m in catalog), default=0)
-    index = {f"{m.model_id.split('/')[0]}/{normalize_id(m.model_id)}": m for m in reversed(catalog)}
+    # Les variantes (« :free », « :extended ») ont leurs propres tarifs : elles ne décrivent pas le modèle.
+    plain = [m for m in reversed(catalog) if ":" not in m.model_id]
+    index = {f"{m.model_id.split('/')[0]}/{normalize_id(m.model_id)}": m for m in plain}
+    by_name = {normalize_id(m.model_id): m for m in plain}  # 1minAI réunit des modèles de tous les éditeurs
 
     for m in models:
         if m.is_local:
             continue
         ref = m
         if m.provider != "openrouter":
-            found = index.get(f"{OPENROUTER_PREFIX[m.provider]}/{normalize_id(m.model_id)}")
+            org, key = OPENROUTER_PREFIX[m.provider], normalize_id(m.model_id)
+            found = index.get(f"{org}/{key}") if org else by_name.get(key)
             if found:
                 ref = found
                 m.input_price, m.output_price = found.input_price, found.output_price
@@ -63,6 +67,9 @@ def finalize(models: list[ModelInfo], catalog: list[ModelInfo]) -> list[ModelInf
                 m.max_output = m.max_output or found.max_output
                 m.reasoning_level = m.reasoning_level or found.reasoning_level
                 m.quality_source = found.quality_source
+                if m.provider == "onemin":
+                    m.name, m.price_source = found.name, "equivalent_openrouter"
+                    OneMinProvider.restrict(m)
         raw_q, raw_c = ref.quality, ref.coding_quality
         if ref.quality_source == "benchmark" and best > 0:
             m.quality = round(raw_q / best, 3)

@@ -76,6 +76,9 @@ class Upstream:
             return httpx.Response(401 if self.bad_key else 200, json={"data": {}})
         if path == "/api/v1/models":
             return httpx.Response(200, json={"data": self.catalog})
+        if host == "api.1min.ai" and path == "/openai/v1/models":
+            ids = ("polyvalent", "claude-opus-9-1", "inconnu")
+            return httpx.Response(200, json={"data": [{"id": i, "owned_by": "x"} for i in ids]})
         if path == "/v1/models" and "anthropic" in host:
             caps = {k: {"supported": True} for k in ("image_input", "structured_outputs", "thinking")}
             item = {"id": "claude-opus-9-1", "display_name": "Claude Opus 9.1", "capabilities": caps,

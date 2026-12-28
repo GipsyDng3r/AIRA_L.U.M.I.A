@@ -1,4 +1,4 @@
-import { FileImage, FileText, Trash2, Upload } from "lucide-react";
+import { Download, FileImage, FileText, Trash2, Upload } from "lucide-react";
 import { useDeferredValue, useRef, useState } from "react";
 import { Page } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Confirm, Dialog } from "@/components/ui/overlay";
 import { number, t, when } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAct, useGet } from "@/lib/hooks";
+import { saveFile } from "@/lib/platform";
 import type { Doc, Project } from "@/lib/types";
 import { bytes } from "@/lib/utils";
 import { toastError } from "@/stores/ui";
@@ -59,6 +60,7 @@ export default function Documents() {
   const docs = useGet<Doc[]>(["documents", project], `/documents?${scope}`);
   const hits = useGet<Hit[]>(["documents", "search", query, project], `/documents/search?q=${encodeURIComponent(query)}&${scope}`, { enabled: query.length > 1 });
   const remove = useAct((id: string) => api.delete(`/documents/${id}`), ["documents"], t("Document supprimé."));
+  const download = useAct(async (d: Doc) => saveFile(d.name, await api.blob(`/documents/${d.id}/file`)), []);
   const upload = useAct(async (files: File[]) => {
     for (const [i, f] of files.entries()) {
       setProgress(t("Lecture de {name} ({i} sur {n})", { name: f.name, i: i + 1, n: files.length }));
@@ -72,7 +74,7 @@ export default function Documents() {
   }, ["documents"]);
 
   return (
-    <Page title={t("Bibliothèque documentaire")} description={t("PDF, Word, tableurs, CSV, Markdown, texte, code et images. Leur contenu peut être cité dans les réponses.")} action={
+    <Page title={t("Bibliothèque documentaire")} description={t("PDF, Word, PowerPoint, tableurs, CSV, Markdown, texte, code et images. Leur contenu peut être cité dans les réponses.")} action={
       <>
         <input ref={picker} type="file" multiple hidden onChange={(e) => {
           if (e.target.files?.length) upload.mutate([...e.target.files]);
@@ -119,13 +121,14 @@ export default function Documents() {
                     </span>
                     {d.local_only && <Badge tone="good">{t("Local")}</Badge>}
                   </button>
+                  {d.stored && <IconButton label={t("Télécharger {name}", { name: d.name })} onClick={() => download.mutate(d)}><Download /></IconButton>}
                   <Confirm title={t("Supprimer ce document ?")} description={t("« {name} » et son index sont effacés du serveur.", { name: d.name })} action={t("Supprimer")} onConfirm={() => remove.mutateAsync(d.id)}>
                     <IconButton label={t("Supprimer {name}", { name: d.name })}><Trash2 /></IconButton>
                   </Confirm>
                 </li>
               ))}
             </ul>
-          ) : <Empty title={t("Aucun document")}>{t("Les fichiers joints à une conversation apparaissent aussi ici.")}</Empty>}
+          ) : <Empty title={t("Aucun document")}>{t("Les fichiers joints à une conversation et ceux créés par ORIA apparaissent aussi ici.")}</Empty>}
         </Load>
       )}
       {reading && <Reader {...reading} onClose={() => setReading(null)} />}

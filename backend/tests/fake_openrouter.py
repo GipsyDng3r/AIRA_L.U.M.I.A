@@ -60,6 +60,11 @@ def reply(body: dict[str, Any]) -> Reply:
         return Reply("## Synthèse\n\nLes deux tâches sont terminées. Le fichier `synthese.md` contient le résultat.")
     if "agent analyste" in system and last["role"] != "tool":
         return Reply("", tools=[("workspace_write", {"path": "synthese.md", "content": "# Synthèse\n"})])
+    if "budget en Excel" in str(last["content"]):
+        sheet = "Poste;Montant\nLoyer;700\nCourses;320\nTotal;=SUM(B2:B3)"
+        return Reply("", tools=[("file_create", {"name": "budget.xlsx", "content": sheet})])
+    if last["role"] == "tool" and last["content"].startswith("budget.xlsx"):
+        return Reply("Ton budget est prêt : loyer, courses et total calculé par une formule.")
     if "PANNE" in str(last["content"]):
         return Reply(status=500)
     return Reply(ANSWER)

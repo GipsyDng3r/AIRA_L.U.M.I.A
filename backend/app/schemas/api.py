@@ -62,6 +62,7 @@ class SettingsPatch(In):
     share_sensitive_memories: bool | None = None
     retention_days: int | None = Field(None, ge=0, le=3650)  # 0 : conservation illimitée
     notifications: bool | None = None
+    prefer_onemin: bool | None = None  # utiliser les crédits 1minAI avant OpenRouter
 
 
 class ProjectIn(In):

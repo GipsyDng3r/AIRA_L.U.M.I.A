@@ -66,7 +66,7 @@ def escalate(
             return select(
                 models, analysis, strategy,
                 Constraints(constraints.local_only, constraints.max_cost, constraints.prefer_fast,
-                            exclude, minimum),
+                            exclude, minimum, constraints.no_retention, constraints.prefer),
             )  # fmt: skip
         except NoModelAvailable:
             continue

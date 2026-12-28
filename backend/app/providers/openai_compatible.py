@@ -1,6 +1,7 @@
 """API « chat completions » : OpenRouter, OpenAI et tout service compatible."""
 
 import json
+import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -203,3 +204,46 @@ class OpenRouterProvider(OpenAICompatible):
             quality_source="benchmark" if intelligence else "heuristique",
             released_at=datetime.fromtimestamp(raw["created"], UTC) if raw.get("created") else None,
         )
+
+
+class OneMinProvider(OpenAICompatible):
+    """1minAI, passerelle à crédits. Texte seulement, 100 000 caractères et 200 messages par requête.
+
+    Limites relevées sur https://docs.1min.ai/docs/api/openai-compatible : un champ refusé vaut une erreur 400.
+    """
+
+    name = "onemin"
+    MAX_CHARS, MAX_MESSAGES = 100_000, 200
+    NO_TOOLS = re.compile(r"gpt-6[.-]1-sol|gpt-6[.-]2|gpt-6[.-]3-astra|qwen.*vl", re.I)
+    NO_JSON = re.compile(r"kimi|minimax", re.I)
+    # Ces modèles n'acceptent des outils qu'avec le raisonnement coupé.
+    TOOLS_WITHOUT_REASONING = re.compile(r"gpt-5[.-]6-(luna|terra|sol)|gpt-6-(sol|luna)|gpt-6[.-]1-terra", re.I)
+
+    @classmethod
+    def restrict(cls, m: ModelInfo) -> None:
+        """Ramène les capacités du modèle à ce que 1minAI en transmet réellement."""
+        m.capabilities.discard("vision")
+        if cls.NO_TOOLS.search(m.model_id):
+            m.capabilities.discard("tools")
+        if cls.NO_JSON.search(m.model_id):
+            m.capabilities.discard("json")
+        m.modalities = {"text"}
+        m.context_window = min(m.context_window or 30_000, 30_000)  # 100 000 caractères
+        m.max_output = min(m.max_output or 32_768, 16_384 if "gpt-4o" in m.model_id else 32_768)
+
+    async def list_models(self) -> list[ModelInfo]:
+        data = await self._get("/models")
+        return [ModelInfo(provider=self.name, model_id=m["id"], name=m["id"]) for m in data.get("data", [])]
+
+    def payload(self, req: ChatRequest) -> dict[str, Any]:
+        size = sum(len(m.content) + sum(len(str(c.arguments)) for c in m.tool_calls) for m in req.messages)
+        if size > self.MAX_CHARS or len(req.messages) > self.MAX_MESSAGES:
+            raise ProviderError(self.name, "context")
+        body = super().payload(req)
+        for m in body["messages"]:
+            m.pop("reasoning_details", None)
+        if self.NO_JSON.search(req.model):
+            body.pop("response_format", None)
+        if req.tools and self.TOOLS_WITHOUT_REASONING.search(req.model):
+            body["reasoning_effort"] = "none"
+        return body

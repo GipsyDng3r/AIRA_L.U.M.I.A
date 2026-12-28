@@ -110,6 +110,7 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `GET` | `/api/v1/documents/{document_id}` |  |
 | `DELETE` | `/api/v1/documents/{document_id}` |  |
 | `GET` | `/api/v1/documents/{document_id}/image` |  |
+| `GET` | `/api/v1/documents/{document_id}/file` | Télécharge un fichier créé par ORIA. Toujours en pièce jointe : son contenu n'est jamais affiché ici. |
 
 ### Incognito
 

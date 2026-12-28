@@ -126,6 +126,9 @@ async function toBase64(content: Blob): Promise<string> {
 }
 
 /** Navigateur : téléchargement. Android, où une page intégrée ne peut pas télécharger : menu de partage du système. */
+/** Adresse d'un contenu reçu en base64, pour en faire un fichier. */
+export const fromBase64 = (data: string) => new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]);
+
 export async function saveFile(name: string, content: Blob): Promise<void> {
   if (isNative) {
     const { uri } = await Filesystem.writeFile({ path: name, data: await toBase64(content), directory: Directory.Cache });

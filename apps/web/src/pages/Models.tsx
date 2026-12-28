@@ -3,14 +3,14 @@ import { useDeferredValue, useState } from "react";
 import { Page } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Empty, Load, Notice, Section } from "@/components/ui/display";
-import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
+import { Field, Input, Select, Switch, SwitchRow, Textarea } from "@/components/ui/form";
 import { Confirm, Dialog } from "@/components/ui/overlay";
 import { priceText, useModels } from "@/features/chat/pickers";
 import { compact, money, plural, t, when } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAct, useGet } from "@/lib/hooks";
 import { privacies, providerLabels, strategies } from "@/lib/labels";
-import type { Model, Privacy, PrivacyStatus, Routing, Strategy } from "@/lib/types";
+import type { Model, Privacy, PrivacyStatus, Routing, Strategy, User } from "@/lib/types";
 import { useSession } from "@/stores/session";
 import { useUi } from "@/stores/ui";
 
@@ -25,6 +25,7 @@ type Report = Record<string, { configured: boolean; ok: boolean; models: number;
 
 const keyPages: Record<string, string> = {
   openrouter: "https://openrouter.ai/keys",
+  onemin: "https://app.1min.ai/",
   anthropic: "https://console.anthropic.com/settings/keys",
   openai: "https://platform.openai.com/api-keys",
   gemini: "https://aistudio.google.com/apikey",
@@ -62,13 +63,15 @@ function KeyDialog({ name, onClose }: { name: string; onClose: () => void }) {
 function Providers({ admin }: { admin: boolean }) {
   const providers = useGet<Provider[]>(["providers"], "/providers");
   const privacy = useGet<PrivacyStatus>(["privacy"], "/privacy/status");
+  const { user, setUser } = useSession();
+  const prefer = useAct(async (on: boolean) => setUser(await api.patch<User>("/me", { prefer_onemin: on })), []);
   const [editing, setEditing] = useState<string | null>(null);
   const remove = useAct(async (name: string) => {
     await api.delete(`/providers/${name}/credential`);
     await api.post("/models/refresh");
   }, ["providers", "models"], t("Clé supprimée."));
   return (
-    <Section title={t("Fournisseurs")} description={t("OpenRouter suffit : une seule clé donne accès aux modèles de tous les grands fournisseurs. Les clés directes sont facultatives.")}>
+    <Section title={t("Fournisseurs")} description={t("OpenRouter suffit : une seule clé donne accès aux modèles de tous les grands fournisseurs. Un compte 1minAI ou des clés directes peuvent s'y ajouter.")}>
       <Load query={providers}>
         {(list) => (
           <ul className="divide-y divide-border">
@@ -102,6 +105,15 @@ function Providers({ admin }: { admin: boolean }) {
           </ul>
         )}
       </Load>
+      {providers.data?.some((p) => p.name === "onemin" && p.configured) && (
+        <SwitchRow
+          label={t("Utiliser d'abord mes crédits 1minAI")}
+          hint={t("Dès qu'un de ses modèles convient. Si les crédits sont épuisés, OpenRouter prend le relais. Les images et le mode incognito passent toujours ailleurs. 1minAI ne donne pas le coût en crédits : ORIA affiche un équivalent en dollars.")}
+          checked={user!.settings.prefer_onemin}
+          disabled={prefer.isPending}
+          onCheckedChange={(v) => prefer.mutate(v)}
+        />
+      )}
       {!admin && <p className="mt-2 text-[13px] text-muted">{t("Seul un administrateur peut modifier les clés.")}</p>}
       {editing && <KeyDialog name={editing} onClose={() => setEditing(null)} />}
     </Section>

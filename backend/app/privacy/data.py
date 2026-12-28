@@ -14,7 +14,7 @@ from app.api import serialize as ser
 from app.auth.service import public_user
 from app.core.config import get_settings
 from app.core.errors import OriaError
-from app.documents.service import image_path
+from app.documents.service import remove_files
 from app.models import Conversation, Document, Memory, Message, Mission, Project, UsageRecord, User
 
 ACTIVE = ("queued", "running")
@@ -62,10 +62,7 @@ async def _remove_tree(path: Any) -> None:
 
 
 async def delete_conversation(db: AsyncSession, user_id: uuid.UUID, conversation: Conversation) -> None:
-    images = await db.execute(
-        select(Document.id).where(Document.conversation_id == conversation.id, Document.kind == "image")
-    )
-    ids = list(images.scalars())
+    ids = list((await db.execute(select(Document.id).where(Document.conversation_id == conversation.id))).scalars())
     missions = (await db.execute(select(Mission).where(Mission.conversation_id == conversation.id))).scalars().all()
     if any(m.status in ACTIVE for m in missions):
         raise OriaError("Une mission de cette conversation est en cours. Annule-la d'abord.", code="mission_active")
@@ -73,8 +70,7 @@ async def delete_conversation(db: AsyncSession, user_id: uuid.UUID, conversation
         await delete_mission(db, m)
     await db.delete(conversation)
     await db.commit()
-    for i in ids:
-        await asyncio.to_thread(image_path(user_id, i).unlink, missing_ok=True)
+    await remove_files(user_id, ids)
 
 
 async def erase_account(db: AsyncSession, user: User) -> None:
@@ -85,7 +81,8 @@ async def erase_account(db: AsyncSession, user: User) -> None:
     for m in missions:
         await delete_state(m)
         await _remove_tree(get_settings().data_dir / "workspaces" / str(m))
-    await _remove_tree(get_settings().data_dir / "images" / str(user_id))
+    for kind in ("images", "files"):
+        await _remove_tree(get_settings().data_dir / kind / str(user_id))
 
 
 async def apply_retention(db: AsyncSession) -> int:

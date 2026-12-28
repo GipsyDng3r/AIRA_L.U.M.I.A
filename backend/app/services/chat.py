@@ -2,9 +2,11 @@
 
 import asyncio
 import base64
+import re
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,7 +19,8 @@ from app.core.errors import OriaError
 from app.core.logging import error_info, log
 from app.core.redis import enqueue
 from app.database.session import session_maker
-from app.documents.service import image_path, read_document, search_documents
+from app.documents.extract import UnsupportedDocument, file_kind
+from app.documents.service import image_path, read_document, remove_files, search_documents, store_generated
 from app.memory.service import context_memories
 from app.models import Conversation, Document, Message, Mission, User
 from app.privacy.policy import rules
@@ -37,7 +40,27 @@ SUMMARY_EVERY = 24
 BASE_PROMPT = (
     "Tu es ORIA, une assistante personnelle au ton vif et chaleureux. Réponds en français, sauf si l'utilisateur "
     "écrit dans une autre langue ou en demande une. Sois exacte et directe, et dis quand tu n'es pas sûre. Mets en "
-    "forme en Markdown quand cela aide la lecture. " + INJECTION_NOTICE
+    "forme en Markdown quand cela aide la lecture. Tu sais créer et joindre de vrais fichiers "
+    "(PDF, Word, Excel, PowerPoint, zip, code…) quand on te le demande. " + INJECTION_NOTICE
+)
+
+
+FILE_PROMPT = (
+    "Pour tout fichier demandé, appelle l'outil file_create, puis présente le fichier en une phrase sans recopier son "
+    "contenu. Si cet outil ne t'est pas proposé, le modèle choisi ne sait pas s'en servir : conseille le choix automatique."
+)
+# L'outil alourdit chaque appel d'environ 600 tokens : il n'accompagne que les échanges où un fichier est plausible.
+FILE_HINT = re.compile(
+    r"\b(pdf|docx?|word|excel|xlsx?|tableurs?|powerpoint|pptx?|diapo\w*|pr[ée]sentation|zip|csv|html|svg|json|md|markdown|"
+    r"fichiers?|files?|documents?|pi[èe]ces? jointes?|t[ée]l[ée]charg\w*|download|joi[ng]\w*|attach\w*|export\w*|script)\b",
+    re.I,
+)
+MAX_ROUNDS = 5  # appels au modèle pour une même réponse, création de fichiers comprise
+FILE_REQUEST = re.compile(
+    r"\b(cr[ée]+\w*|g[ée]n[èeé]r\w*|fai[st]\w*|export\w*|joi[ng]\w*|envoi\w*|donne\w*|pr[ée]par\w*|convert\w*|mets?|"
+    r"t[ée]l[ée]charg\w*|r[ée]dig\w*|produi\w*|transform\w*|make|create|generate|export|send)\b.{0,160}"
+    r"\b(pdf|docx?|word|excel|xlsx?|tableur|powerpoint|pptx?|diaporama|zip|csv|fichiers?|files?|pi[èe]ces? jointes?)\b",
+    re.I | re.S,
 )
 
 
@@ -118,14 +141,92 @@ def _translate(ev: llm.Event) -> SseEvent | None:
     return None
 
 
+@dataclass(slots=True)
+class Reply:
+    """Réponse en cours, qui peut demander plusieurs appels quand ORIA crée des fichiers."""
+
+    text: str = ""
+    routing: dict[str, Any] | None = None
+    files: list[dict[str, Any]] = field(default_factory=list)
+    cost: llm.CallCost | None = None
+    attempts: list[dict[str, Any]] = field(default_factory=list)
+
+    def info(self, last: llm.Result) -> dict[str, Any]:
+        return {
+            "routing": last.decision.public(), **(self.cost or last.cost).public(), "attempts": self.attempts,
+            "finish_reason": last.finish_reason, "suggestion": last.suggestion,
+        }  # fmt: skip
+
+
+async def _converse(
+    ctx: llm.CallContext, messages: list[ChatMessage], analysis: Any, prompt: str, reply: Reply,
+    keep: Callable[[str, bytes, str], Awaitable[dict[str, Any]]],
+) -> AsyncIterator[SseEvent | llm.Result]:  # fmt: skip
+    """Mène la réponse à son terme. `keep` conserve ou transmet chaque fichier créé, selon la confidentialité."""
+    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=[])
+    spec = BUILTIN["file_create"]
+    async with session_maker()() as db:
+        policy = (await user_policies(db, ctx.user_id)).get(spec.name)
+    # Une conversation n'a pas de carte de validation : l'outil n'est proposé que s'il est autorisé d'avance.
+    recent = [m.content for m in messages if m.role == "user"][-3:]
+    plausible = any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
+    offered = plausible and authorize(tool_ctx, spec, {"name": "a.txt"}, policy).verdict == "allow"
+    wanted = offered and bool(FILE_REQUEST.search(prompt))
+    if offered:
+        messages[0].content += "\n\n" + FILE_PROMPT
+    if wanted:
+        analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
+    # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
+    optional = not wanted or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    for turn in range(MAX_ROUNDS):
+        before, sent = reply.text, len(tool_ctx.outbox or [])
+        result: llm.Result | None = None
+        events = llm.run(
+            ctx, messages, analysis, [spec.definition()] if offered else None, optional_tools=optional,
+            max_tokens=16_000 if wanted else 8192,
+        )  # fmt: skip
+        async with aclosing(events) as stream:  # type: ignore[type-var]
+            async for ev in stream:
+                if isinstance(ev, llm.Result):
+                    result = ev
+                    continue
+                if isinstance(ev, TextDelta):
+                    if before and reply.text == before:
+                        reply.text += "\n\n"
+                        yield "delta", {"text": "\n\n"}
+                    reply.text += ev.text
+                elif isinstance(ev, llm.Escalated):
+                    reply.text, reply.routing = before, ev.decision.public()
+                elif isinstance(ev, llm.Routed):
+                    reply.routing = ev.decision.public()
+                if (out := _translate(ev)) and not (turn and out[0] == "routing"):
+                    if out[0] == "escalation":
+                        out[1]["text"] = before
+                    yield out
+        assert result is not None
+        reply.cost, reply.attempts = result.cost.plus(reply.cost), reply.attempts + result.attempts
+        if not result.tool_calls or turn == MAX_ROUNDS - 1:
+            yield result
+            return
+        messages.append(ChatMessage("assistant", result.text, tool_calls=result.tool_calls, extra=result.extra))
+        for call in result.tool_calls:
+            if offered and call.name == spec.name:
+                output = await execute(tool_ctx, spec, call.arguments)
+            else:
+                output = "ACTION REFUSÉE : cet outil n'existe pas ou ne t'est pas accessible."
+            messages.append(ChatMessage("tool", output, tool_call_id=call.id, tool_name=call.name))
+        for name, data, source in (tool_ctx.outbox or [])[sent:]:
+            shown = await keep(name, data, source)
+            reply.files.append({k: v for k, v in shown.items() if k != "data_b64"})
+            yield "file", shown
+
+
 async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn) -> AsyncIterator[SseEvent]:
     """Conversation persistante (modes Mémoire et 100 % local)."""
     async with session_maker()() as db:
         conv = await db.get_one(Conversation, conversation_id)
         docs = await _attach(db, user.id, conv, body.document_ids)
-        first = not (
-            await db.execute(select(func.count()).where(Message.conversation_id == conv.id))
-        ).scalar_one()
+        first = not (await db.execute(select(func.count()).where(Message.conversation_id == conv.id))).scalar_one()
         question = await _last_question(db, conv.id) if body.retry else None
         if question:
             body.content = question.content
@@ -173,36 +274,32 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
         prefer_fast=conv.operating_mode == "chat",
     )  # fmt: skip
-    text, routing = "", None
+    reply = Reply()
+
+    async def keep(name: str, data: bytes, source: str) -> dict[str, Any]:
+        async with session_maker()() as db:
+            doc = await store_generated(db, user.id, conv.id, name, data, source, local_only=conv.privacy_mode == "local")
+            await db.commit()
+        return {"id": str(doc.id), "name": doc.name, "kind": doc.kind, "size": doc.size, "stored": True}
+
     try:
-        async with aclosing(llm.run(ctx, messages, analysis)) as events:  # type: ignore[type-var]
+        async with aclosing(_converse(ctx, messages, analysis, body.content, reply, keep)) as events:  # type: ignore[type-var]
             async for ev in events:
-                if isinstance(ev, TextDelta):
-                    text += ev.text
-                elif isinstance(ev, llm.Routed):
-                    routing = ev.decision.public()
-                elif isinstance(ev, llm.Escalated):
-                    text, routing = "", ev.decision.public()
-                elif isinstance(ev, llm.Result):
-                    info = {
-                        **meta, "routing": ev.decision.public(), **ev.cost.public(), "attempts": ev.attempts,
-                        "finish_reason": ev.finish_reason, "suggestion": ev.suggestion,
-                    }  # fmt: skip
+                if isinstance(ev, llm.Result):
+                    info = {**meta, **reply.info(ev)}
                     # Protégé : une déconnexion au dernier instant ne perd pas la réponse.
-                    saved = await asyncio.shield(spawn(_save(conv.id, ev.text, "complete", info)))
+                    saved = await asyncio.shield(spawn(_save(conv.id, reply.text, "complete", info, reply.files)))
                     await _after_reply(user, conv.id)
                     yield "done", {"id": str(saved), "meta": info, "budget": await _budget(user.id, conv.id)}
                     return
-                if out := _translate(ev):
-                    yield out
+                yield ev
     except (asyncio.CancelledError, GeneratorExit):
-        spawn(_save(conv.id, text, "interrupted", {**meta, "routing": routing}))
+        spawn(_save(conv.id, reply.text, "interrupted", {**meta, "routing": reply.routing}, reply.files))
         raise
     except OriaError as exc:
-        if exc.code != "confirmation_budget":
-            partial = exc.details.get("partial") or text
-            info = {**meta, "routing": routing, "error": exc.message, "error_code": exc.code}
-            await _save(conv.id, partial, "error", info)
+        if exc.code != "confirmation_budget" or reply.files:
+            info = {**meta, "routing": reply.routing, "error": exc.message, "error_code": exc.code}
+            await _save(conv.id, reply.text or exc.details.get("partial") or "", "error", info, reply.files)
         raise
 
 
@@ -211,22 +308,21 @@ async def _last_question(db: AsyncSession, conversation_id: uuid.UUID) -> Messag
     q = select(Message).where(Message.conversation_id == conversation_id, Message.role == "user")
     last = (await db.execute(q.order_by(Message.created_at.desc()).limit(1))).scalar_one_or_none()
     if last:
-        await db.execute(
-            delete(Message).where(
-                Message.conversation_id == conversation_id, Message.created_at > last.created_at
-            )
-        )
+        later = (Message.conversation_id == conversation_id, Message.created_at > last.created_at)
+        made = [a["id"] for row in (await db.execute(select(Message.attachments).where(*later))).scalars() for a in row]
+        ids = [uuid.UUID(i) for i in made if "/" not in i]  # les fichiers d'une mission restent dans son dossier
+        if ids:
+            q2 = delete(Document).where(Document.id.in_(ids), Document.stored).returning(Document.id, Document.user_id)
+            for doc_id, user_id in (await db.execute(q2)).all():
+                await remove_files(user_id, [doc_id])
+        await db.execute(delete(Message).where(*later))
     return last
 
 
-async def _attach(
-    db: AsyncSession, user_id: uuid.UUID, conv: Conversation, ids: list[uuid.UUID]
-) -> list[Document]:
+async def _attach(db: AsyncSession, user_id: uuid.UUID, conv: Conversation, ids: list[uuid.UUID]) -> list[Document]:
     if not ids:
         return []
-    docs = list(
-        (await db.execute(select(Document).where(Document.id.in_(ids), Document.user_id == user_id))).scalars()
-    )
+    docs = list((await db.execute(select(Document).where(Document.id.in_(ids), Document.user_id == user_id))).scalars())
     if len(docs) != len(set(ids)):
         raise OriaError("Une pièce jointe est introuvable.", code="document_introuvable")
     if rules(conv.privacy_mode).external_models and any(d.local_only for d in docs):
@@ -239,11 +335,7 @@ async def _attach(
 async def _objective(db: AsyncSession, conv: Conversation, content: str) -> str:
     """Une mission lancée dans une conversation reçoit les derniers échanges comme contexte."""
     rows = await db.execute(
-        select(Message)
-        .where(Message.conversation_id == conv.id)
-        .order_by(Message.created_at.desc())
-        .offset(1)
-        .limit(4)
+        select(Message).where(Message.conversation_id == conv.id).order_by(Message.created_at.desc()).offset(1).limit(4)
     )
     previous = [f"{m.role} : {m.content[:1500]}" for m in reversed(list(rows.scalars()))]
     parts = [content]
@@ -276,9 +368,7 @@ async def _context(
     system = system_prompt(
         f"Consignes de cette conversation :\n{conv.context}" if conv.context else "",
         f"Résumé des échanges plus anciens :\n{conv.summary}" if conv.summary else "",
-        "Souvenirs pertinents sur l'utilisateur :\n" + "\n".join(f"- {m.content}" for m in memories)
-        if memories
-        else "",
+        "Souvenirs pertinents sur l'utilisateur :\n" + "\n".join(f"- {m.content}" for m in memories) if memories else "",
         doc_text,
     )
     messages = [ChatMessage("system", system), *trim_history(history)]
@@ -289,10 +379,18 @@ async def _context(
     return messages, analysis, meta
 
 
-async def _save(conversation_id: uuid.UUID, text: str, status: str, meta: dict[str, Any]) -> uuid.UUID:
+async def _save(
+    conversation_id: uuid.UUID, text: str, status: str, meta: dict[str, Any], files: list[dict[str, Any]] | None = None
+) -> uuid.UUID:
     async with session_maker()() as db:
         m = Message(
-            id=uuid.uuid4(), conversation_id=conversation_id, role="assistant", content=text, status=status, meta=meta
+            id=uuid.uuid4(),
+            conversation_id=conversation_id,
+            role="assistant",
+            content=text,
+            status=status,
+            meta=meta,
+            attachments=files or [],
         )
         db.add(m)
         await db.commit()
@@ -308,9 +406,7 @@ async def _after_reply(user: User, conversation_id: uuid.UUID) -> None:
     """Résumé et extraction de souvenirs : confiés au worker, sans retarder la réponse."""
     try:
         async with session_maker()() as db:
-            count = (
-                await db.execute(select(func.count()).where(Message.conversation_id == conversation_id))
-            ).scalar_one()
+            count = (await db.execute(select(func.count()).where(Message.conversation_id == conversation_id))).scalar_one()
         if count >= SUMMARY_EVERY and count % 10 == 0:
             await enqueue("summarize", id=conversation_id)
         if user.settings.get("auto_memory", "off") != "off" and count % 6 == 0:
@@ -363,20 +459,27 @@ async def stream_incognito(user: User, body: IncognitoIn) -> AsyncIterator[SseEv
     images = [Image(i.mime, i.data_b64) for i in body.images]
     messages = [ChatMessage("system", system), *history, ChatMessage("user", body.content, images=images)]
     context_tokens = sum(estimate_tokens(m.content) for m in messages[:-1])
-    analysis = classify(
-        body.content, context_tokens=context_tokens, image_count=len(images), document_count=len(texts)
-    )
+    analysis = classify(body.content, context_tokens=context_tokens, image_count=len(images), document_count=len(texts))
     ctx = llm.CallContext(
         user_id=user.id, privacy="incognito", strategy=Strategy(body.strategy), forced_model=body.forced_model,
         confirm_over_budget=body.confirm_over_budget, prefer_fast=body.operating_mode == "chat",
     )  # fmt: skip
-    async with aclosing(llm.run(ctx, messages, analysis)) as events:  # type: ignore[type-var]
+    reply = Reply()
+
+    async def keep(name: str, data: bytes, _: str) -> dict[str, Any]:
+        """Rien sur le disque : le fichier part directement vers l'appareil."""
+        try:
+            kind = file_kind(name)
+        except UnsupportedDocument:
+            kind = "file"
+        return {
+            "id": str(uuid.uuid4()), "name": name, "kind": "file" if kind == "image" else kind, "size": len(data),
+            "data_b64": base64.b64encode(data).decode(),
+        }  # fmt: skip
+
+    async with aclosing(_converse(ctx, messages, analysis, body.content, reply, keep)) as events:  # type: ignore[type-var]
         async for ev in events:
             if isinstance(ev, llm.Result):
-                info = {
-                    "routing": ev.decision.public(), **ev.cost.public(), "attempts": ev.attempts,
-                    "finish_reason": ev.finish_reason, "suggestion": ev.suggestion,
-                }  # fmt: skip
-                yield "done", {"id": None, "meta": info, "budget": await _budget(user.id, None)}
-            elif out := _translate(ev):
-                yield out
+                yield "done", {"id": None, "meta": reply.info(ev), "budget": await _budget(user.id, None)}
+            else:
+                yield ev

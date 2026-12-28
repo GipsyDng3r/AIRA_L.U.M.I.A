@@ -49,6 +49,7 @@ export function priceText(m: Model): string {
   if (m.is_local) return t("Local, gratuit");
   if (m.input_per_million == null || m.output_per_million == null) return t("Tarif inconnu");
   if (!m.input_per_million && !m.output_per_million) return t("Gratuit");
+  if (m.provider === "onemin") return t("Payé en crédits 1minAI, équivalent à {a} $ lus, {b} $ écrits par million de tokens", { a: million(m.input_per_million), b: million(m.output_per_million) });
   return t("{a} $ lus, {b} $ écrits par million de tokens", { a: million(m.input_per_million), b: million(m.output_per_million) });
 }
 

@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { t } from "@/i18n";
 import { ApiError, stream } from "@/lib/api";
 import { queryClient } from "@/lib/query";
-import type { BudgetState, ConversationDetail, Message, MessageMeta, Mode, Privacy, Routing, Strategy } from "@/lib/types";
+import type { Attachment, BudgetState, ConversationDetail, Message, MessageMeta, Mode, Privacy, Routing, Strategy } from "@/lib/types";
 
 export const INCOGNITO = "incognito";
 
@@ -11,6 +11,7 @@ export interface Live {
   text: string;
   routing: Routing | null;
   notes: string[];
+  files: Attachment[];
   controller: AbortController;
   accepted: boolean;
 }
@@ -107,16 +108,20 @@ export const useChat = create<ChatState>((set, get) => {
   };
 
   /** Lit le flux commun aux deux types de conversation. Renvoie la réponse finale, ou null si interrompue. */
-  async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta } | null> {
+  async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta; files: Attachment[] } | null> {
     const controller = new AbortController();
     set({
-      live: { ...get().live, [id]: { text: "", routing: null, notes: [], controller, accepted: false } },
+      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], controller, accepted: false } },
       failures: { ...get().failures, [id]: undefined },
     });
     let text = "";
+    let files: Attachment[] = [];
     for await (const { event, data } of stream(path, body, controller.signal)) {
       const notes = get().live[id]?.notes ?? [];
-      if (event === "delta") {
+      if (event === "file") {
+        files = [...files.filter((f) => f.name !== (data as Attachment).name), data as Attachment];
+        patchLive(id, { files });
+      } else if (event === "delta") {
         text += (data as { text: string }).text;
         patchLive(id, { text });
       } else if (event === "routing") patchLive(id, { routing: data as Routing });
@@ -125,8 +130,8 @@ export const useChat = create<ChatState>((set, get) => {
       else if (event === "sources")
         patchLive(id, { notes: [...notes, t("{n} source(s) Web", { n: (data as { urls: string[] }).urls.length })] });
       else if (event === "escalation") {
-        const e = data as { reason: string; from: string; routing: Routing };
-        text = "";
+        const e = data as { reason: string; from: string; routing: Routing; text?: string };
+        text = e.text ?? "";
         patchLive(id, { text, routing: e.routing, notes: [...notes, t("{model} remplacé : {reason}", { model: e.from, reason: e.reason })] });
       } else if (event === "message") {
         patchLive(id, { accepted: true });
@@ -137,7 +142,7 @@ export const useChat = create<ChatState>((set, get) => {
       } else if (event === "done") {
         const d = data as { meta: MessageMeta; budget: BudgetState };
         set({ budget: d.budget });
-        return { text, meta: d.meta };
+        return { text, meta: d.meta, files };
       }
     }
     return null;
@@ -217,11 +222,11 @@ export const useChat = create<ChatState>((set, get) => {
           forced_model,
           confirm_over_budget: options.confirm_over_budget ?? false,
         });
-        if (result) append(localMessage("assistant", result.text, { meta: result.meta }));
+        if (result) append(localMessage("assistant", result.text, { meta: result.meta, attachments: result.files }));
       } catch (e) {
         const live = get().live[INCOGNITO];
         if (live?.controller.signal.aborted) {
-          if (live.text) append(localMessage("assistant", live.text, { status: "interrupted", meta: { routing: live.routing } }));
+          if (live.text || live.files.length) append(localMessage("assistant", live.text, { attachments: live.files, status: "interrupted", meta: { routing: live.routing } }));
         } else fail(INCOGNITO, e, content, options);
       } finally {
         finish(INCOGNITO);

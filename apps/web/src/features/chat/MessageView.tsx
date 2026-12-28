@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Info, LoaderCircle, RotateCcw } from "lucide-react";
+import { Download, FileArchive, FileCode, FileSpreadsheet, FileText, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { Link } from "react-router";
 import { Face, type Mood } from "@/components/Oria";
@@ -8,10 +8,12 @@ import { Badge } from "@/components/ui/display";
 import { Popover } from "@/components/ui/overlay";
 import { money, number, t, time } from "@/i18n";
 import { api } from "@/lib/api";
+import { useAct } from "@/lib/hooks";
 import { providerLabels } from "@/lib/labels";
 import type { Attachment, CostStatus, Message, MessageMeta, Routing } from "@/lib/types";
+import { fromBase64, saveFile } from "@/lib/platform";
 import type { Live } from "@/stores/chat";
-import { cn } from "@/lib/utils";
+import { bytes, cn } from "@/lib/utils";
 import { CopyButton, Markdown } from "./Markdown";
 
 export function costText(cost: number | null | undefined, status: CostStatus | undefined): string {
@@ -34,6 +36,29 @@ export const FileChip = ({ name, children }: { name: string; children?: React.Re
     {children}
   </span>
 );
+
+const fileIcons: Record<string, typeof FileText> = { xlsx: FileSpreadsheet, csv: FileSpreadsheet, pptx: Presentation, zip: FileArchive, code: FileCode };
+const fileUrl = (f: Attachment) =>
+  f.mission_id ? `/missions/${f.mission_id}/files/${f.path!.split("/").map(encodeURIComponent).join("/")}` : `/documents/${f.id}/file`;
+
+/** Fichier créé par ORIA. Sur Android, le toucher ouvre le menu de partage : enregistrer, ouvrir, envoyer. */
+function CreatedFile({ file }: { file: Attachment }) {
+  const open = useAct(async () => saveFile(file.name, file.data_b64 ? fromBase64(file.data_b64) : await api.blob(fileUrl(file))), []);
+  const ext = file.name.split(".").pop()!.toLowerCase();
+  const Icon = fileIcons[ext] ?? fileIcons[file.kind] ?? FileText;
+  return (
+    <button type="button" disabled={open.isPending} onClick={() => open.mutate(undefined)} aria-label={t("Télécharger {name}", { name: file.name })} className="panel flex w-full max-w-sm items-center gap-3.5 rounded-xl p-3 text-left transition-colors hover:border-primary disabled:opacity-60">
+      <span className="fill grid size-11 shrink-0 place-items-center rounded-lg"><Icon className="size-5" aria-hidden /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{file.name}</span>
+        <span className="block text-[13px] text-muted">{[ext.toUpperCase(), file.size != null && bytes(file.size)].filter(Boolean).join(", ")}</span>
+      </span>
+      {open.isPending ? <LoaderCircle className="mr-1 size-5 shrink-0 animate-spin text-primary" aria-hidden /> : <Download className="mr-1 size-5 shrink-0 text-primary" aria-hidden />}
+    </button>
+  );
+}
+const CreatedFiles = ({ files }: { files: Attachment[] }) =>
+  files.length > 0 && <div className="mt-3 space-y-2">{files.map((f) => <CreatedFile key={f.id} file={f} />)}</div>;
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -109,6 +134,7 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
   return (
     <Spoken mood={m.status === "error" ? "desolee" : "calme"} aria-label={t("Réponse")}>
       {m.content && <Markdown>{m.content}</Markdown>}
+      <CreatedFiles files={m.attachments} />
       {m.status === "interrupted" && <Badge tone="warn" className="mt-2">{t("Réponse interrompue")}</Badge>}
       {m.status === "error" && m.meta.error && <p className="mt-2 text-sm text-danger">{m.meta.error}</p>}
       <footer className="mt-1.5 -ml-2 flex flex-wrap items-center gap-x-1 text-[13px] text-muted">
@@ -138,6 +164,7 @@ export function LiveView({ live }: { live: Live }) {
         {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}
       </div>
       {live.text && <Markdown>{live.text}</Markdown>}
+      <CreatedFiles files={live.files} />
     </Spoken>
   );
 }

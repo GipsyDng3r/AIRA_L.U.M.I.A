@@ -60,6 +60,7 @@ export const risks: Record<Approval["risk"], { label: string; tone: Tone }> = {
 };
 export const providerLabels: Record<string, string> = {
   openrouter: "OpenRouter",
+  onemin: "1minAI",
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Google Gemini",

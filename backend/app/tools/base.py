@@ -38,6 +38,8 @@ class ToolContext:
     project_id: uuid.UUID | None = None
     # URL vues dans la demande de l'utilisateur ou dans des résultats de recherche.
     known_urls: set[str] = field(default_factory=set)
+    # Hors mission : fichiers produits pendant la réponse, que la conversation joindra (nom, contenu, texte source).
+    outbox: list[tuple[str, bytes, str]] | None = None
 
     @property
     def workspace(self) -> Path:
@@ -98,9 +100,7 @@ INJECTION_NOTICE = (
 
 
 async def user_policies(db: AsyncSession, user_id: uuid.UUID) -> dict[str, str]:
-    rows = await db.execute(
-        select(ToolPermission.tool, ToolPermission.policy).where(ToolPermission.user_id == user_id)
-    )
+    rows = await db.execute(select(ToolPermission.tool, ToolPermission.policy).where(ToolPermission.user_id == user_id))
     return {r.tool: r.policy for r in rows}
 
 
@@ -142,9 +142,7 @@ def authorize(ctx: ToolContext, spec: ToolSpec, args: dict[str, Any], policy: st
     return Authorization(verdict, "réglage de l'utilisateur" if policy else "réglage par défaut", risk)
 
 
-async def execute(
-    ctx: ToolContext, spec: ToolSpec, args: dict[str, Any], approval_id: uuid.UUID | None = None
-) -> str:
+async def execute(ctx: ToolContext, spec: ToolSpec, args: dict[str, Any], approval_id: uuid.UUID | None = None) -> str:
     """Seul point d'exécution. Revérifie l'autorisation et consomme l'accord une seule fois."""
     async with session_maker()() as db:
         auth = authorize(ctx, spec, args, (await user_policies(db, ctx.user_id)).get(spec.name))
@@ -184,5 +182,3 @@ async def execute(
     if len(output) > MAX_OUTPUT:
         output = output[:MAX_OUTPUT] + "\n[… résultat tronqué]"
     return wrap_untrusted(spec.name, output) if spec.untrusted_output else output
-
-

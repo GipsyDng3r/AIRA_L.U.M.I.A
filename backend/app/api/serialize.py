@@ -34,7 +34,7 @@ def memory(m: Memory) -> dict[str, Any]:
 def document(d: Document) -> dict[str, Any]:
     return pick(
         d, "id", "name", "kind", "mime", "size", "status", "char_count", "project_id", "conversation_id",
-        "local_only", "created_at",
+        "local_only", "stored", "created_at",
     )  # fmt: skip
 
 

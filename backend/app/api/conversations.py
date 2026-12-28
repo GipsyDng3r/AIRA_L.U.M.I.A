@@ -35,9 +35,7 @@ router = APIRouter()
 
 async def owned(db: AsyncSession, entity: Any, user_id: uuid.UUID, item_id: uuid.UUID, label: str) -> Any:
     """Un objet d'autrui répond comme un objet inexistant."""
-    row = (
-        await db.execute(select(entity).where(entity.id == item_id, entity.user_id == user_id))
-    ).scalar_one_or_none()
+    row = (await db.execute(select(entity).where(entity.id == item_id, entity.user_id == user_id))).scalar_one_or_none()
     if row is None:
         raise NotFound(f"{label} introuvable.")
     return row
@@ -288,6 +286,16 @@ async def get_image(document_id: uuid.UUID, user: CurrentUser, db: Db) -> FileRe
     if d.kind != "image":
         raise NotFound("Ce document n'est pas une image.")
     return FileResponse(documents.image_path(user.id, d.id), media_type=d.mime, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/documents/{document_id}/file", tags=["documents"])
+async def get_file(document_id: uuid.UUID, user: CurrentUser, db: Db) -> FileResponse:
+    """Télécharge un fichier créé par ORIA. Toujours en pièce jointe : son contenu n'est jamais affiché ici."""
+    d = await documents.get_document(db, user.id, document_id)
+    path = documents.file_path(user.id, d.id)
+    if not d.stored or not path.is_file():
+        raise NotFound("Seuls les fichiers créés par ORIA peuvent être téléchargés.")
+    return FileResponse(path, media_type="application/octet-stream", filename=d.name, headers={"Cache-Control": "no-store"})
 
 
 @router.delete("/documents/{document_id}", status_code=204, tags=["documents"])

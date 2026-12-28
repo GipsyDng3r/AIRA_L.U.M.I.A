@@ -14,6 +14,17 @@ Autre possibilité : `OPENROUTER_API_KEY` dans le fichier `.env` du serveur. Une
 
 **Incognito** : ORIA demande à OpenRouter de n'utiliser que des hébergeurs sans conservation des données. Certains modèles deviennent alors indisponibles.
 
+## 1minAI, facultatif
+
+Crée une clé dans ton compte sur https://app.1min.ai/, puis enregistre-la dans *Modèles IA* (ou `ONEMIN_API_KEY`). ORIA utilise alors tes crédits en premier, dès qu'un de ses modèles est au niveau de la demande. L'interrupteur « Utiliser d'abord mes crédits 1minAI » désactive cette priorité.
+
+- Crédits épuisés : OpenRouter prend le relais dans la même réponse, et 1minAI n'est réessayé qu'après 30 minutes.
+- Le service ne communique pas le coût en crédits. ORIA affiche un équivalent en dollars, d'après le tarif du même modèle chez OpenRouter. Il compte dans tes budgets comme un coût estimé.
+- Limites du service : texte seulement, 100 000 caractères et 200 messages par requête. Les demandes avec image ou plus longues passent par OpenRouter.
+- Mode incognito : 1minAI conserve les échanges et ne propose pas de l'éviter. Il n'y est donc jamais utilisé.
+
+Écrit d'après [sa documentation](https://docs.1min.ai/docs/api/openai-compatible) et testé avec un service simulé, pas encore avec un vrai compte.
+
 ## Clés directes, facultatives
 
 | Fournisseur | Où créer la clé | Variable |
@@ -29,7 +40,7 @@ Voir « Modèle local » dans [DEPLOYMENT.md](DEPLOYMENT.md). `OLLAMA_BASE_URL` 
 ## Coûts
 
 - **Confirmé** : montant renvoyé par le fournisseur. C'est le cas d'OpenRouter.
-- **Estimé** : tokens multipliés par le dernier tarif relevé. C'est le cas des clés directes.
+- **Estimé** : tokens multipliés par le dernier tarif relevé. C'est le cas des clés directes et de 1minAI.
 - **Inconnu** : aucun tarif publié.
 
 Le catalogue est relu toutes les six heures. Aucun tarif n'est écrit dans le code.

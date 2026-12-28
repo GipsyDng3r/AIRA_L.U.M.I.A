@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const API = "http://localhost:8010";
@@ -59,6 +60,22 @@ test("clé OpenRouter : refusée si fausse, puis catalogue chargé", async () =>
   await page.getByRole("button", { name: "Voir le choix" }).click();
   await expect(page.getByText(/pour une demande/)).toBeVisible();
   await shot(page, "03-modeles");
+});
+
+test("fichier créé par ORIA : joint, téléchargé et retrouvé dans la bibliothèque", async () => {
+  await go("Nouvelle conversation");
+  await ask("Fais-moi un budget en Excel");
+  await expect(page.getByText("Ton budget est prêt")).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Télécharger budget.xlsx" }).click()]);
+  expect(file.suggestedFilename()).toBe("budget.xlsx");
+  // Un classeur Excel est une archive zip : ses premiers octets le prouvent.
+  expect(readFileSync(await file.path()).subarray(0, 2).toString()).toBe("PK");
+  await shot(page, "04-fichier");
+  await go("Bibliothèque documentaire");
+  await expect(page.getByRole("button", { name: "Télécharger budget.xlsx" })).toBeVisible();
+  await go("Nouvelle conversation");
+  await page.getByRole("button", { name: "Faire un tableau Excel" }).click();
+  await expect(page.getByLabel("Ta demande")).toHaveValue("Fais-moi un tableau Excel de ");
 });
 
 test("conversation : streaming, modèle et coût affichés, conservée après rechargement", async () => {

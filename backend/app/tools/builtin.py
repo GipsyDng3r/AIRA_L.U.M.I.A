@@ -17,6 +17,7 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import OriaError
 from app.database.session import session_maker
+from app.documents.render import clean_name, render
 from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
 from app.providers.registry import http_client
@@ -137,14 +138,15 @@ def fetch_risk(ctx: ToolContext, a: dict[str, Any]) -> Risk:
 
 async def documents_search(ctx: ToolContext, a: dict[str, Any]) -> str:
     async with session_maker()() as db:
-        hits = await search_documents(
-            db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8
-        )
+        hits = await search_documents(db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8)
         await db.commit()
-    return "\n\n".join(
-        f"[{h['document']}, {h['location'] or 'extrait'} {h['position']}] (id {h['document_id']})\n{h['content']}"
-        for h in hits
-    ) or "Aucun passage pertinent dans la bibliothèque."
+    return (
+        "\n\n".join(
+            f"[{h['document']}, {h['location'] or 'extrait'} {h['position']}] (id {h['document_id']})\n{h['content']}"
+            for h in hits
+        )
+        or "Aucun passage pertinent dans la bibliothèque."
+    )
 
 
 async def document_read(ctx: ToolContext, a: dict[str, Any]) -> str:
@@ -218,9 +220,7 @@ def inside(root: Path, relative: str) -> Path:
 
 
 def workspace_files(root: Path) -> dict[str, Path]:
-    return {
-        str(p.relative_to(root)): p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()
-    }
+    return {str(p.relative_to(root)): p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()}
 
 
 async def workspace_list(ctx: ToolContext, _: dict[str, Any]) -> str:
@@ -232,7 +232,32 @@ async def workspace_read(ctx: ToolContext, a: dict[str, Any]) -> str:
     path = inside(ctx.workspace, a["path"])
     if not path.is_file():
         raise OriaError("Fichier introuvable.")
+    if path.suffix.lower() in (".pdf", ".docx", ".xlsx", ".pptx"):
+        from app.documents.extract import extract
+
+        _, sections = await asyncio.to_thread(extract, path.name, path.read_bytes())
+        return "\n\n".join(s.text for s in sections)
     return path.read_text(errors="replace")
+
+
+async def file_create(ctx: ToolContext, a: dict[str, Any]) -> str:
+    name, files = clean_name(a["name"]), a.get("files")
+    content = a.get("content", "")
+    data = await asyncio.to_thread(render, name, content, encoding=a.get("encoding", "text"), files=files)
+    if ctx.outbox is None:
+        root = ctx.workspace
+        if sum(p.stat().st_size for p in workspace_files(root).values()) + len(data) > 50_000_000:
+            raise OriaError("L'espace de travail est plein.")
+        inside(root, name).write_bytes(data)
+        return f"{name} créé ({len(data)} octets). Il sera joint au rapport."
+    if len(ctx.outbox) >= MAX_FILES:
+        raise OriaError(f"{MAX_FILES} fichiers au maximum par réponse. Regroupe-les dans un zip.")
+    if files:
+        source = "\n".join(f["name"] for f in files)
+    else:
+        source = "" if a.get("encoding") == "base64" else content
+    ctx.outbox[:] = [f for f in ctx.outbox if f[0] != name] + [(name, data, source)]
+    return f"{name} créé ({len(data)} octets) et joint à ta réponse. L'utilisateur a déjà le bouton pour l'ouvrir."
 
 
 async def workspace_write(ctx: ToolContext, a: dict[str, Any]) -> str:
@@ -356,6 +381,8 @@ def sandbox_unavailable() -> str | None:
 
 PATH = string("Chemin relatif dans l'espace de travail", 300)
 WORKERS = frozenset({DEV, ANALYST})
+MAX_FILES = 10
+ENCODING = {"type": "string", "enum": ["text", "base64"], "description": "base64 pour un contenu binaire"}
 BUILTIN: dict[str, ToolSpec] = {
     t.name: t
     for t in [
@@ -404,6 +431,22 @@ BUILTIN: dict[str, ToolSpec] = {
             schema(["path", "content"], path=PATH, content={"type": "string", "maxLength": 400_000}),
             ["fichiers:ecrire"], "low", workspace_write, "Limité au dossier isolé de la mission.",
             untrusted_output=False, agents=WORKERS,
+        ),
+        ToolSpec(
+            "file_create", "Création d'un fichier", "Crée un vrai fichier et le joint pour l'utilisateur. "
+            "L'extension du nom décide du format. pdf et docx : écris du Markdown complet. pptx : du Markdown, un "
+            "titre « # » pour la couverture puis un « ## » par diapositive, avec des puces courtes. xlsx : du CSV "
+            "séparé par des points-virgules, première ligne d'en-têtes, formules Excel en anglais acceptées "
+            "(=SUM(B2:B9)), et une ligne « # Feuille: Nom » avant chaque feuille. zip : la liste « files ». Autres "
+            "extensions (txt, md, csv, html, svg, json, py…) : le texte exact du fichier.",
+            schema(["name"], name=string("Nom avec extension, par exemple rapport.pdf", 150),
+                   content={"type": "string", "maxLength": 400_000, "description": "Contenu intégral du fichier"},
+                   encoding=ENCODING,
+                   files={"type": "array", "maxItems": 60, "description": "Fichiers d'une archive zip", "items": schema(
+                       ["name", "content"], name=string("Chemin dans l'archive", 240),
+                       content={"type": "string", "maxLength": 200_000}, encoding=ENCODING)}),
+            ["fichiers:ecrire"], "low", file_create, "Aucun programme exécutable n'est accepté.",
+            untrusted_output=False, agents=WORKERS | {RESEARCH, "assistant"},
         ),
         ToolSpec(
             "workspace_delete", "Suppression d'un fichier", "Supprime un fichier de la mission.",

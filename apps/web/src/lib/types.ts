@@ -11,6 +11,7 @@ export interface UserSettings {
   share_sensitive_memories: boolean;
   retention_days: number;
   notifications: boolean;
+  prefer_onemin: boolean;
 }
 export interface User {
   id: string;
@@ -55,6 +56,12 @@ export interface Attachment {
   id: string;
   name: string;
   kind: string;
+  size?: number;
+  /** Fichier d'une mission : il se lit dans son dossier de travail. */
+  mission_id?: string;
+  path?: string;
+  /** Session incognito : le contenu n'existe que dans cette fenêtre. */
+  data_b64?: string;
 }
 export interface Message {
   id: string;
@@ -96,6 +103,7 @@ export interface Doc {
   mime: string;
   size: number;
   char_count: number;
+  stored: boolean;
   project_id: string | null;
   conversation_id: string | null;
   local_only: boolean;

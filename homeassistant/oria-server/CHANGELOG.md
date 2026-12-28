@@ -1,5 +1,12 @@
 # Versions
 
+## 0.2.0
+
+- ORIA crée et joint de vrais fichiers : PDF, Word, Excel, PowerPoint, zip et formats texte. Ils se téléchargent depuis la conversation et la bibliothèque.
+- Le rapport d'une mission joint ses fichiers.
+- Nouveau fournisseur 1minAI, dont les crédits passent en premier. OpenRouter prend le relais quand ils sont épuisés.
+- Lecture des présentations PowerPoint importées.
+
 ## 0.1.2
 
 - Corrige l'adresse HTTPS, qui ne répondait jamais (`ERR_SSL_PROTOCOL_ERROR`) : il manquait les certificats racine dans l'image.

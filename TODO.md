@@ -6,7 +6,8 @@
 - [x] Workflows GitHub : tests, site, APK
 - [x] Documentation d'installation, de déploiement, de sécurité et de l'API
 - [x] Audit des dépendances Python et JavaScript
-- [ ] Essai avec un vrai compte OpenRouter
+- [x] Installation réelle sur Home Assistant, avec Tailscale
+- [ ] Essai avec un vrai compte 1minAI
 - [ ] Essai de l'APK sur un appareil : connexion, dictée, photo, notifications, clavier, export
 - [x] Fusion dans `main`
 - [x] Activation de GitHub Pages
