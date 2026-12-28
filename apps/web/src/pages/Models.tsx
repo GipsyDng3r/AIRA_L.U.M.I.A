@@ -10,7 +10,7 @@ import { compact, money, plural, t, when } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAct, useGet } from "@/lib/hooks";
 import { privacies, providerLabels, strategies } from "@/lib/labels";
-import type { Model, Privacy, PrivacyStatus, Routing, Strategy, User } from "@/lib/types";
+import type { Model, Privacy, PrivacyStatus, Routing, Strategy, User, UserSettings } from "@/lib/types";
 import { useSession } from "@/stores/session";
 import { useUi } from "@/stores/ui";
 
@@ -26,6 +26,7 @@ type Report = Record<string, { configured: boolean; ok: boolean; models: number;
 const keyPages: Record<string, string> = {
   openrouter: "https://openrouter.ai/keys",
   onemin: "https://app.1min.ai/",
+  mistral: "https://console.mistral.ai/api-keys",
   anthropic: "https://console.anthropic.com/settings/keys",
   openai: "https://platform.openai.com/api-keys",
   gemini: "https://aistudio.google.com/apikey",
@@ -65,6 +66,7 @@ function Providers({ admin }: { admin: boolean }) {
   const privacy = useGet<PrivacyStatus>(["privacy"], "/privacy/status");
   const { user, setUser } = useSession();
   const prefer = useAct(async (on: boolean) => setUser(await api.patch<User>("/me", { prefer_onemin: on })), []);
+  const simple = useAct(async (simple_provider: UserSettings["simple_provider"]) => setUser(await api.patch<User>("/me", { simple_provider })), []);
   const [editing, setEditing] = useState<string | null>(null);
   const remove = useAct(async (name: string) => {
     await api.delete(`/providers/${name}/credential`);
@@ -113,6 +115,18 @@ function Providers({ admin }: { admin: boolean }) {
           disabled={prefer.isPending}
           onCheckedChange={(v) => prefer.mutate(v)}
         />
+      )}
+      {providers.data?.some((p) => (p.name === "mistral" || p.name === "openai") && p.configured) && (
+        <div className="py-3">
+          <Field label={t("Questions simples")} hint={t("Questions courantes, météo, traductions et textes courts. Si ce fournisseur ne répond pas, un autre prend le relais. Mistral peut utiliser tes échanges pour s'entraîner, sauf si tu le désactives dans son espace d'administration, menu Privacy. Il ne sert jamais en mode incognito.")}>
+            <Select value={user!.settings.simple_provider} disabled={simple.isPending} onChange={(e) => simple.mutate(e.target.value as UserSettings["simple_provider"])}>
+              <option value="auto">{t("Automatique : Mistral, sinon OpenAI")}</option>
+              <option value="mistral">Mistral</option>
+              <option value="openai">OpenAI</option>
+              <option value="none">{t("Comme les autres questions")}</option>
+            </Select>
+          </Field>
+        </div>
       )}
       {!admin && <p className="mt-2 text-[13px] text-muted">{t("Seul un administrateur peut modifier les clés.")}</p>}
       {editing && <KeyDialog name={editing} onClose={() => setEditing(null)} />}

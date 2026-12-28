@@ -15,10 +15,12 @@ from app.core.config import get_settings
 from app.core.logging import error_info, log
 from app.models import ModelEntry, UsageRecord
 from app.providers.base import ModelInfo, ProviderError
-from app.providers.openai_compatible import OneMinProvider, OpenRouterProvider
+from app.providers.openai_compatible import NO_TOOLS, OneMinProvider, OpenRouterProvider
 from app.providers.registry import ALL_PROVIDERS, get_providers, http_client
 
-OPENROUTER_PREFIX = {"anthropic": "anthropic", "openai": "openai", "gemini": "google", "onemin": None}
+OPENROUTER_PREFIX = {
+    "anthropic": "anthropic", "openai": "openai", "gemini": "google", "mistral": "mistralai", "onemin": None,
+}  # fmt: skip
 
 
 @lru_cache
@@ -62,6 +64,7 @@ def finalize(models: list[ModelInfo], catalog: list[ModelInfo]) -> list[ModelInf
                 m.input_price, m.output_price = found.input_price, found.output_price
                 m.price_source = "catalogue_openrouter"
                 m.capabilities = m.capabilities or set(found.capabilities)
+                m.capabilities |= {c for c in found.capabilities if c.startswith("effort_")}
                 m.modalities |= found.modalities
                 m.context_window = m.context_window or found.context_window
                 m.max_output = m.max_output or found.max_output
@@ -70,6 +73,8 @@ def finalize(models: list[ModelInfo], catalog: list[ModelInfo]) -> list[ModelInf
                 if m.provider == "onemin":
                     m.name, m.price_source = found.name, "equivalent_openrouter"
                     OneMinProvider.restrict(m)
+                elif m.provider == "openai" and NO_TOOLS.search(m.model_id):
+                    m.capabilities.discard("tools")
         raw_q, raw_c = ref.quality, ref.coding_quality
         if ref.quality_source == "benchmark" and best > 0:
             m.quality = round(raw_q / best, 3)

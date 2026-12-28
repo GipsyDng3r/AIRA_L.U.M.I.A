@@ -19,7 +19,8 @@
     document.write(html);
     document.close();
   });
-  parent.postMessage({ oria: "pret" }, "*");
+  // Remplacer une page encore en cours de lecture peut la laisser vide : on attend la fin du chargement.
+  addEventListener("load", () => parent.postMessage({ oria: "pret" }, "*"), { once: true });
 })();
 </script>
 </head>

@@ -93,9 +93,9 @@ async def test_alert_thresholds_fire_once(registry, alice, upstream):
 
 async def test_concurrent_calls_cannot_jointly_overspend(registry, alice, upstream):
     """Chaque appel tient dans le budget, mais pas tous : la réservation doit en refuser."""
-    await budget(alice, monthly_usd="0.012")
+    await budget(alice, monthly_usd="0.018")
     ids = [(await alice.conversation(forced_model="openrouter:anthropic/claude-opus-9.1"))["id"] for _ in range(4)]
-    upstream.default = Reply(cost=0.0115)
+    upstream.default = Reply(cost=0.0175)
     results = await asyncio.gather(*(alice.say(i, "Bonjour") for i in ids))
     assert sum(event(r, "done") is not None for r in results) == 1
     assert (await alice.get("/api/v1/budget")).json()["state"]["scopes"][0]["percent"] <= 100

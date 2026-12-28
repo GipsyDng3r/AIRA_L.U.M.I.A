@@ -11,7 +11,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from tests.upstream import CATALOG, Reply, Upstream, image_offer
+from tests.upstream import CATALOG, Reply, Upstream, image_offer, is_search, search_result
 
 ANSWER = """Voici une fonction qui convient :
 
@@ -97,14 +97,22 @@ def reply(body: dict[str, Any]) -> Reply:
         return Reply("", tools=[("file_create", {"name": "compteur.html", "content": page})])
     if last["role"] == "tool" and last["content"].startswith("compteur.html"):
         return Reply("Voilà ton prototype. Touche le bouton pour compter.")
+    if "version de Python" in str(last["content"]) and last["role"] == "user":
+        return Reply("", tools=[("web_search", {"query": "dernière version stable de Python"})])
+    if last["role"] == "tool" and "web_search" in last["content"]:
+        return Reply("La dernière version est **Python 3.15.3**, d'après [python.org](https://www.python.org/downloads/).")
     if "PANNE" in str(last["content"]):
         return Reply(status=500)
     return Reply(ANSWER)
 
 
 @app.post("/api/v1/chat/completions", dependencies=[Depends(check_key)])
-async def chat(request: Request) -> StreamingResponse:
-    raw = Upstream().openai(reply(await request.json()))
+async def chat(request: Request) -> Any:
+    body = await request.json()
+    if is_search(body):
+        await asyncio.sleep(1.5)
+        return search_result()
+    raw = Upstream().openai(reply(body))
     if raw.status_code != 200:
         raise HTTPException(raw.status_code)
 

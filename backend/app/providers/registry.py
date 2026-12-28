@@ -11,11 +11,12 @@ from app.providers.anthropic import AnthropicProvider
 from app.providers.base import Provider
 from app.providers.gemini import GeminiProvider
 from app.providers.ollama import OllamaProvider
-from app.providers.openai_compatible import OneMinProvider, OpenAIProvider, OpenRouterProvider
+from app.providers.openai_compatible import MistralProvider, OneMinProvider, OpenAIProvider, OpenRouterProvider
 
 CLOUD: dict[str, type[Provider]] = {
     "openrouter": OpenRouterProvider,
     "onemin": OneMinProvider,
+    "mistral": MistralProvider,
     "anthropic": AnthropicProvider,
     "openai": OpenAIProvider,
     "gemini": GeminiProvider,

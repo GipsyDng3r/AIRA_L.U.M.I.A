@@ -58,7 +58,7 @@ def escalate(
         exclude |= {m.id for m in models if m.provider == failed.provider}
     if error and error.kind == "context" and failed.context_window:
         exclude |= {m.id for m in models if (m.context_window or 0) <= failed.context_window}
-    constraints.exclude = exclude
+    constraints.exclude, constraints.simple = exclude, None  # le relais se cherche partout
     # Insuffisance de qualité : viser plus haut. Panne : un équivalent suffit.
     floor = task_quality(failed, analysis) + 0.02 if error is None else 0.0
     for minimum in (floor, 0.0):

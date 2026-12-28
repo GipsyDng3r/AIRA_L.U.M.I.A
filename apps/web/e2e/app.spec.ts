@@ -164,6 +164,16 @@ test("conversation : streaming, modèle et coût affichés, conservée après re
   await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toBeVisible();
 });
 
+test("recherche Web : visible pendant la recherche, sources sous la réponse", async () => {
+  await go("Nouvelle conversation");
+  await ask("Quelle est la dernière version de Python ?");
+  await expect(page.getByText("ORIA cherche : dernière version stable de Python")).toBeVisible();
+  await shot(page, "06-recherche");
+  await expect(page.getByText("Python 3.15.3")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sources Web" }).getByRole("link")).toHaveText(["python.org", "blog.python.org"]);
+  await shot(page, "06-sources");
+});
+
 test("longue conversation : le début est résumé et le résumé se consulte", async () => {
   await go("Nouvelle conversation");
   await ask(`Règles de mon jeu de cartes : ${"chaque joueur pioche une carte puis en défausse une. ".repeat(1500)}`);

@@ -38,6 +38,11 @@ class ToolContext:
     project_id: uuid.UUID | None = None
     # URL vues dans la demande de l'utilisateur ou dans des résultats de recherche.
     known_urls: set[str] = field(default_factory=set)
+    # Pages et services consultés, à citer sous la réponse.
+    sources: list[str] = field(default_factory=list)
+    # Hors mission : appel en cours, dont la recherche Web reprend le budget. Elle ajoute sa dépense à `costs`.
+    call: Any = None
+    costs: list[Any] = field(default_factory=list)
     # Hors mission : fichiers produits pendant la réponse, que la conversation joindra (nom, contenu, texte source).
     outbox: list[tuple[str, bytes, str]] | None = None
     # Hors mission : crée une image (description, format, retouche de la précédente) et renvoie (contenu, extension).

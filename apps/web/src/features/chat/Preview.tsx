@@ -17,25 +17,30 @@ type Signal = { oria: "pret" } | { oria: "bloque" } | { oria: "erreur"; message:
 /** Le cadre isolé. Il n'a pas l'origine d'ORIA : ni session, ni stockage, ni requête vers le serveur. */
 function Frame({ name, source, onError }: { name: string; source: string; onError: (message: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const sent = useRef(false);
   const [blocked, setBlocked] = useState(false);
+  // Le cadre s'annonce, mais il peut le faire avant que l'on écoute : la fin de son chargement sert de second signal.
+  const send = useCallback(() => {
+    if (sent.current || !frame.current?.contentWindow) return;
+    sent.current = true;
+    frame.current.contentWindow.postMessage({ html: prepare(name, source) }, "*");
+  }, [name, source]);
   useEffect(() => {
-    let sent = false;
     const listen = (e: MessageEvent<Signal>) => {
       // Tout ce qui vient du cadre est écrit par la page affichée : on n'en lit que du texte.
       if (!frame.current || e.source !== frame.current.contentWindow) return;
-      if (e.data?.oria === "pret" && !sent) {
-        sent = true;
-        frame.current.contentWindow!.postMessage({ html: prepare(name, source) }, "*");
-      } else if (e.data?.oria === "bloque") setBlocked(true);
+      if (e.data?.oria === "pret") send();
+      else if (e.data?.oria === "bloque") setBlocked(true);
       else if (e.data?.oria === "erreur") onError(String(e.data.message).slice(0, 400));
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [name, source, onError]);
+  }, [send, onError]);
   if (blocked) return <div className="p-4"><Notice tone="warn">{t("L'aperçu demande une version plus récente d'Android System WebView, à mettre à jour dans le Play Store. Le fichier reste téléchargeable.")}</Notice></div>;
   return (
     <iframe
       ref={frame}
+      onLoad={send}
       src={`${import.meta.env.BASE_URL}apercu.html`}
       title={t("Aperçu de {name}", { name })}
       sandbox="allow-scripts allow-forms allow-pointer-lock"

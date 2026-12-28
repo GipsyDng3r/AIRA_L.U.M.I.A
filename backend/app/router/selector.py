@@ -30,8 +30,9 @@ WEIGHTS = {
 }
 
 
-# 1minAI conserve les échanges et ne propose pas de l'éviter : incompatible avec le mode incognito.
-RETAINING = {"onemin"}
+# 1minAI conserve les échanges, et Mistral ne l'évite que sur dossier accepté pour tout le compte : incompatible avec
+# le mode incognito.
+RETAINING = {"onemin", "mistral"}
 
 
 @dataclass(slots=True)
@@ -43,6 +44,7 @@ class Constraints:
     min_quality: float = 0.0
     no_retention: bool = False
     prefer: str | None = None  # fournisseur dont les crédits passent avant les autres
+    simple: str | None = None  # fournisseur choisi pour les questions simples, qui passe avant tout
 
 
 @dataclass(slots=True)
@@ -136,6 +138,7 @@ def select(
         # Un modèle distant gratuit réutilise souvent les données : il reste disponible, mais sur choix explicite.
         and (m.is_local or not (m.priced and not m.input_price and not m.output_price))
     ]
+    chosen = [m for m in pool if c.simple and m.provider == c.simple]
     # Sans évaluation publique, un modèle distant peut être spécialisé (extraction, modération…) : on ne le choisit
     # seul que faute de mieux. Il reste disponible sur choix explicite.
     if any(not m.is_local and m.quality_source == "benchmark" for m in pool):
@@ -157,7 +160,9 @@ def select(
 
     need = 0.3 + 0.6 * analysis.complexity
     preferred = False
-    if c.prefer and any(m.provider != c.prefer for m in pool):
+    if chosen:
+        pool = [m for m in chosen if m.quality_source == "benchmark"] or chosen
+    elif c.prefer and any(m.provider != c.prefer for m in pool):
         # Ses crédits d'abord, sauf si aucun de ses modèles n'est au niveau de la demande.
         target = min(need, max(task_quality(m, analysis) for m in pool)) - 0.05
         able = [m for m in pool if m.provider == c.prefer and task_quality(m, analysis) >= target]
@@ -169,7 +174,8 @@ def select(
     # Échelle logarithmique plancher 0,00001 $ : en dessous, l'écart de prix n'a plus d'intérêt.
     logs = {k: math.log10(max(v, 1e-5)) for k, v in costs.items()}
     low, high = min(logs.values()), max(logs.values())
-    w_fit, w_cost, w_speed, w_quality = WEIGHTS[strategy]
+    # Une question simple ne justifie pas le modèle le plus cher du fournisseur choisi.
+    w_fit, w_cost, w_speed, w_quality = WEIGHTS[Strategy.BALANCED if chosen else strategy]
     if c.prefer_fast:
         w_speed += 0.25
 
@@ -192,6 +198,8 @@ def select(
         f"Tâche reconnue : {LABELS[analysis.task]} (complexité {round(analysis.complexity * 100)} %).",
         f"Stratégie {STRATEGY_LABELS[strategy]} : meilleur score parmi {len(pool)} modèle(s) compatible(s).",
     ]
+    if chosen:
+        reasons.append("Question simple : confiée au fournisseur réservé à cet usage (réglable dans Modèles IA).")
     if preferred:
         reasons.append("Tes crédits 1minAI sont utilisés en premier (réglable dans Modèles IA).")
     if analysis.signals:

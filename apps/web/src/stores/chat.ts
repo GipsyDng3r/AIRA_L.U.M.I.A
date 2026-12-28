@@ -14,6 +14,7 @@ export interface Live {
   files: Attachment[];
   /** Une image est en cours de création. */
   painting: boolean;
+  searching: string;
   controller: AbortController;
   accepted: boolean;
 }
@@ -62,6 +63,9 @@ interface ChatState {
   retry: (id: string, confirm_over_budget?: boolean) => Promise<void>;
   stop: (id: string) => void;
   clearFailure: (id: string) => void;
+  /** Dernier fichier reçu par conversation, gardé jusqu'à ce que l'écran l'ait vu, même si la réponse est déjà finie. */
+  arrived: Record<string, Attachment | undefined>;
+  see: (id: string) => void;
   clearIncognito: () => void;
   reset: () => void;
 }
@@ -113,7 +117,7 @@ export const useChat = create<ChatState>((set, get) => {
   async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta; files: Attachment[] } | null> {
     const controller = new AbortController();
     set({
-      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], painting: false, controller, accepted: false } },
+      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], painting: false, searching: "", controller, accepted: false } },
       failures: { ...get().failures, [id]: undefined },
     });
     let text = "";
@@ -123,11 +127,14 @@ export const useChat = create<ChatState>((set, get) => {
       if (event === "file") {
         files = [...files.filter((f) => f.name !== (data as Attachment).name), data as Attachment];
         patchLive(id, { files, painting: false });
+        set({ arrived: { ...get().arrived, [id]: data as Attachment } });
       } else if (event === "painting") {
         patchLive(id, { painting: true });
+      } else if (event === "search") {
+        patchLive(id, { searching: (data as { query: string }).query });
       } else if (event === "delta") {
         text += (data as { text: string }).text;
-        patchLive(id, { text, painting: false });
+        patchLive(id, { text, painting: false, searching: "" });
       } else if (event === "routing") patchLive(id, { routing: data as Routing });
       else if (event === "memory")
         patchLive(id, { notes: [...notes, t("{n} souvenir(s) consulté(s)", { n: (data as { count: number }).count })] });
@@ -136,7 +143,7 @@ export const useChat = create<ChatState>((set, get) => {
       else if (event === "summarizing")
         patchLive(id, { notes: [...notes, t("ORIA résume le début de la conversation")] });
       else if (event === "sources")
-        patchLive(id, { notes: [...notes, t("{n} source(s) Web", { n: (data as { urls: string[] }).urls.length })] });
+        patchLive(id, { searching: "", notes: [...notes, t("{n} source(s) Web", { n: (data as { urls: string[] }).urls.length })] });
       else if (event === "escalation") {
         const e = data as { reason: string; from: string; routing: Routing; text?: string };
         text = e.text ?? "";
@@ -164,6 +171,8 @@ export const useChat = create<ChatState>((set, get) => {
     setDraft: (draft) => set({ draft }),
     incognito: emptyIncognito(),
     setIncognito: (patch) => set({ incognito: { ...get().incognito, ...patch } }),
+    arrived: {},
+    see: (id) => set({ arrived: { ...get().arrived, [id]: undefined } }),
     clearFailure: (id) => set({ failures: { ...get().failures, [id]: undefined } }),
     retry: (id, confirm_over_budget = false) => {
       const failure = get().failures[id];
@@ -248,7 +257,7 @@ export const useChat = create<ChatState>((set, get) => {
     },
     reset: () => {
       for (const l of Object.values(get().live)) l.controller.abort();
-      set({ live: {}, failures: {}, budget: null, draft: null, incognito: emptyIncognito() });
+      set({ live: {}, failures: {}, arrived: {}, budget: null, draft: null, incognito: emptyIncognito() });
     },
   };
 });

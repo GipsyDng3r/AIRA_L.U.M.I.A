@@ -10,7 +10,7 @@ import { Confirm } from "@/components/ui/overlay";
 import { Composer } from "@/features/chat/Composer";
 import { FileChip, LiveView, MessageView, SummaryMark } from "@/features/chat/MessageView";
 import { Preview } from "@/features/chat/Preview";
-import { BLOCK, pages, PreviewContext } from "@/features/chat/preview";
+import { BLOCK, isPage, pages, PreviewContext } from "@/features/chat/preview";
 import { ModelPicker, ModePicker, PrivacyPicker, useModels } from "@/features/chat/pickers";
 import { ConversationMenu } from "@/features/ConversationMenu";
 import { MissionCard } from "@/features/MissionCard";
@@ -165,13 +165,13 @@ export function Chat() {
   const drafts = pages([...messages.filter((m) => m.role === "assistant").flatMap((m) => m.attachments), ...(live?.files ?? [])]);
   const versions = drafts.filter((f) => f.name === shown);
   // Sur un grand écran, une page tout juste créée s'affiche d'elle-même à côté de la conversation.
-  const fresh = pages(live?.files ?? []).at(-1);
-  const opened = useRef<string>(undefined);
+  const fresh = chat.arrived[key];
+  const { see } = chat;
   useEffect(() => {
-    if (!fresh || opened.current === fresh.id) return;
-    opened.current = fresh.id;
-    if (window.matchMedia("(min-width: 64rem)").matches) show(fresh.name);
-  }, [fresh, show]);
+    if (!fresh) return;
+    see(key);
+    if (isPage(fresh.name) && window.matchMedia("(min-width: 64rem)").matches) show(fresh.name);
+  }, [fresh, key, see, show]);
 
   const state = chat.budget ?? budget.data?.state;
   const tightest = state?.scopes.filter((x) => x.scope === "monthly" || x.scope === "daily" || id).toSorted((a, b) => b.percent - a.percent)[0];

@@ -57,6 +57,39 @@ def image_offer(price=0.02, unit="image"):
     }  # fmt: skip
 
 
+HOURS = [f"2026-12-28T{h:02}:00" for h in range(24)]
+FORECAST = {
+    "current": {"time": "2026-12-28T11:45", "temperature_2m": 6.4, "apparent_temperature": 3.1, "weather_code": 61,
+                "relative_humidity_2m": 88, "precipitation": 0.3, "wind_speed_10m": 14.2, "is_day": 1},
+    "hourly": {"time": HOURS, "temperature_2m": [5] * 24, "precipitation_probability": [70] * 24, "weather_code": [3] * 24},
+    "daily": {"time": ["2026-12-28"], "weather_code": [95], "temperature_2m_min": [2.0], "temperature_2m_max": [7.5],
+              "precipitation_probability_max": [90], "precipitation_sum": [4.1], "wind_speed_10m_max": [31.0],
+              "sunrise": ["2026-12-28T08:23"], "sunset": ["2026-12-28T17:04"]},
+}  # fmt: skip
+
+
+def mistral(mid, chat=True, tools=True, **extra):
+    can = {"completion_chat": chat, "function_calling": tools, "vision": False, "reasoning": True}
+    return {"id": mid, "capabilities": can, "max_context_length": 262144, "aliases": [], **extra}
+
+
+MISTRAL = [
+    mistral("mistral-nano-latest"), mistral("mistral-5-nano", aliases=["mistral-nano-latest"]),
+    mistral("mistral-ocr", chat=False), mistral("mistral-ancien", deprecation="2026-01-01T00:00:00Z"),
+]  # fmt: skip
+
+
+def is_search(body):
+    return any(t["type"] == "openrouter:web_search" for t in body.get("tools") or [])
+
+
+def search_result(*urls, text="Python 3.15.3 est sorti le 8 décembre.", cost=0.0085):
+    urls = urls or ("https://www.python.org/downloads/", "https://blog.python.org/")
+    notes = [{"type": "url_citation", "url_citation": {"url": u, "title": "Python", "content": "Extrait."}} for u in urls]
+    message = {"role": "assistant", "content": text, "annotations": notes}
+    return {"choices": [{"message": message, "finish_reason": "stop"}], "usage": {"cost": cost}}
+
+
 LOCAL = {"models": [{"name": "llama-local:8b", "model": "llama-local:8b"}]}
 
 
@@ -71,6 +104,11 @@ class Upstream:
         self.bad_key = False
         self.images: deque[httpx.Response] = deque()
         self.image_price = 0.02
+        self.searches: deque = deque()
+        self.places = [
+            {"name": "Lyon", "admin1": "Mississippi", "country": "États-Unis", "latitude": 34.2, "longitude": -90.5},
+            {"name": "Lyon", "admin1": "Auvergne-Rhône-Alpes", "country": "France", "latitude": 45.7, "longitude": 4.8},
+        ]
 
     def queue(self, *replies):
         self.replies.extend(r if isinstance(r, Reply) else Reply(r) for r in replies)
@@ -115,6 +153,15 @@ class Upstream:
         if path.endswith("/embeddings"):
             data = [{"index": i, "embedding": embed(t)} for i, t in enumerate(body["input"])]
             return httpx.Response(200, json={"data": data})
+        if host == "geocoding-api.open-meteo.com":
+            return httpx.Response(200, json={"results": self.places})
+        if host == "api.open-meteo.com":
+            return httpx.Response(200, json=FORECAST)
+        if host == "api.mistral.ai" and path == "/v1/models":
+            return httpx.Response(200, json={"object": "list", "data": MISTRAL})
+        if path.endswith("/chat/completions") and is_search(body):
+            found = self.searches.popleft() if self.searches else search_result()
+            return found if isinstance(found, httpx.Response) else httpx.Response(200, json=found)
         if path.endswith("/chat/completions"):
             return self.openai(self.next())
         if path.endswith("/messages"):

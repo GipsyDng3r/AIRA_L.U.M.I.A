@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
 
     environment: Literal["development", "test", "production"] = "development"
-    app_version: str = "0.4.0"
+    app_version: str = "0.5.0"
     log_level: str = "INFO"
 
     # Secrets serveur
@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     anthropic_base_url: str = "https://api.anthropic.com"
     onemin_api_key: SecretStr | None = None
     onemin_base_url: str = "https://api.1min.ai/openai/v1"
+    mistral_api_key: SecretStr | None = None
+    mistral_base_url: str = "https://api.mistral.ai/v1"
     openai_api_key: SecretStr | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     gemini_api_key: SecretStr | None = None
@@ -57,7 +59,8 @@ class Settings(BaseSettings):
     local_embedding_model: str = ""  # modèle Ollama utilisé pour les données « 100 % local »
 
     # Outils
-    search_provider: Literal["none", "tavily", "brave", "searxng"] = "none"
+    # « openrouter » : avec la clé déjà enregistrée, sans autre compte.
+    search_provider: Literal["openrouter", "none", "tavily", "brave", "searxng"] = "openrouter"
     search_api_key: SecretStr | None = None
     searxng_url: str | None = None
     github_token: SecretStr | None = None

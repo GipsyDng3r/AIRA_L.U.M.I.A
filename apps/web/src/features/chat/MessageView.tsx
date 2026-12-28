@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AppWindow, Brush, Play, ChevronDown, Download, FoldVertical, FileArchive, FileCode, FileSpreadsheet, FileText, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
+import { AppWindow, Brush, Play, ChevronDown, Download, FoldVertical, FileArchive, FileCode, FileSpreadsheet, FileText, Globe, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Face, type Mood } from "@/components/Oria";
@@ -122,9 +122,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+const webSources = (meta: MessageMeta) => (meta.web_sources ?? []).filter((u) => /^https?:\/\//.test(u));
+const site = (url: string) => new URL(url).hostname.replace(/^www\./, "");
+
 function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
   const sources = meta.document_sources ?? [];
-  const web = (meta.web_sources ?? []).filter((u) => /^https?:\/\//.test(u));
+  const web = webSources(meta);
   return (
     <div className="space-y-3 p-2 text-[13px]">
       <dl>
@@ -184,12 +187,20 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
       </article>
     );
   const routing = m.meta.routing;
+  const web = webSources(m.meta);
   return (
     <Spoken mood={m.status === "error" ? "desolee" : "calme"} aria-label={t("Réponse")}>
       {m.content && <Markdown>{m.content}</Markdown>}
       <CreatedFiles files={m.attachments} />
       {m.status === "interrupted" && <Badge tone="warn" className="mt-2">{t("Réponse interrompue")}</Badge>}
       {m.status === "error" && m.meta.error && <p className="mt-2 text-sm text-danger">{m.meta.error}</p>}
+      {web.length > 0 && (
+        <ul aria-label={t("Sources Web")} className="mt-3 flex flex-wrap gap-1.5 text-[13px]">
+          {[...new Map(web.map((u) => [site(u), u])).values()].slice(0, 6).map((u) => (
+            <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" title={u} className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-muted hover:text-foreground"><Globe className="size-3.5 text-secondary" aria-hidden />{site(u)}</a></li>
+          ))}
+        </ul>
+      )}
       <footer className="mt-1.5 -ml-2 flex flex-wrap items-center gap-x-1 text-[13px] text-muted">
         {m.content && <CopyButton text={() => m.content} />}
         {onRetry && <IconButton label={t("Refaire la réponse")} onClick={onRetry}><RotateCcw /></IconButton>}
@@ -226,7 +237,7 @@ export function LiveView({ live }: { live: Live }) {
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
           <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />
-          {live.routing ? t("{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
+          {live.searching ? t("ORIA cherche : {x}", { x: live.searching }) : live.routing ? t("{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
         </span>
         {live.notes.map((n, i) => <span key={i}>{n}</span>)}
         {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}

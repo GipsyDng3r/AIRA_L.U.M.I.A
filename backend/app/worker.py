@@ -65,11 +65,17 @@ async def consume(name: int) -> None:
             await asyncio.sleep(1)
 
 
+_refreshed = False
+
+
 async def refresh_if_stale() -> None:
+    """Au démarrage aussi : une mise à jour d'ORIA peut lire dans le catalogue ce que l'ancienne version ignorait."""
+    global _refreshed
     async with session_maker()() as db:
         age = await registry_age_minutes(db)
-        if age is None or age >= get_settings().registry_refresh_minutes:
+        if not _refreshed or age is None or age >= get_settings().registry_refresh_minutes:
             report = await refresh_registry(db)
+            _refreshed = True
             log.info("registre_actualise", models={k: v["models"] for k, v in report.items()})
 
 

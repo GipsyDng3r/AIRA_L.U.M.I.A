@@ -40,6 +40,7 @@ from app.models import Base, User  # noqa: E402
 from app.providers import registry as provider_registry  # noqa: E402
 from app.router.registry import refresh_registry  # noqa: E402
 from app.services import images  # noqa: E402
+from app.tools import weather  # noqa: E402
 from tests.upstream import LOCAL, Upstream  # noqa: E402
 
 
@@ -79,6 +80,7 @@ def settings(monkeypatch):
 def upstream(monkeypatch):
     fake = Upstream()
     monkeypatch.setattr(images, "_offers", {})
+    monkeypatch.setattr(weather, "_cache", {})
     monkeypatch.setattr(provider_registry, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)))
     return fake
 

@@ -166,6 +166,7 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 
 | Méthode | Chemin | Remarque |
 |---|---|---|
+| `GET` | `/api/v1/weather` | Temps présent dans une ville, à défaut celle de l'utilisateur. `code` suit la table météo de l'OMM. |
 | `GET` | `/api/v1/tools` |  |
 | `PUT` | `/api/v1/tools/{name}/permission` |  |
 | `GET` | `/api/v1/mcp-servers` |  |

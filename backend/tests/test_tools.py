@@ -43,7 +43,8 @@ def test_high_risk_always_asks_even_if_a_policy_says_allow():
 def test_unavailable_and_private_modes_deny(settings):
     args = {"query": "x"}
     spec = BUILTIN["web_search"]
-    assert "moteur" in authorize(ctx(), spec, args, None).reason
+    settings(search_provider="none")
+    assert "désactivée" in authorize(ctx(), spec, args, None).reason
     settings(search_provider="tavily", search_api_key=SecretStr("k"))
     assert authorize(ctx(), spec, args, None).verdict == "allow"
     assert authorize(ctx(privacy="local"), spec, args, "allow").verdict == "deny"

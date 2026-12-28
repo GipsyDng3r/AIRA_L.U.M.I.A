@@ -1,5 +1,13 @@
 # Versions
 
+## 0.5.0
+
+- Internet dans les conversations : météo en direct, recherche Web et lecture de pages, sans autre compte que ta clé OpenRouter. Les sources s'affichent sous la réponse.
+- Ta ville, pour la météo, se règle dans « Paramètres » ou se dit dans la conversation.
+- Nouveau fournisseur Mistral. Les questions simples passent d'abord par ta clé Mistral, sinon OpenAI, au choix dans « Modèles IA ».
+- Réponses plus rapides : les modèles ne réfléchissent plus au maximum pour une question simple.
+- L'aperçu des pages s'ouvre à coup sûr, même sur un appareil lent, et la météo présente est disponible pour le compagnon Windows.
+
 ## 0.4.0
 
 - Pages, jeux et prototypes : ORIA crée un fichier complet, que l'application affiche dans un aperçu isolé, et le relit en entier pour le modifier.

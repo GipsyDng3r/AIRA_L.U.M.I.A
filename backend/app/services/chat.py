@@ -6,9 +6,10 @@ import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,7 @@ from app.router.selector import Strategy
 from app.schemas.api import IncognitoIn, MessageIn
 from app.services import images, llm
 from app.services.sse import SseEvent
+from app.services.web import urls_in
 from app.tools.base import INJECTION_NOTICE, ToolContext, ToolSpec, authorize, execute, user_policies, wrap_untrusted
 from app.tools.builtin import BUILTIN
 
@@ -95,7 +97,30 @@ IMAGE_REQUEST = re.compile(
     r"pictures?)\b",
     re.I | re.S,
 )
-MAX_ROUNDS = 5  # appels au modèle pour une même réponse, création de fichiers comprise
+MAX_ROUNDS = 8  # appels au modèle pour une même réponse, recherches et création de fichiers comprises
+WEB_TOOLS = {"weather": {}, "web_search": {"query": "a"}, "web_fetch": {"url": "https://a.fr"}}
+MAX_LOOKUPS = 5  # consultations du Web pour une même réponse
+WEB_PROMPT = (
+    "Tu as accès à Internet : weather donne la météo en direct, web_search cherche sur le Web, web_fetch lit une page "
+    "trouvée ou citée par l'utilisateur. Sers-t'en sans demander la permission dès que la réponse dépend de l'actualité, "
+    "d'un prix, d'un horaire, d'une version ou d'un fait récent, jamais pour une question à laquelle tu sais répondre. "
+    "N'y mets aucune information personnelle inutile. Une ou deux recherches suffisent d'ordinaire. Cite les pages "
+    "utilisées par des liens Markdown. Si ces outils ne te sont pas proposés, le modèle choisi ne sait pas s'en servir : "
+    "conseille le choix automatique, sans prétendre qu'ORIA n'a pas accès à Internet."
+)
+OFFLINE_PROMPT = (
+    "Dans ce mode de confidentialité, tu n'as pas accès à Internet, ni à la météo. Si la question en dépend, dis-le et "
+    "propose une conversation en mode Mémoire."
+)
+# Demande qui a sans doute besoin du Web : un modèle qui sait s'en servir est alors exigé.
+WEB_HINT = re.compile(
+    r"https?://|\b(m[ée]t[ée]o|quel temps|temps (qu'il )?(fait|fera)|"
+    r"(il|va) (pleut|pleuvoir|neige\w*|fait (chaud|froid|beau))|"
+    r"temp[ée]ratures?|pr[ée]visions?|cherche\w*|recherche\w*|internet|google|web|en ligne|actu\w*|news|infos?|"
+    r"aujourd'hui|ce soir|demain|ce week-?end|en ce moment|r[ée]cent\w*|derni[èe]re?s?|prix|tarifs?|cours (de|du)|bourse|"
+    r"scores?|matchs?|classement|r[ée]sultats?|horaires?|ouvert\w*|sorties?|weather|latest|search|today|price)\b",
+    re.I,
+)
 FILE_REQUEST = re.compile(
     r"\b(cr[ée]+\w*|g[ée]n[èeé]r\w*|fai[st]\w*|export\w*|joi[ng]\w*|envoi\w*|donne\w*|pr[ée]par\w*|convert\w*|mets?|"
     r"t[ée]l[ée]charg\w*|r[ée]dig\w*|produi\w*|transform\w*|make|create|generate|export|send)\b.{0,160}"
@@ -165,20 +190,6 @@ async def document_context(
     return "Documents joints à la conversation :\n" + "\n".join(parts), sources, len(docs)
 
 
-async def web_context(user_id: uuid.UUID, conv: Conversation, query: str) -> tuple[str, list[str]]:
-    """Recherche préalable en mode Auto, si l'outil est autorisé sans validation."""
-    ctx = ToolContext(user_id, conv.privacy_mode, "assistant", None, conv.project_id)
-    spec, args = BUILTIN["web_search"], {"query": query[:380]}
-    async with session_maker()() as db:
-        policy = (await user_policies(db, user_id)).get(spec.name)
-    if authorize(ctx, spec, args, policy).verdict != "allow":
-        return "", []
-    output = await execute(ctx, spec, args)
-    if not ctx.known_urls:
-        return "", []
-    return f"Résultats de recherche Web (cite les adresses utilisées) :\n{output}", sorted(ctx.known_urls)
-
-
 def _translate(ev: llm.Event) -> SseEvent | None:
     if isinstance(ev, llm.Routed):
         return "routing", ev.decision.public()
@@ -198,13 +209,24 @@ class Reply:
     files: list[dict[str, Any]] = field(default_factory=list)
     cost: llm.CallCost | None = None
     attempts: list[dict[str, Any]] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)  # pages et services Web consultés
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
             "routing": last.decision.public(), **(self.cost or last.cost).public(), "attempts": self.attempts,
             "finish_reason": last.finish_reason, "suggestion": last.suggestion,
+            "web_sources": self.sources,
         }  # fmt: skip
+
+
+def _lookup_label(tool: str, args: dict[str, Any]) -> str:
+    """Ce qu'ORIA est en train de consulter, en quelques mots."""
+    if tool == "weather":
+        return f"météo {args.get('place') or ''}".strip()[:120]
+    if tool == "web_fetch":
+        return (urlsplit(str(args.get("url", ""))).hostname or "une page")[:120]
+    return str(args.get("query", ""))[:120]
 
 
 def _image_mime(name: str, data: bytes) -> str | None:
@@ -243,7 +265,8 @@ async def _converse(
         reply.cost = painted.cost.plus(reply.cost)
         return painted.data, painted.extension
 
-    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter)
+    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter, call=ctx)
+    tool_ctx.known_urls = {u for m in messages if m.role == "user" for u in urls_in(m.content)}
     async with session_maker()() as db:
         policies = await user_policies(db, ctx.user_id)
     # Une conversation n'a pas de carte de validation : l'outil n'est proposé que s'il est autorisé d'avance.
@@ -251,11 +274,22 @@ async def _converse(
     offered: dict[str, ToolSpec] = {}
 
     def offer(name: str, sample: dict[str, Any], instructions: str) -> bool:
-        if authorize(tool_ctx, BUILTIN[name], sample, policies.get(name)).verdict != "allow":
+        # Une adresse d'exemple ne doit pas passer pour une adresse forgée : seul le réglage de l'outil compte ici.
+        probe = replace(tool_ctx, known_urls={sample.get("url", "")})
+        if authorize(probe, BUILTIN[name], sample, policies.get(name)).verdict != "allow":
             return False
         offered[name] = BUILTIN[name]
-        messages[0].content += "\n\n" + instructions
+        if instructions:
+            messages[0].content += "\n\n" + instructions
         return True
+
+    online = [name for name, sample in WEB_TOOLS.items() if offer(name, sample, "")]
+    if online:
+        messages[0].content += "\n\n" + WEB_PROMPT
+    elif not rules(ctx.privacy).external_tools:
+        messages[0].content += "\n\n" + OFFLINE_PROMPT
+    # Une relance courte (« et à Lyon ? ») garde le sujet de la question précédente.
+    lookup = bool(online) and any(WEB_HINT.search(x) for x in (recent[-2:] if len(prompt) < 60 else [prompt]))
 
     app = bool(APP_REQUEST.search(prompt)) or bool(PAGE_OPEN.search(messages[0].content))
     file_plausible = app or any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
@@ -272,7 +306,8 @@ async def _converse(
     if wanted:
         analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
-    optional = not (wanted or drawing) or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    optional = not (wanted or drawing or lookup) or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    lookups = 0
     for turn in range(MAX_ROUNDS):
         before, sent = reply.text, len(outbox)
         result: llm.Result | None = None
@@ -308,7 +343,22 @@ async def _converse(
             if spec := offered.get(call.name):
                 if call.name == "image_create":
                     yield "painting", {}
-                output = await execute(tool_ctx, spec, call.arguments)
+                seen = len(tool_ctx.sources)
+                if call.name in online:
+                    lookups += 1
+                    if lookups <= MAX_LOOKUPS:
+                        yield "search", {"query": _lookup_label(call.name, call.arguments)}
+                if call.name in online and lookups > MAX_LOOKUPS:
+                    output = "LIMITE ATTEINTE : réponds maintenant avec ce que tu as trouvé, en disant ce qui manque."
+                else:
+                    output = await execute(tool_ctx, spec, call.arguments)
+                for cost in tool_ctx.costs:
+                    reply.cost = cost.plus(reply.cost)
+                tool_ctx.costs.clear()
+                if len(tool_ctx.sources) > seen:
+                    fresh = [u for u in dict.fromkeys(tool_ctx.sources[seen:]) if u not in reply.sources]
+                    reply.sources += fresh
+                    yield "sources", {"urls": fresh}
                 if reply.blocked and reply.blocked.code == "confirmation_budget" and not (reply.files or outbox):
                     raise reply.blocked
             else:
@@ -369,12 +419,6 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
 
     if meta["memories"]:
         yield "memory", {"count": len(meta["memories"])}
-    if conv.operating_mode == "auto" and analysis.needs_search and rules(conv.privacy_mode).external_tools:
-        text, urls = await web_context(user.id, conv, body.content)
-        if text:
-            messages[0].content += "\n\n" + text
-            meta["web_sources"] = urls
-            yield "sources", {"urls": urls}
 
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,

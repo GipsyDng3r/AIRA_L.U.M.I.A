@@ -38,6 +38,9 @@ from app.router.registry import load_models
 from app.router.selector import Constraints, Decision, Strategy, select
 
 MIN_OUTPUT = 256
+SIMPLE = 0.35  # complexité au plus : question courante, traduction, actualité, court texte
+LIGHT = 0.5  # en dessous, une longue réflexion ferait surtout attendre
+SIMPLE_PROVIDERS = ("mistral", "openai")  # ordre du choix automatique
 
 
 @dataclass(slots=True)
@@ -118,6 +121,20 @@ _exhausted: dict[str, float] = {}
 CREDIT_RETRY_SECONDS = 1800
 
 
+def _simple(ctx: CallContext, analysis: Analysis) -> bool:
+    return (
+        ctx.kind == "chat" and ctx.mission_id is None and analysis.complexity <= SIMPLE and not analysis.needs_vision
+        and not analysis.demanding and analysis.expected_output_tokens < 3000 and analysis.input_tokens < 20_000
+    )  # fmt: skip
+
+
+def _effort(model: ModelInfo, analysis: Analysis, strategy: Strategy) -> str | None:
+    """Beaucoup de modèles réfléchissent au maximum par défaut, même pour dire bonjour."""
+    if analysis.demanding or analysis.complexity > (SIMPLE if strategy == Strategy.QUALITY else LIGHT):
+        return None
+    return next((e for e in ("low", "none") if f"effort_{e}" in model.capabilities), None)
+
+
 async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) -> tuple[Decision, list[ModelInfo]]:
     """Choisit un modèle en appliquant la politique de budget de l'utilisateur."""
     async with session_maker()() as db:
@@ -126,6 +143,10 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
         user = await db.get(User, ctx.user_id)
     if user and user.settings.get("prefer_onemin", True):
         constraints.prefer = "onemin"
+    if _simple(ctx, analysis) and not constraints.no_retention:
+        wanted = user.settings.get("simple_provider", "auto") if user else "auto"
+        names = SIMPLE_PROVIDERS if wanted == "auto" else (wanted,)
+        constraints.simple = next((n for n in names if any(m.provider == n for m in models)), None)
     now = time.monotonic()
     empty = {p for p, since in _exhausted.items() if now - since < CREDIT_RETRY_SECONDS}
     if empty and not ctx.forced_model:
@@ -251,7 +272,8 @@ async def run(
             if provider is None:
                 raise ProviderError(model.provider, "auth")
             usable = tools if tools and "tools" in model.capabilities else []
-            request = ChatRequest(model.model_id, messages, usable, allowed, json_mode, policy.no_retention)
+            request = ChatRequest(model.model_id, messages, usable, allowed, json_mode, policy.no_retention,
+                                  _effort(model, analysis, ctx.strategy))
             async with aclosing(provider.stream_chat(request)) as stream:  # type: ignore[type-var]
                 async for ev in stream:
                     if first_token is None:

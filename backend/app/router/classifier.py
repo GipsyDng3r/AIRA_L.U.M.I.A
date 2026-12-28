@@ -47,7 +47,7 @@ _RULES: list[tuple[Task, float, str]] = [
                           r"ne (marche|fonctionne) (pas|plus)|segfault|\w+Error:)"),
     (Task.CODE_REVIEW, 3.2, r"\b(revue de code|code review|analyse\w* (ce|le|mon) code|relis (ce|mon) code|"
                             r"refactor\w*)\b"),
-    (Task.ARCHITECTURE, 3.4, r"\b(architecture|microservices?|conception logicielle|system design|"
+    (Task.ARCHITECTURE, 3.4, r"\b(architectures?|microservices?|conception logicielle|system design|"
                              r"schéma de base de données|scalab\w+)\b"),
     (Task.CODING, 3, r"\b(code[rsz]?|fonction (python|js|javascript|typescript|sql)|implément\w+|script|"
                      r"programme[rs]?|classe python|regex|requête sql|algorithme|composant react|dockerfile)\b"),
@@ -79,6 +79,7 @@ class Analysis:
     needs_tools: bool = False
     needs_reasoning: bool = False
     needs_search: bool = False
+    demanding: bool = False  # vocabulaire qui annonce une réponse fouillée
     needs_code: bool = False
     needs_json: bool = False
     signals: list[str] = field(default_factory=list)
@@ -146,6 +147,7 @@ def classify(
         needs_vision=image_count > 0,
         needs_tools=agentic,
         needs_reasoning=complexity >= 0.7,
+        demanding=hard > 0,
         needs_search=scores[Task.WEB_SEARCH] > 0,
         needs_code=task in CODE_TASKS,
         needs_json=task == Task.STRUCTURED and bool(re.search(r"\bjson\b", prompt, re.I)),

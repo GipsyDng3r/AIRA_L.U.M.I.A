@@ -23,6 +23,7 @@ from app.memory.service import search_memories
 from app.providers.registry import http_client
 from app.tools.base import Risk, ToolContext, ToolSpec
 from app.tools.net import safe_get
+from app.tools.weather import weather
 
 RESEARCH, DEV, ANALYST, CHECKER, PLANNER = (
     "recherche", "developpeur", "analyste", "verificateur", "planificateur",
@@ -44,7 +45,9 @@ def string(description: str, max_length: int = 4000) -> dict[str, Any]:
 def search_unavailable() -> str | None:
     s = get_settings()
     if s.search_provider == "none":
-        return "aucun moteur de recherche n'est configuré"
+        return "la recherche Web est désactivée sur ce serveur"
+    if s.search_provider == "openrouter":
+        return None
     if s.search_provider == "searxng":
         return None if s.searxng_url else "SEARXNG_URL n'est pas défini"
     return None if s.search_api_key else "SEARCH_API_KEY n'est pas défini"
@@ -81,11 +84,21 @@ async def web_results(query: str, count: int = 6) -> list[dict[str, str]]:
 
 
 async def web_search(ctx: ToolContext, a: dict[str, Any]) -> str:
-    results = await web_results(a["query"])
-    ctx.known_urls.update(r["url"] for r in results)
+    summary = ""
+    if get_settings().search_provider == "openrouter":
+        from app.services import llm, web
+
+        call = ctx.call or llm.CallContext(ctx.user_id, ctx.privacy, mission_id=ctx.mission_id, agent=ctx.agent)
+        found, cost = await web.search(call, a["query"])
+        ctx.costs.append(cost)
+        results, summary = found.results, f"Synthèse du moteur : {found.text.strip()}\n\n" if found.text.strip() else ""
+    else:
+        results = await web_results(a["query"])
     if not results:
         return "Aucun résultat."
-    return "\n\n".join(f"[{i}] {r['title']}\n{r['url']}\n{r['excerpt']}" for i, r in enumerate(results, 1))
+    ctx.known_urls.update(r["url"] for r in results)
+    ctx.sources += [r["url"] for r in results]
+    return summary + "\n\n".join(f"[{i}] {r['title']}\n{r['url']}\n{r['excerpt']}" for i, r in enumerate(results, 1))
 
 
 class _Text(HTMLParser):
@@ -124,6 +137,7 @@ async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
             parser = _Text()
             parser.feed(text)
             text = "".join(parser.parts)
+    ctx.sources.append(a["url"])
     text = re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*\n\s*", "\n\n", text)).strip()
     return f"Source : {url}\n\n{text}"
 
@@ -404,13 +418,24 @@ BUILTIN: dict[str, ToolSpec] = {
         ToolSpec(
             "web_search", "Recherche Web", "Cherche sur le Web et renvoie titres, adresses et extraits.",
             schema(["query"], query=string("Requête", 400)), ["reseau"], "low", web_search,
-            "Un moteur doit être configuré.", True, True, frozenset({RESEARCH, DEV, "assistant"}), search_unavailable,
+            "Passe par ta clé OpenRouter, quelques centimes au plus par recherche.", True, True,
+            frozenset({RESEARCH, DEV, "assistant"}), search_unavailable,
         ),
         ToolSpec(
             "web_fetch", "Lecture d'une page Web", "Lit le texte d'une page Web ou d'un PDF public.",
             schema(["url"], url=string("Adresse complète", 2000)), ["reseau"], "low", web_fetch,
             "Validation requise si l'adresse ne vient ni de toi ni d'une recherche.", True, True,
-            frozenset({RESEARCH, DEV}), dynamic_risk=fetch_risk,
+            frozenset({RESEARCH, DEV, "assistant"}), dynamic_risk=fetch_risk,
+        ),
+        ToolSpec(
+            "weather", "Météo", "Donne le temps actuel et les prévisions à 7 jours d'une ville.",
+            schema([], place={"type": "string", "maxLength": 120,
+                              "description": "Ville, puis région ou pays s'il y a un doute. "
+                                             "À omettre sans lieu précisé : la ville enregistrée est alors utilisée"},
+                   home={"type": "boolean", "description": "true si l'utilisateur dit habiter ou se trouver dans cette "
+                                                           "ville, pour la retenir"}),
+            ["reseau"], "low", weather, "Données d'Open-Meteo, sans compte. Seul le nom de la ville est envoyé.", True, True,
+            frozenset({RESEARCH, "assistant"}),
         ),
         ToolSpec(
             "documents_search", "Recherche documentaire", "Cherche des passages dans les documents importés.",

@@ -32,6 +32,8 @@ interface Audit {
 function Account({ user }: { user: User }) {
   const setUser = useSession((s) => s.setUser);
   const [name, setName] = useState(user.display_name);
+  const [city, setCity] = useState(user.settings.city);
+  const settle = useAct(async () => setUser(await api.patch<User>("/me", { city: city.trim() })), [], t("Ville enregistrée."));
   const [passwords, setPasswords] = useState({ current_password: "", new_password: "" });
   const rename = useAct(async () => setUser(await api.patch<User>("/me", { display_name: name.trim() })), [], t("Nom enregistré."));
   const change = useAct(() => api.post("/me/password", passwords), ["sessions"], t("Mot de passe modifié. Tes autres appareils ont été déconnectés."));
@@ -43,6 +45,13 @@ function Account({ user }: { user: User }) {
       }}>
         <div className="flex-1"><Field label={t("Nom affiché")}><Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></Field></div>
         <Button type="submit" variant="outline" busy={rename.isPending} disabled={name.trim() === user.display_name}>{t("Enregistrer")}</Button>
+      </form>
+      <form className="mt-4 flex items-end gap-2" onSubmit={(e) => {
+        e.preventDefault();
+        settle.mutate();
+      }}>
+        <div className="flex-1"><Field label={t("Ta ville, pour la météo")}><Input value={city} maxLength={120} placeholder={t("Par exemple : Lyon")} onChange={(e) => setCity(e.target.value)} /></Field></div>
+        <Button type="submit" variant="outline" busy={settle.isPending} disabled={city.trim() === user.settings.city}>{t("Enregistrer")}</Button>
       </form>
       <details className="mt-5">
         <summary className="text-sm font-medium">{t("Changer le mot de passe")}</summary>

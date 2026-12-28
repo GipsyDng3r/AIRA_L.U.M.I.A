@@ -27,6 +27,22 @@ Crée une clé dans ton compte sur https://app.1min.ai/, puis enregistre-la dans
 
 Écrit d'après [sa documentation](https://docs.1min.ai/docs/api/openai-compatible) et testé avec un service simulé, pas encore avec un vrai compte.
 
+## Mistral, facultatif
+
+Crée une clé sur https://console.mistral.ai/api-keys, puis enregistre-la dans *Modèles IA* (ou `MISTRAL_API_KEY`).
+
+- **Questions simples** : questions courantes, météo, traductions et textes courts passent d'abord par Mistral, sinon par ta clé OpenAI. Le réglage « Questions simples » de *Modèles IA* impose l'un des deux ou coupe cette priorité. Le reste suit l'ordre habituel, et un autre fournisseur prend le relais en cas de panne ou de débit limité.
+- **Données** : Mistral [peut utiliser les échanges pour s'entraîner](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), offre gratuite comprise. Pour refuser, ouvre https://admin.mistral.ai, menu *Privacy*, et désactive *Anonymous improvement data*. ORIA n'utilise jamais Mistral en incognito.
+- **OpenAI** : il faut une clé d'API avec du crédit. Un abonnement ChatGPT n'en fournit pas.
+
+Écrit d'après [sa documentation](https://docs.mistral.ai/api/endpoint/chat) et testé avec un service simulé, pas encore avec un vrai compte.
+
+## Internet
+
+- **Météo** : [Open-Meteo](https://open-meteo.com/), sans compte, pour un usage personnel. Seul le nom de la ville, puis sa position, lui sont envoyés. Les lieux viennent de GeoNames.
+- **Recherche Web** : [l'outil de recherche d'OpenRouter](https://openrouter.ai/docs/guides/features/server-tools/web-search), avec ta clé. Un petit modèle lance la recherche ; il ne reçoit que la requête, jamais la conversation. Le coût confirmé compte dans tes budgets. `SEARCH_PROVIDER` permet de prendre Tavily, Brave ou SearXNG à la place, ou `none` pour couper la recherche.
+- **Lecture d'une page** : ton serveur la télécharge lui-même. En conversation, ORIA ne lit que les adresses que tu as écrites ou qu'une recherche a trouvées.
+
 ## Clés directes, facultatives
 
 | Fournisseur | Où créer la clé | Variable |
@@ -38,6 +54,10 @@ Crée une clé dans ton compte sur https://app.1min.ai/, puis enregistre-la dans
 ## Ollama
 
 Voir « Modèle local » dans [DEPLOYMENT.md](DEPLOYMENT.md). `OLLAMA_BASE_URL` doit désigner une adresse privée, sinon le mode 100 % local refuse de s'activer.
+
+## Temps de réponse
+
+Beaucoup de modèles réfléchissent longuement par défaut. Pour une demande peu complexe, ORIA leur demande une réflexion légère et préfère, chez OpenRouter, les hébergeurs qui répondent vite. Les demandes difficiles gardent la réflexion complète.
 
 ## Coûts
 

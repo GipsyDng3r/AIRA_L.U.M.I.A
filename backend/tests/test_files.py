@@ -12,6 +12,7 @@ from pptx import Presentation
 
 from app.documents.extract import extract
 from app.documents.render import RenderError, clean_name, render
+from app.services.chat import MAX_ROUNDS
 from tests.conftest import event
 from tests.test_chat_privacy import SECRET, everything_stored
 from tests.upstream import Reply
@@ -167,7 +168,7 @@ async def test_file_loop_is_bounded(registry, alice, upstream):
     c = await alice.conversation()
     upstream.default = create("a.txt", "x")
     events = await alice.say(c["id"], "Crée un fichier")
-    assert events[-1][0] == "done" and len(upstream.chats) == 5
+    assert events[-1][0] == "done" and len(upstream.chats) == MAX_ROUNDS
 
 
 async def test_file_request_needs_a_capable_model_but_respects_a_forced_one(registry, alice, upstream):
@@ -184,7 +185,7 @@ async def test_denied_tool_is_not_offered(registry, alice, upstream):
     c = await alice.conversation()
     upstream.queue(create(), Reply("Je ne peux pas."))
     events = await alice.say(c["id"], "Crée un PDF")
-    assert not [e for e, _ in events if e == "file"] and "tools" not in upstream.chats[0][1]
+    assert not [e for e, _ in events if e == "file"] and "file_create" not in str(upstream.chats[0][1].get("tools"))
 
 
 async def test_incognito_file_goes_to_the_device_only(registry, alice, upstream, settings, tmp_path):

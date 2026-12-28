@@ -53,6 +53,8 @@ class ChatRequest:
     json_mode: bool = False
     # Demande au fournisseur, s'il le permet, de ne pas conserver ni réutiliser les données.
     no_retention: bool = False
+    # Réflexion allégée (« low » ou « none »), pour les modèles qui l'acceptent.
+    effort: str | None = None
 
 
 @dataclass(slots=True)

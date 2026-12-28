@@ -5,9 +5,9 @@ import re
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -50,6 +50,7 @@ from app.schemas.api import (
     RouteIn,
 )  # fmt: skip
 from app.services import images
+from app.tools import weather
 from app.tools.base import DEFAULT_POLICY, user_policies
 from app.tools.mcp import all_tools, discover
 
@@ -209,6 +210,15 @@ async def delete_credential(name: str, admin: AdminUser, db: Db) -> None:
         await db.delete(row)
         db.add(AuditLog(user_id=admin.id, action="cle_fournisseur_supprimee", target=name, data={}))
         await db.commit()
+
+
+@router.get("/weather", tags=["outils"])
+async def weather_now(user: CurrentUser, place: Annotated[str, Query(max_length=120)] = "") -> dict[str, Any]:
+    """Temps présent dans une ville, à défaut celle de l'utilisateur. `code` suit la table météo de l'OMM."""
+    wanted = place.strip() or user.settings.get("city") or ""
+    if not wanted:
+        raise weather.UnknownPlace("Aucune ville n'est indiquée.")
+    return await weather.current(wanted)
 
 
 @router.get("/privacy/status", tags=["confidentialité"])

@@ -12,6 +12,8 @@ export interface UserSettings {
   retention_days: number;
   notifications: boolean;
   prefer_onemin: boolean;
+  simple_provider: "auto" | "mistral" | "openai" | "none";
+  city: string;
   image_model: string;
 }
 export interface User {
