@@ -538,7 +538,8 @@ PC_TOOLS: dict[str, ToolSpec] = {
             schema(["name", "parts"], name=string("Nom court de l'objet. Le même nom remplace le brouillon précédent", 60),
                    parts={"type": "array", "minItems": 1, "maxItems": 80, "items": PART},
                    soften={"type": "number", "minimum": 0, "maximum": 10,
-                           "description": "Fond les formes entre elles, pour un personnage ou un animal : 1 à 4. Sinon 0"}),
+                           "description": "Fond les formes entre elles, pour un personnage ou un animal : 1 à 4. Sinon 0"},
+                   separate={"type": "boolean", "description": "true si l'objet doit avoir plusieurs morceaux séparés"}),
             "pc:objets", "Blender n'exécute aucun code écrit par le modèle. Rien n'est enregistré sans ton accord.",
         ),
         pc_tool(

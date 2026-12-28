@@ -394,6 +394,8 @@ async def _converse(
         messages[0].content += "\n\n" + PC_PROMPT.format(folders=folders)
         if "pc_3d_create" in on_pc:
             messages[0].content += "\n\n" + OBJECT_PROMPT
+            # Se représenter un objet dans l'espace dépasse les plus petits modèles.
+            analysis.complexity = max(analysis.complexity, 0.65)
             analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
 
     app = bool(APP_REQUEST.search(prompt)) or bool(PAGE_OPEN.search(messages[0].content))
