@@ -5,7 +5,7 @@ import * as companion from "./companion";
 import { isHush } from "../shared/wake";
 import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
-import { addFolder, clearJournal, cut, removeFolder, settle, setupDevice } from "./device";
+import { addFolder, clearJournal, cut, forget, removeFolder, settle, setupDevice } from "./device";
 import { setupObjects } from "./objects";
 import { setupWindows } from "./windows";
 import { clean, store, stored } from "./store";
@@ -423,6 +423,7 @@ const calls: Calls = {
   addFolder: async () => void (await addFolder()),
   removeFolder: (name) => removeFolder(text(name, 200)),
   clearJournal: () => clearJournal(),
+  forget: (id) => forget(text(id, 100)),
   settings: (patch) => change(patch),
   view: (view) => {
     if (["chat", "missions", "settings"].includes(view)) companion.update({ view });

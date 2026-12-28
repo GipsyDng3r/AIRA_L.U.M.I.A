@@ -16,7 +16,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults: { run: { working-directory: apps/desktop, shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +36,16 @@ jobs:
           if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; exit 1 }
           "ORIA_EXE=$exe" >> $env:GITHUB_ENV
           Get-FileHash $setup.FullName | Format-List
+      # Les vrais programmes, là où l'utilisateur les installe : Aira doit les trouver seule.
+      - name: Blender et OrcaSlicer
+        shell: pwsh
+        run: |
+          choco install blender --no-progress -y
+          Invoke-WebRequest "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.3/OrcaSlicer_Windows_V2.5.3_x64_portable.zip" -OutFile orca.zip
+          Expand-Archive orca.zip "$env:ProgramFiles\OrcaSlicer"
+          Remove-Item orca.zip
+          Get-ChildItem "$env:ProgramFiles\Blender Foundation", "$env:ProgramFiles\OrcaSlicer" | Select-Object Name
+          "ORIA_3D=$env:ProgramFiles\OrcaSlicer" >> $env:GITHUB_ENV
       - run: npm run test:app
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

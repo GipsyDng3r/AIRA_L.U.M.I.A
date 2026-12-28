@@ -83,10 +83,14 @@ async def test_tools_are_offered_only_when_useful(registry, alice, upstream):
     await alice.say(c["id"], "Bonjour", **READY)
     assert not any(n.startswith("pc_") for n in names(upstream.chats[-1][1]))
     await alice.say(c["id"], ASK, **READY)
-    assert {"pc_access", "pc_read", "pc_delete", "pc_open", "pc_launch", "pc_type"} <= names(upstream.chats[-1][1])
+    assert {"pc_access", "pc_read", "pc_delete", "pc_launch", "pc_type"} <= names(upstream.chats[-1][1])
+    assert {"pc_open", "pc_apps", "pc_learn"} <= names(upstream.chats[-1][1])
 
 
-@pytest.mark.parametrize("text", ["ouvre Spotify", "Tu peux lancer le bloc-notes ?", "Tape bonjour dans Word"])
+SOFTWARE = ["ouvre Spotify", "Tu peux lancer le bloc-notes ?", "Tape bonjour dans Word", "Quels softs j'ai ?"]
+
+
+@pytest.mark.parametrize("text", SOFTWARE)
 async def test_programs_and_typing_offer_the_tools(registry, alice, upstream, text):
     c = await alice.conversation()
     await alice.say(c["id"], text, **READY)

@@ -61,7 +61,7 @@ const Message = memo(function Message({ m }: { m: ChatMessage }) {
   );
 });
 
-const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", launch: "Aira voudrait lancer une application", type: "Aira voudrait saisir un texte", object: "Aira voudrait enregistrer cet objet", print: "Aira a préparé cette impression" };
+const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", launch: "Aira voudrait lancer une application", type: "Aira voudrait saisir un texte", learn: "Aira voudrait retenir ceci", object: "Aira voudrait enregistrer cet objet", print: "Aira a préparé cette impression" };
 
 /** Rien ne change sur le PC sans ce clic. Le contenu entier est affiché : c'est lui qu'on autorise. */
 function Permission({ demand: d }: { demand: Demand }) {

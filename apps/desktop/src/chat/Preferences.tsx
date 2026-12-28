@@ -56,6 +56,12 @@ export function Preferences({ state }: { state: State }) {
       ))}
       <button disabled={!s.files || folder.busy} onClick={() => void folder.run(() => oria.call("addFolder"))}>Autoriser un dossier</button>
       {folder.error && <p className="error" role="alert">{folder.error}</p>}
+      {state.notes.length > 0 && (
+        <details className="journal">
+          <summary>Ce qu'Aira a appris de tes logiciels</summary>
+          {state.notes.map((n) => <div key={n.id}><b>{n.app}</b><span>{n.text}</span><button onClick={() => void oria.call("forget", n.id)} aria-label={`Oublier ${n.app}`}>Oublier</button></div>)}
+        </details>
+      )}
       {state.journal.length > 0 && (
         <details className="journal">
           <summary>Ce qu'Aira a ouvert ou changé</summary>
