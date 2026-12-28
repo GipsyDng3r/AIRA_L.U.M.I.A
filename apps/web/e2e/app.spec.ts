@@ -25,7 +25,12 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => page.close());
 
-const go = (name: string) => page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name }).click();
+const go = async (name: string) => {
+  const link = page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name });
+  await link.click();
+  // La page précédente reste affichée un instant : y écrire trop tôt perdrait la saisie.
+  await expect(link).toHaveAttribute("aria-current", "page");
+};
 const ask = async (text: string) => {
   await page.getByLabel("Ta demande").fill(text);
   await page.getByRole("button", { name: "Envoyer" }).click();
