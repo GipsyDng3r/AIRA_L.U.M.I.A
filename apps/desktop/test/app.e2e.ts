@@ -75,9 +75,7 @@ beforeAll(async () => {
   await launch();
 }, 60_000);
 afterAll(async () => {
-  console.log("FERMETURE");
   await app?.close();
-  console.log("FERMEE");
   server?.close();
 }, 20_000);
 
@@ -435,7 +433,6 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
-    console.log(new Date().toISOString(), tool, JSON.stringify(args), "→", (error ?? text)!.slice(0, 300));
     return error ?? text;
   };
   /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */
@@ -477,10 +474,8 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await expect.poll(() => chat.getByText("Ce qu'Aira a appris de tes logiciels").count()).toBe(0);
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
   } finally {
-    console.log("MENAGE");
     // Pas d'invite de commandes ici : ouverte dans la console de la machine d'essai, elle la fige. Voir windows.test.ts.
     ps("Get-Process notepad,msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
-    console.log("RANGE");
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
 }, 240_000);
@@ -517,10 +512,7 @@ it("répond à « Dis Aira »", async () => {
   const badge = avatar.locator("#ear");
   await badge.waitFor({ timeout: 90_000 });
   await avatar.screenshot({ path: join(shots, "ecoute.png"), omitBackground: true });
-  const heard: string[] = [];
-  const spy = setInterval(() => void badge.evaluate((e) => `${e.className} ${e.textContent}`).then((t) => t !== heard.at(-1)?.slice(6) && heard.push(`${String(Date.now() % 100000).padStart(5)} ${t}`), () => {}), 200);
-  if (process.platform === "win32") console.log(execFileSync("powershell", ["-NoProfile", "-Command", "$a=@{}; Get-Process | ForEach-Object { $a[$_.Id]=$_.CPU }; Start-Sleep 4; Get-Process | Select-Object Id,ProcessName,MainWindowTitle,@{n='d';e={$_.CPU-$a[$_.Id]}} | Sort-Object d -Descending | Select-Object -First 14 | Format-Table | Out-String -Width 150"]).toString());
-  await avatar.locator("#ear.hearing").getByText("quel temps").waitFor({ timeout: 20_000 }).finally(() => (clearInterval(spy), console.log("ENTENDU", heard.join(" / "))));
+  await avatar.locator("#ear.hearing").getByText("quel temps").waitFor({ timeout: 20_000 });
   await avatar.screenshot({ path: join(shots, "ecoute-question.png"), omitBackground: true });
   await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps fait-il demain à Toulouse/i);
   await chat.getByText(/quel temps fait-il demain/i).waitFor();
