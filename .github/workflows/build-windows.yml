@@ -46,7 +46,18 @@ jobs:
           Remove-Item orca.zip
           Get-ChildItem "$env:ProgramFiles\Blender Foundation", "$env:ProgramFiles\OrcaSlicer" | Select-Object Name
           "ORIA_3D=$env:ProgramFiles\OrcaSlicer" >> $env:GITHUB_ENV
-      - run: npm run test:app
+      # Dans un fichier : un programme ouvert par l'essai et resté là ne retient pas l'étape.
+      - name: Parcours complet
+        run: |
+          (npm run test:app; echo $? > code.txt) > parcours.txt 2>&1 < /dev/null &
+          for i in $(seq 420); do [ -s code.txt ] && break; sleep 1; done
+          cat parcours.txt
+          if [ ! -s code.txt ]; then
+            echo "Parcours bloqué. Programmes ouverts :"
+            powershell -NoProfile -Command "Get-CimInstance Win32_Process | ForEach-Object { '{0} < {1} {2} {3}' -f \$_.ProcessId, \$_.ParentProcessId, \$_.Name, \$_.CommandLine }" < /dev/null | cut -c1-220
+            exit 1
+          fi
+          exit "$(cat code.txt)"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: captures, path: apps/desktop/test-results, retention-days: 14 }
