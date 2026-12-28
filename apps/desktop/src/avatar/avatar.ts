@@ -20,7 +20,6 @@ const target = { x: 0, y: 0 };
 const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, arm: 0, wave: 0, talk: 0, flap: 0, spin: 0, alert: 0, flip: 1, slide: 0, lean: 0 };
 const rings = { spin: false, alert: false };
 let dock: { side: Side | null; out: boolean } = { side: null, out: false };
-let gesture = 0;
 
 function setMood(next: Mood, ms?: number) {
   window.clearTimeout(moodTimer);
@@ -131,11 +130,9 @@ function frame(now: number) {
   pose.mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? "fermee" : null;
   pose.look.x = ease(pose.look.x, target.x, 0.12);
   pose.look.y = ease(pose.look.y, target.y, 0.12);
-  // Le bras se lève d'abord, puis la main salue. En parlant, elle l'ouvre un peu de temps en temps.
-  if (!current) gesture = 0;
-  else if (Math.random() < 0.012) gesture = gesture ? 0 : 0.16 + Math.random() * 0.22;
+  // Elle décroise les bras, puis salue de la main.
   const waving = now < waveUntil;
-  pose.arm = ease(pose.arm, waving ? 1 : gesture, waving ? 0.16 : 0.09);
+  pose.arm = ease(pose.arm, waving ? 1 : 0, 0.2);
   pose.wave = ease(pose.wave, waving && pose.arm > 0.75 ? 1 : 0, 0.18);
   if (now > nextFlap) {
     flapUntil = now + 900;

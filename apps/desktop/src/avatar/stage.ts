@@ -11,78 +11,63 @@ import sourcilsTristes from "../../../web/src/assets/aira/sourcils-tristes.webp"
 import yeuxClos from "../../../web/src/assets/aira/yeux-clos.webp";
 import yeuxRieurs from "../../../web/src/assets/aira/yeux-rieurs.webp";
 import ailes from "../assets/ailes.webp";
-import pluieLeve from "../assets/pluie-leve.webp";
-import pluieRepos from "../assets/pluie-repos.webp";
+import pluieCoucou from "../assets/pluie-coucou.webp";
 import pluie from "../assets/pluie.webp";
-import robeLeve from "../assets/robe-leve.webp";
-import robeRepos from "../assets/robe-repos.webp";
+import robeCoucou from "../assets/robe-coucou.webp";
 import robe from "../assets/robe.webp";
+import soleilCoucou from "../assets/soleil-coucou.webp";
 import soleil from "../assets/soleil.webp";
 import type { Mood, Outfit } from "../shared/types";
 
 const W = 1024;
 const H = 1536;
 const FACE = 560;
-/** Calques, du fond vers l'avant. Le bras est dessiné deux fois, au repos et levé : il passe de l'un à l'autre en chemin. */
-const [BACK, WINGS, SKIRT, REST, RAISED, BODY, FRONT] = [0, 1, 2, 3, 4, 5, 6];
+/** Calques, du fond vers l'avant. */
+const [BACK, WINGS, BODY, FRONT] = [0, 1, 2, 3];
 
 const vertex = `
 attribute vec2 p; varying vec2 uv;
-uniform mediump int part; uniform float t, split, wave, talk, arm, flap, flip, slide, lean; uniform vec2 look;
-const vec2 shoulder = vec2(612., 384.);
+uniform mediump int part; uniform float t, wave, talk, arm, flap, flip, slide, lean; uniform vec2 look;
 vec2 turn(vec2 q, vec2 c, float a) { q -= c; return c + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); }
 void main() {
   uv = p / vec2(${W}., ${H}.);
   vec2 q = p, o = p;
-  bool ring = part == ${BACK} || part == ${FRONT};
-  if (part == ${REST}) {
-    float fore = smoothstep(-30., 50., dot(p - vec2(664., 585.), vec2(.66, .75)));
-    q = turn(q, vec2(664., 585.), fore * (sin(t * 1.3 - .6) * .035 - min(arm, .5) * 1.7 - talk * .07 * sin(t * 2.6)));
-    q = turn(q, shoulder, -min(arm, .5) * .5 + sin(t * 1.3) * .012);
-    o = shoulder;
-  }
-  if (part == ${RAISED}) {
-    float fore = smoothstep(-30., 40., dot(p - vec2(730., 305.), vec2(.35, -.94)));
-    q = turn(q, vec2(730., 305.), fore * (wave * sin(t * 9.) * .2 + (1. - arm) * .7));
-    q = turn(q, shoulder, (1. - arm) * 1.5 + sin(t * 1.3) * .012);
-    o = shoulder;
-  }
   if (part == ${WINGS}) {
     // Chaque aile tourne autour de sa racine, le bout suit avec du retard.
-    float side = p.x < 525. ? -1. : 1.;
-    vec2 root = vec2(525. + side * 50., 500.);
+    float side = p.x < 528. ? -1. : 1.;
+    vec2 root = vec2(528. + side * 28., 470.);
     float far = length(p - root);
-    float beat = sin(t * 1.15 - far * .0022) * .022 + flap * (sin(t * 10. - far * .004) * .1 - .05);
-    q.x = root.x + (q.x - root.x) * (1. - .03 * sin(t * 1.15 - .5) - flap * .07 * (1. + sin(t * 10. + 1.)));
+    float beat = sin(t * 1.15 - far * .0022) * .02 + flap * (sin(t * 10. - far * .004) * .07 - .03);
+    q.x = root.x + (q.x - root.x) * (1. - .02 * sin(t * 1.15 - .5) - flap * .06 * (1. + sin(t * 10. + 1.)));
     q = turn(q, root, side * beat * smoothstep(0., 260., far));
     o = root;
   }
-  if (!ring) {
+  if (part == ${BODY}) {
+    // En coucou, l'avant-bras salue autour du coude.
+    vec2 elbow = vec2(686., 634.);
+    float fore = smoothstep(-10., 90., dot(p - elbow, vec2(.25, -.97))) * smoothstep(666., 696., p.x) * step(340., p.y) * smoothstep(.4, .5, arm);
+    q = turn(q, elbow, fore * (wave * sin(t * 9.) * .17 + (1. - arm) * .6));
+    // La tête suit la souris et accompagne la parole.
+    float head = 1. - smoothstep(.82, 1.4, length((p - vec2(543., 265.)) / vec2(165., 146.)));
+    head *= 1. - fore;
+    float nod = sin(t * .9) * .013 + look.x * .035 + talk * sin(t * 5.3) * .014;
+    q = mix(q, turn(q, vec2(540., 402.), nod), head);
+    q += head * vec2(look.x * 6., look.y * 5. + talk * sin(t * 7.) * 1.8);
+    // Mèches et rubans.
+    float lock = smoothstep(330., 425., p.y) * (1. - smoothstep(436., 462., p.y)) * smoothstep(425., 442., p.x) * (1. - smoothstep(472., 492., p.x));
+    q.x += lock * (sin(t * 1.7 - .8) * 6. - look.x * 3.);
+    float ribbon = smoothstep(190., 240., p.y) * (1. - smoothstep(275., 310., p.y)) * smoothstep(85., 115., abs(p.x - 543.)) * (1. - fore);
+    q.x += ribbon * sin(t * 2.1 + p.x) * 2.5;
+    // Volants et traîne, d'autant plus libres qu'ils sont loin des jambes.
+    float veil = smoothstep(720., 1150., p.y) * smoothstep(8., 100., abs(p.x - 495.) - 118.);
+    q += veil * vec2(sin(t * 1.25 + p.y * .008) * 11., sin(t * 1.6 + p.x * .01) * 6.);
+  }
+  if (part == ${WINGS} || part == ${BODY}) {
     // Respiration : le buste se soulève, les pieds ne bougent pas.
     float breath = sin(t * 1.7);
-    q.y -= breath * 3.6 * (1. - smoothstep(420., 930., o.y));
-    q.x += (o.x - 545.) * .006 * breath * exp(-pow((o.y - 470.) / 120., 2.)) * (1. - smoothstep(80., 150., abs(o.x - 545.)));
+    q.y -= breath * 3.4 * (1. - smoothstep(450., 960., o.y));
     // Balancement léger du corps entier autour des pieds.
     q.x += sin(t * .62) * 6. * (1. - smoothstep(250., 1410., o.y));
-  }
-  if (part == ${BODY}) {
-    // La tête suit la souris et accompagne la parole.
-    float head = 1. - smoothstep(.8, 1.4, length((p - vec2(512., 232.)) / vec2(175., 140.)));
-    float nod = sin(t * .9) * .013 + look.x * .035 + talk * sin(t * 5.3) * .014;
-    q = mix(q, turn(q, vec2(512., 360.), nod), head);
-    q += head * vec2(look.x * 6., look.y * 5. + talk * sin(t * 7.) * 1.8);
-    // Mèches : la longue à gauche, celle de droite, et les rubans.
-    float lock = smoothstep(265., 385., p.y) * smoothstep(350., 385., p.x) * (1. - smoothstep(425., 455., p.x)) * (1. - smoothstep(390., 420., p.y));
-    q.x += lock * (sin(t * 1.7 - .8) * 7. - look.x * 4.);
-    float ribbon = smoothstep(195., 235., p.y) * (1. - smoothstep(245., 270., p.y)) * smoothstep(100., 125., abs(p.x - 512.));
-    q.x += ribbon * sin(t * 2.1 + p.x) * 2.5;
-  }
-  if (part == ${SKIRT}) {
-    // Volants et voiles, d'autant plus libres qu'ils sont loin des jambes.
-    float low = clamp((p.y - 850.) / 350., 0., 1.);
-    float free = max(1. - smoothstep(-70., -8., p.x - mix(385., 312., low)), smoothstep(8., 70., p.x - mix(645., 685., low)));
-    float veil = smoothstep(max(700., split), 1050., p.y) * free * (1. - smoothstep(1190., 1250., p.y));
-    q += veil * vec2(sin(t * 1.25 + p.y * .008) * 13., sin(t * 1.6 + p.x * .01) * 7.);
   }
   // Rangée au bord de l'écran, elle se penche ; à droite, elle se retourne pour garder la main du côté libre.
   q = turn(q, vec2(${W / 2}., ${H}.), lean);
@@ -92,7 +77,7 @@ void main() {
 
 const fragment = `
 precision highp float;
-varying vec2 uv; uniform sampler2D layer, face; uniform float t, energy, spin, alert, arm, split; uniform mediump int part;
+varying vec2 uv; uniform sampler2D layer, greeting, face; uniform float t, energy, spin, alert, arm; uniform mediump int part;
 
 /** Un anneau de lumière vu de biais : c son centre, r ses demi-axes, a son inclinaison. Sa moitié basse passe devant Aira. */
 vec4 ring(vec2 p, vec2 c, vec2 r, float a, vec3 from, vec3 to, float way) {
@@ -122,22 +107,19 @@ vec4 ring(vec2 p, vec2 c, vec2 r, float a, vec3 from, vec3 to, float way) {
 void main() {
   if (part == ${BACK} || part == ${FRONT}) {
     vec2 p = uv * vec2(${W}., ${H}.);
-    vec4 one = ring(p, vec2(512., 640.), vec2(570., 128. + sin(t * .5) * 12.), .75 + sin(t * .37) * .035, vec3(.3, .62, 1.), vec3(.72, .32, 1.), 1.);
-    vec4 two = ring(p, vec2(518., 596.), vec2(490., 112. + sin(t * .43 + 2.) * 12.), -.53 + sin(t * .41 + 1.) * .035, vec3(.36, .7, 1.), vec3(.95, .42, .92), -1.);
+    vec4 one = ring(p, vec2(512., 650.), vec2(497., 112. + sin(t * .5) * 12.), .75 + sin(t * .37) * .035, vec3(.3, .62, 1.), vec3(.72, .32, 1.), 1.);
+    vec4 two = ring(p, vec2(517., 608.), vec2(428., 99. + sin(t * .43 + 2.) * 12.), -.53 + sin(t * .41 + 1.) * .035, vec3(.36, .7, 1.), vec3(.95, .42, .92), -1.);
     gl_FragColor = one + two * (1. - one.a);
     return;
   }
   vec4 c = texture2D(layer, uv);
-  float y = uv.y * ${H}.;
-  if (part == ${SKIRT}) c *= step(split, y);
   if (part == ${BODY}) {
-    c *= 1. - step(split, y);
-    // Cadrage de la tête : HEAD dans infrastructure/illustrations/expressions.py.
-    vec2 h = (uv * vec2(${W}., ${H}.) - vec2(338.8, 89.96)) / 322.3;
+    // Des bras croisés au coucou : seuls les bras diffèrent d'un dessin à l'autre.
+    c = mix(c, texture2D(greeting, uv), smoothstep(.36, .56, arm));
+    // Cadrage de la tête : HEAD dans infrastructure/illustrations/expressions.py, reporté dans tenues/origine.webp.
+    vec2 h = (uv * vec2(${W}., ${H}.) - vec2(383.6, 126.8)) / 296.4;
     if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(face, h); c = vec4(f.rgb * c.a + c.rgb * (1. - f.a), c.a); }
   }
-  if (part == ${REST}) c *= 1. - smoothstep(.44, .54, arm);
-  if (part == ${RAISED}) c *= smoothstep(.38, .48, arm);
   gl_FragColor = c;
 }`;
 
@@ -151,7 +133,7 @@ export interface Pose {
   /** Bouche pendant la parole ; null quand elle se tait. */
   mouth: Mouth | null;
   look: { x: number; y: number };
-  /** Bras : 0 le long du corps, 1 levé. */
+  /** Bras : 0 croisés, 1 levé. */
   arm: number;
   /** Salut de la main, de 0 à 1. */
   wave: number;
@@ -167,11 +149,11 @@ export interface Pose {
   talk: number;
 }
 
-/** Corps sans le bras gauche, bras au repos, bras levé. Sous `split`, le bras passe devant la tenue. */
-const outfits: Record<Outfit, { images: [string, string, string]; split: number }> = {
-  grise: { images: [robe, robeRepos, robeLeve], split: 545 },
-  soleil: { images: [soleil, robeRepos, robeLeve], split: 700 },
-  pluie: { images: [pluie, pluieRepos, pluieLeve], split: 830 },
+/** Chaque tenue, bras croisés puis en coucou. */
+const outfits: Record<Outfit, [string, string]> = {
+  grise: [robe, robeCoucou],
+  soleil: [soleil, soleilCoucou],
+  pluie: [pluie, pluieCoucou],
 };
 
 const load = async (src: string) => {
@@ -204,7 +186,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
   gl.useProgram(program);
   const at = (name: string) => gl.getUniformLocation(program, name);
   const numbers = ["arm", "wave", "talk", "flap", "spin", "alert", "flip", "slide", "lean"] as const;
-  const u = Object.fromEntries(["t", "look", "energy", "layer", "part", "split", ...numbers].map((name) => [name, at(name)]));
+  const u = Object.fromEntries(["t", "look", "energy", "layer", "part", ...numbers].map((name) => [name, at(name)]));
 
   // Grille de 52 x 78 cases.
   const [cols, rows] = [52, 78];
@@ -234,11 +216,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
   };
   const face = Object.assign(document.createElement("canvas"), { width: FACE, height: FACE });
   const pen = face.getContext("2d")!;
-  texture(0, "layer"); // corps
+  texture(0, "layer"); // corps, bras croisés
   texture(1, "", wings);
   texture(2, "face", face);
-  texture(3, ""); // bras au repos
-  texture(4, ""); // bras levé
+  texture(3, "greeting");
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -251,16 +232,14 @@ export async function createStage(canvas: HTMLCanvasElement) {
   async function wear(outfit: Outfit) {
     if (outfit === worn) return;
     worn = outfit;
-    const { images, split } = outfits[outfit];
-    const [body, rest, raised] = (await Promise.all(images.map(load))) as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
+    const [body, greeting] = (await Promise.all(outfits[outfit].map(load))) as [HTMLImageElement, HTMLImageElement];
     if (worn !== outfit) return; // changée entre-temps
-    for (const [unit, image] of [[0, body], [3, rest], [4, raised]] as const) {
+    for (const [unit, image] of [[0, body], [3, greeting]] as const) {
       gl!.activeTexture(gl!.TEXTURE0 + unit);
       gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image);
     }
-    gl!.uniform1f(u.split!, split);
     smallPen.clearRect(0, 0, small.width, small.height);
-    for (const image of [wings!, body, rest]) smallPen.drawImage(image, 0, 0, small.width, small.height);
+    for (const image of [wings!, body]) smallPen.drawImage(image, 0, 0, small.width, small.height);
     alpha = smallPen.getImageData(0, 0, small.width, small.height).data;
   }
   await wear("grise");
@@ -307,8 +286,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
       for (const name of numbers) gl.uniform1f(u[name]!, pose[name]);
       gl.uniform2f(u.look!, pose.look.x * Math.sign(pose.flip || 1), pose.look.y);
       gl.uniform1f(u.energy!, mood === "pense" ? 1.3 : mood === "desolee" ? 0.3 : 0.7);
-      // Le bras passe derrière le buste et devant la jupe.
-      for (const [part, unit] of [[BACK, 0], [WINGS, 1], [SKIRT, 0], [REST, 3], [RAISED, 4], [BODY, 0], [FRONT, 0]] as const) {
+      for (const [part, unit] of [[BACK, 0], [WINGS, 1], [BODY, 0], [FRONT, 0]] as const) {
         gl.uniform1i(u.part!, part);
         gl.uniform1i(u.layer!, unit);
         gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);

@@ -319,18 +319,19 @@ it("change de tenue avec la météo", async () => {
       await img.decode();
       const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
       pen.drawImage(img, 0, 0);
-      const { data } = pen.getImageData(img.width * 0.58, img.height * 0.32, 12, 12);
+      const { data } = pen.getImageData(img.width * 0.58, img.height * 0.5, 12, 12);
       return data.reduce((sum, v, i) => (i % 4 === 1 ? sum + v : sum), 0) / 144;
     }, `data:image/png;base64,${png.toString("base64")}`);
   };
   await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
-  await expect.poll(() => chest("tenue-robe"), { timeout: 6000 }).toBeLessThan(120);
+  await expect.poll(() => chest("tenue-robe"), { timeout: 6000 }).toBeLessThan(100);
   await chat.getByLabel("Ma ville").fill("Toulouse");
   await chat.getByLabel("Ma ville").press("Enter");
   await chat.getByText("Toulouse, France : 8 °C").waitFor();
-  await expect.poll(() => chest("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(170);
+  await expect.poll(() => chest("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(200);
   await chat.getByLabel("Tenue d'Aira").selectOption("Plage");
-  await expect.poll(() => chest("tenue-plage"), { timeout: 6000 }).toBeLessThan(120);
+  await expect.poll(() => chest("tenue-plage"), { timeout: 6000 }).toBeLessThan(195);
+  expect(await chest("tenue-plage")).toBeGreaterThan(120);
   await chat.getByLabel("Tenue d'Aira").selectOption("Selon la météo");
 }, 30_000);
 
