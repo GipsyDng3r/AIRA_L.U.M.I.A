@@ -18,7 +18,7 @@ export function speakable(markdown: string): string {
 const END = /[.!?…]+["»)]*(?=\s)|\n+/g;
 const LONG = 500;
 
-/** Découpe une réponse au fil de son arrivée, pour qu'ORIA parle avant d'avoir fini d'écrire. */
+/** Découpe une réponse au fil de son arrivée, pour qu'Aira parle avant d'avoir fini d'écrire. */
 export class Reader {
   private read = 0;
   private spoken = 0;

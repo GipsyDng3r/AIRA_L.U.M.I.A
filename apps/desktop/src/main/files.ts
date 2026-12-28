@@ -1,5 +1,5 @@
 /**
- * Fichiers du PC vus par ORIA. Tout chemin commence par le nom d'un dossier autorisé, et son emplacement réel est vérifié à
+ * Fichiers du PC vus par Aira. Tout chemin commence par le nom d'un dossier autorisé, et son emplacement réel est vérifié à
  * chaque accès : un raccourci ou un « .. » ne permet pas d'en sortir. Les fichiers sensibles restent invisibles.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -8,12 +8,12 @@ import { lstat, mkdir, open, readdir, readFile, realpath, rename, stat } from "n
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import type { Folder } from "../shared/types";
 
-/** Refus expliqué à ORIA, et par elle à l'utilisateur. */
+/** Refus expliqué à Aira, et par elle à l'utilisateur. */
 export class Refused extends Error {}
 
 const MAX_FILE = 10 * 1024 * 1024;
 const TEXT = /\.(txt|md|markdown|csv|tsv|json|xml|ya?ml|ini|log|html?|css|srt|rtf|tex|py|ts|tsx|jsx|sql|ics|vcf)$/i;
-/** Ce qui s'exécute ou change Windows d'un double-clic : ORIA ne l'écrit pas, et ne renomme rien ainsi. */
+/** Ce qui s'exécute ou change Windows d'un double-clic : Aira ne l'écrit pas, et ne renomme rien ainsi. */
 const RUNNABLE = /\.(exe|com|scr|pif|bat|cmd|ps1|psm1|vbs?|vbe|jse?|wsf|wsh|hta|msi|msix|appx|reg|lnk|url|scf|inf|cpl|dll|sys|jar|application|settingcontent-ms|library-ms|search-ms|chm|iso|img|vhdx?|xll|docm|xlsm|pptm|dotm|xltm)$/i;
 
 const SENSITIVE = [
@@ -57,12 +57,12 @@ export async function checkFolder(path: string, forbidden: { home: string; close
 export interface Place {
   /** Emplacement réel sur le PC. */
   real: string;
-  /** Chemin tel qu'ORIA le connaît. */
+  /** Chemin tel qu'Aira le connaît. */
   shown: string;
   root: string;
 }
 
-/** Retrouve l'emplacement réel d'un chemin d'ORIA. `fresh` : le dernier élément peut ne pas exister encore. */
+/** Retrouve l'emplacement réel d'un chemin d'Aira. `fresh` : le dernier élément peut ne pas exister encore. */
 export async function locate(folders: readonly Folder[], path: string, fresh = false): Promise<Place> {
   const parts = path.replaceAll("\\", "/").split("/").filter((p) => p && p !== ".");
   const folder = folders.find((f) => f.name.toLowerCase() === parts[0]?.toLowerCase());
@@ -97,7 +97,7 @@ export async function locate(folders: readonly Folder[], path: string, fresh = f
   }
   if (!inside(root, real)) throw new Refused(`« ${path} » mène hors du dossier autorisé.`);
   const way = relative(root, real).split(sep).filter(Boolean);
-  if ([...rest, ...way].some(isSensitive)) throw new Refused(`« ${path} » est protégé : ORIA n'ouvre pas les mots de passe, les clés ni les données des navigateurs.`);
+  if ([...rest, ...way].some(isSensitive)) throw new Refused(`« ${path} » est protégé : Aira n'ouvre pas les mots de passe, les clés ni les données des navigateurs.`);
   return { real, root, shown: [folder.name, ...way].join("/") };
 }
 
@@ -196,7 +196,7 @@ export async function planWrite(folders: readonly Folder[], path: string, conten
   const place = await locate(folders, path, true);
   const { real, shown } = place;
   if (real === place.root) throw new Refused("Donne aussi un nom de fichier.");
-  if (!extname(real) || RUNNABLE.test(real)) throw new Refused("ORIA n'écrit que des fichiers texte, avec leur extension, jamais un programme ou un script Windows.");
+  if (!extname(real) || RUNNABLE.test(real)) throw new Refused("Aira n'écrit que des fichiers texte, avec leur extension, jamais un programme ou un script Windows.");
   if (/\.(docx?|xlsx?|pptx?|pdf|odt|ods|zip|7z|rar|png|jpe?g|gif|webp|mp[34]|mkv|avi)$/i.test(real))
     throw new Refused("Ce format n'est pas du texte. Crée le fichier avec file_create : l'utilisateur pourra l'enregistrer depuis la bulle.");
   const old = await readFile(real).catch((e: NodeJS.ErrnoException) => {
@@ -234,7 +234,7 @@ export async function planMove(folders: readonly Folder[], path: string, to: str
   const info = await stat(from.real);
   if (info.isDirectory() && inside(from.real, target.real)) throw new Refused("Un dossier ne se déplace pas dans lui-même.");
   if (extname(from.real).toLowerCase() !== extname(target.real).toLowerCase() && RUNNABLE.test(target.real))
-    throw new Refused("ORIA ne transforme pas un fichier en programme.");
+    throw new Refused("Aira ne transforme pas un fichier en programme.");
   const free = async () => {
     // « Photo.jpg » en « photo.jpg » : pour Windows, la place est déjà prise par le fichier lui-même.
     if (from.real.toLowerCase() === target.real.toLowerCase() && from.real !== target.real) return;
@@ -248,7 +248,7 @@ export async function planMove(folders: readonly Folder[], path: string, to: str
       await free();
       await mkdir(dirname(target.real), { recursive: true });
       await rename(from.real, target.real).catch((e: NodeJS.ErrnoException) => {
-        throw new Refused(e.code === "EXDEV" ? "ORIA ne déplace pas un fichier d'un disque à l'autre." : `Le déplacement a échoué : un programme utilise peut-être « ${from.shown} ».`);
+        throw new Refused(e.code === "EXDEV" ? "Aira ne déplace pas un fichier d'un disque à l'autre." : `Le déplacement a échoué : un programme utilise peut-être « ${from.shown} ».`);
       });
       return `Déplacé : ${from.shown} vers ${target.shown}`;
     },

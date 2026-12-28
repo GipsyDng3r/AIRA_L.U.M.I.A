@@ -3,7 +3,7 @@ name: Compagnon Windows
 
 on:
   push:
-    paths: ["apps/desktop/**", "apps/web/src/assets/oria/**", ".github/workflows/build-windows.yml"]
+    paths: ["apps/desktop/**", "apps/web/src/assets/aira/**", ".github/workflows/build-windows.yml"]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +30,9 @@ jobs:
       - name: Installer
         shell: pwsh
         run: |
-          $setup = Get-ChildItem release/ORIA-Setup-*.exe
+          $setup = Get-ChildItem release/Aira-Setup-*.exe
           Start-Process -Wait $setup.FullName /S
-          $exe = "$env:LOCALAPPDATA\Programs\oria-desktop\ORIA.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\oria-desktop\Aira.exe"
           if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; exit 1 }
           "ORIA_EXE=$exe" >> $env:GITHUB_ENV
           Get-FileHash $setup.FullName | Format-List
@@ -41,4 +41,4 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: captures, path: apps/desktop/test-results, retention-days: 14 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: oria-windows, path: apps/desktop/release/ORIA-Setup-*.exe, retention-days: 14, compression-level: 0 }
+        with: { name: oria-windows, path: apps/desktop/release/Aira-Setup-*.exe, retention-days: 14, compression-level: 0 }

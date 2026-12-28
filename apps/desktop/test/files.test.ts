@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -94,6 +94,12 @@ describe("changements", () => {
 
 it("refuse d'autoriser un dossier trop large ou sensible", async () => {
   const forbidden = { home: homedir(), closed: [bin] };
-  await expect(checkFolder(docs, forbidden)).resolves.toBe(docs);
+  // Pas dans le dossier temporaire : sous Windows, il est dans AppData, qui reste fermé.
+  const own = realpathSync(mkdtempSync(join(homedir(), "essai-")));
+  try {
+    await expect(checkFolder(own, forbidden)).resolves.toBe(own);
+  } finally {
+    rmSync(own, { recursive: true });
+  }
   for (const path of [homedir(), join(base, "..", "..", "..", "..", "..", ".."), bin, base, join(docs, ".ssh")]) await expect(checkFolder(path, forbidden), path).rejects.toThrow();
 });

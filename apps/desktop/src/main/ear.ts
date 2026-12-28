@@ -1,4 +1,4 @@
-/** Oreille d'ORIA, dans un processus à part : le son du micro est lu sur le PC, n'est pas gardé et n'en sort pas. */
+/** Oreille d'Aira, dans un processus à part : le son du micro est lu sur le PC, n'est pas gardé et n'en sort pas. */
 import { OnlineRecognizer } from "sherpa-onnx-node";
 import { afterCall } from "../shared/wake";
 

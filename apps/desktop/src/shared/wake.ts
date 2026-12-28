@@ -1,5 +1,14 @@
-/** Reconnaît « Dis ORIA » dans ce que le modèle d'écoute a transcrit, avec les orthographes qu'il lui donne. « Il a dit… » n'est pas un appel. */
-const CALL = /(?<![a-z])(?<!\b(?:a|ai|as|ont|avait|avais|il|elle|on|lui|me|te) )(?:d(?:i(?:s(?:ent)?|t(?:es)?|x)?)?[\s,.'’-]*[sz]?|(?:he|hey|eh|ok|okay|salut|bonjour|coucou)[\s,.!-]+)h?oria(?![a-z])/;
+/**
+ * Reconnaît « Dis Aira » dans ce que le modèle d'écoute a transcrit. Il ne connaît pas ce prénom et l'écrit « Dit RA », « Disera »
+ * ou « Dira ». Les graphies qui sont aussi des mots ne comptent qu'en début de phrase, et « il a dit… » n'est pas un appel.
+ */
+const NAME = "h?(?:a[aiy]?|e[iy]?|i)rr?a|ra|r(?=[ ,.]|$)";
+const CALL = new RegExp(
+  "(?<![a-z])(?:" +
+    `(?<!\\b(?:a|ai|as|ont|avait|avais|il|elle|on|lui|me|te|qui) )(?:di(?:sent|tes|ts|s|t|x|z)[\\s,.'’-]*[sz]?|(?:he|hey|eh|ok|okay|salut|bonjour|coucou)[\\s,.!-]+)(?:${NAME})|` +
+    `(?<=^\\s*|[.,;:!?…]\\s*)(?:d['’ ]?h?i(?:er?a?|[dv]e)?r?ra|dia(?=[ ,])|dire(?=,)|diserent|et (?:${NAME}))` +
+    ")(?![a-z]|-t)",
+);
 
 /** Sans accents ni majuscules, mais de même longueur : les positions restent justes. */
 const plain = (text: string) => Array.from(text, (c) => (c.length === 1 ? (c.normalize("NFD")[0] ?? c).toLowerCase().slice(0, 1) : c)).join("");

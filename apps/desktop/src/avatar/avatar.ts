@@ -17,10 +17,9 @@ let mood: Mood = "calme";
 let moodTimer = 0;
 let waveUntil = 0;
 const target = { x: 0, y: 0 };
-const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, arm: 0, wave: 0, talk: 0, spin: 0, alert: 0, flip: 1, slide: 0, lean: 0 };
+const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, arm: 0, wave: 0, talk: 0, flap: 0, spin: 0, alert: 0, flip: 1, slide: 0, lean: 0 };
 const rings = { spin: false, alert: false };
 let dock: { side: Side | null; out: boolean } = { side: null, out: false };
-let gesture = 0;
 
 function setMood(next: Mood, ms?: number) {
   window.clearTimeout(moodTimer);
@@ -78,6 +77,15 @@ function hearing(text: string | null) {
   });
 }
 
+const bubble = document.querySelector<HTMLElement>("#quip")!;
+let quipTimer = 0;
+function quip(text: string) {
+  bubble.textContent = text;
+  bubble.classList.add("on");
+  window.clearTimeout(quipTimer);
+  quipTimer = window.setTimeout(() => bubble.classList.remove("on"), 3600);
+}
+
 oria.onAvatar((e) => {
   if (e.type === "mood") setMood(e.mood, e.ms);
   else if (e.type === "speech") say(e.samples, e.rate);
@@ -86,8 +94,10 @@ oria.onAvatar((e) => {
   else if (e.type === "spin" || e.type === "alert") rings[e.type] = e.on;
   else if (e.type === "dock") {
     dock = e;
-    badge.classList.toggle("left", e.side === "left");
-    badge.classList.toggle("right", e.side === "right");
+    for (const pill of [badge, bubble]) {
+      pill.classList.toggle("left", e.side === "left");
+      pill.classList.toggle("right", e.side === "right");
+    }
   } else if (e.type === "outfit") void stage.wear(e.outfit);
   else if (e.type === "mic") {
     if (!e.on) hearing(null);
@@ -95,12 +105,16 @@ oria.onAvatar((e) => {
   } else if (e.type === "hearing") hearing(e.text);
   else if (e.type === "wave") {
     waveUntil = performance.now() + 2600;
+    if (e.text) quip(e.text);
     setMood("joie", 1600);
   }
 });
 
 // --- Boucle d'animation, à 30 images par seconde pour ménager le PC ---------
 let nextBlink = 2000;
+/** De temps en temps, elle ébroue ses ailes. */
+let nextFlap = 8000;
+let flapUntil = 0;
 let previous = 0;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const ease = (from: number, to: number, share: number) => from + (to - from) * share;
@@ -116,12 +130,15 @@ function frame(now: number) {
   pose.mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? "fermee" : null;
   pose.look.x = ease(pose.look.x, target.x, 0.12);
   pose.look.y = ease(pose.look.y, target.y, 0.12);
-  // Le bras se lève d'abord, puis la main salue. En parlant, elle l'ouvre un peu de temps en temps.
-  if (!current) gesture = 0;
-  else if (Math.random() < 0.012) gesture = gesture ? 0 : 0.16 + Math.random() * 0.22;
+  // Elle décroise les bras, puis salue de la main.
   const waving = now < waveUntil;
-  pose.arm = ease(pose.arm, waving ? 1 : gesture, waving ? 0.16 : 0.09);
+  pose.arm = ease(pose.arm, waving ? 1 : 0, 0.2);
   pose.wave = ease(pose.wave, waving && pose.arm > 0.75 ? 1 : 0, 0.18);
+  if (now > nextFlap) {
+    flapUntil = now + 900;
+    nextFlap = now + 14_000 + Math.random() * 26_000;
+  }
+  pose.flap = ease(pose.flap, waving || now < flapUntil ? 1 : 0, 0.12);
   pose.spin = ease(pose.spin, rings.spin ? 1 : 0, 0.1);
   pose.alert = ease(pose.alert, rings.alert ? 1 : 0, 0.1);
   const { side, out } = dock;
@@ -163,7 +180,10 @@ canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   void oria.call("menu");
 });
-canvas.addEventListener("dblclick", () => setMood("joie", 1600));
+canvas.addEventListener("dblclick", () => {
+  setMood("joie", 1600);
+  flapUntil = performance.now() + 1200;
+});
 
 // --- Fichiers déposés sur elle ----------------------------------------------
 window.addEventListener("dragover", (e) => {

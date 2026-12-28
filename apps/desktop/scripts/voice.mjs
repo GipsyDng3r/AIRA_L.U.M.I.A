@@ -1,4 +1,4 @@
-/** Télécharge la voix d'ORIA (Supertonic 3, environ 130 Mo) et vérifie son empreinte. */
+/** Télécharge la voix d'Aira (Supertonic 3, environ 130 Mo) et vérifie son empreinte. */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

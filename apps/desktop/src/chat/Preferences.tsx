@@ -28,7 +28,7 @@ export function Preferences({ state }: { state: State }) {
     <div className="page top">
       <h2>Voix</h2>
       {check("voice", "Lire les réponses à voix haute")}
-      <label className="line"><span>Voix d'ORIA</span>
+      <label className="line"><span>Voix d'Aira</span>
         <select value={s.speaker} onChange={(e) => set({ speaker: Number(e.target.value) })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
       </label>
       <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>
@@ -37,20 +37,20 @@ export function Preferences({ state }: { state: State }) {
       {state.voiceError && <p className="error">{state.voiceError}</p>}
 
       <h2>Écoute</h2>
-      {check("listen", "Répondre quand je dis « Dis ORIA »")}
+      {check("listen", "Répondre quand je dis « Dis Aira »")}
       {ear.status === "download" && <p role="status">Installation de l'écoute : {ear.progress} %</p>}
       {ear.status === "start" && <p role="status">Ouverture du micro…</p>}
       {ear.status === "error" && <p className="error">{ear.message}</p>}
       <p>
         {s.listen
-          ? "Un micro reste affiché aux pieds d'ORIA tant qu'elle écoute. Le son est lu sur ce PC et n'est pas gardé. Seule la question qui suit « Dis ORIA » part vers ton serveur."
+          ? "Un micro reste affiché aux pieds d'Aira tant qu'elle écoute. Le son est lu sur ce PC et n'est pas gardé. Seule la question qui suit « Dis Aira » part vers ton serveur."
           : "Le micro est coupé. La première activation télécharge 57 Mo."}
       </p>
 
       <h2>Fichiers du PC</h2>
-      {check("files", "Laisser ORIA demander des fichiers")}
+      {check("files", "Laisser Aira demander des fichiers")}
       {s.files && state.phase === "ready" && !state.deviceReady && <p>Ton serveur doit d'abord être mis à jour pour utiliser cette fonction.</p>}
-      <p>ORIA n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier quoi que ce soit. Ce qu'elle lit est envoyé au modèle qui répond.</p>
+      <p>Aira n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier quoi que ce soit. Ce qu'elle lit est envoyé au modèle qui répond.</p>
       {state.folders.map((f) => (
         <div className="line" key={f.name}><span className="folder"><b>{f.name}</b><small>{f.path}</small></span><button onClick={() => void oria.call("removeFolder", f.name)} aria-label={`Retirer ${f.name}`}>Retirer</button></div>
       ))}
@@ -58,15 +58,15 @@ export function Preferences({ state }: { state: State }) {
       {folder.error && <p className="error" role="alert">{folder.error}</p>}
       {state.journal.length > 0 && (
         <details className="journal">
-          <summary>Ce qu'ORIA a ouvert ou changé</summary>
+          <summary>Ce qu'Aira a ouvert ou changé</summary>
           {state.journal.map((j, i) => <div key={state.journal.length - i}><b>{j.action}{!j.ok && " refusée"}</b><span>{j.path}</span><small>{new Date(j.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</small></div>)}
           <button onClick={() => void oria.call("clearJournal")}>Effacer la liste</button>
         </details>
       )}
 
       <h2>Tenue</h2>
-      <label className="line"><span>Tenue d'ORIA</span>
-        <select value={s.outfit} onChange={(e) => set({ outfit: e.target.value as Settings["outfit"] })}><option value="auto">Selon la météo</option><option value="soleil">Plage</option><option value="grise">Manteau</option><option value="pluie">Pull et bottes</option></select>
+      <label className="line"><span>Tenue d'Aira</span>
+        <select value={s.outfit} onChange={(e) => set({ outfit: e.target.value as Settings["outfit"] })}><option value="auto">Selon la météo</option><option value="soleil">Plage</option><option value="grise">Robe</option><option value="pluie">Pull et bottes</option></select>
       </label>
       {s.outfit === "auto" && (
         <>
@@ -78,7 +78,7 @@ export function Preferences({ state }: { state: State }) {
       )}
 
       <h2>Présence</h2>
-      <label className="line"><span>Taille d'ORIA</span>
+      <label className="line"><span>Taille d'Aira</span>
         <select value={s.size} onChange={(e) => set({ size: e.target.value as Settings["size"] })}><option value="petite">Petite</option><option value="moyenne">Moyenne</option><option value="grande">Grande</option></select>
       </label>
       <div className="line"><span>Raccourci</span>
@@ -95,11 +95,11 @@ export function Preferences({ state }: { state: State }) {
           }}
         >{recording ? "Appuie sur les touches…" : pretty(s.shortcut)}</button>
       </div>
-      <p>Pousse ORIA contre le bord gauche ou droit de l'écran pour la ranger. Un clic la fait revenir.</p>
+      <p>Pousse Aira contre le bord gauche ou droit de l'écran pour la ranger. Un clic la fait revenir.</p>
       {state.shortcutFailed && <p className="error">Ce raccourci est déjà pris par une autre application. Choisis-en un autre.</p>}
       {check("notifications", "Me prévenir quand une mission avance")}
       {check("hello", "Rangée au bord, faire coucou de temps en temps")}
-      {check("autostart", "Lancer ORIA au démarrage de Windows")}
+      {check("autostart", "Lancer Aira au démarrage de Windows")}
 
       {state.server && (
         <>
@@ -108,7 +108,7 @@ export function Preferences({ state }: { state: State }) {
           {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => oria.call("logout"))}>Se déconnecter</button>}
         </>
       )}
-      <small className="note">Compagnon ORIA {state.version}. La voix est calculée sur ce PC avec Supertonic 3, et l'écoute avec Kroko ASR.</small>
+      <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix est calculée sur ce PC avec Supertonic 3, et l'écoute avec Kroko ASR.</small>
     </div>
   );
 }

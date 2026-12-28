@@ -25,7 +25,7 @@ function start(): UtilityProcess | null {
     onError("La voix est absente de cette installation.");
     return null;
   }
-  const made = (child = utilityProcess.fork(join(__dirname, "voice.cjs"), [], { cwd: folder(), serviceName: "Voix d'ORIA" }));
+  const made = (child = utilityProcess.fork(join(__dirname, "voice.cjs"), [], { cwd: folder(), serviceName: "Voix d'Aira" }));
   made.on("message", (m: VoiceReply) => {
     if ("error" in m) onError("La voix n'a pas pu démarrer sur ce PC. Les réponses restent affichées.");
     else if (m.turn === turn) {
