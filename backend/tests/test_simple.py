@@ -1,13 +1,24 @@
 """Questions simples : fournisseur réservé (Mistral ou OpenAI) et réflexion allégée."""
 
 import asyncio
+import time
 import uuid
 
 import pytest
 from pydantic import SecretStr
 
 from app.database.session import session_maker
-from app.providers.base import ChatMessage, ChatRequest, ConnectionTimer, ModelInfo, TextDelta, ToolCall, ToolDefinition
+from app.providers.base import (
+    ChatMessage,
+    ChatRequest,
+    ConnectionTimer,
+    ModelInfo,
+    ProviderError,
+    TextDelta,
+    ToolCall,
+    ToolDefinition,
+    raise_for_status,
+)
 from app.providers.openai_compatible import MistralProvider, OneMinProvider, OpenAIProvider, OpenRouterProvider, _text
 from app.router.classifier import classify
 from app.router.registry import refresh_registry
@@ -181,3 +192,46 @@ async def test_a_slow_connection_is_logged(capfd, monkeypatch):
     assert "connexion_lente" not in capfd.readouterr().out
     await timer("connection.connect_tcp.failed", {})
     assert "connexion_lente" in capfd.readouterr().out
+
+
+async def test_every_provider_is_tried_before_giving_up(mistral, alice, upstream, settings):
+    settings(anthropic_api_key=SecretStr("cle"))
+    async with session_maker()() as db:
+        await refresh_registry(db)
+    c = await alice.conversation()
+    upstream.queue(Reply(status=402), Reply(status=503), Reply(status=401), Reply("Me voilà."))
+    done = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]
+    assert {a["model"].split(":")[0] for a in done["attempts"]} == {"mistral", "onemin", "openrouter", "anthropic"}
+    llm.retry_credits()
+    upstream.queue(*[Reply(status=401)] * 4)
+    error = event(await alice.say(c["id"], "Bonjour"), "error")
+    assert error["message"].startswith("Aucun fournisseur") and "1minAI" in error["message"]
+
+
+TIER = '{"error": {"message": "This model is not available in your subscription tier", "code": 403}}'
+
+
+async def test_a_model_refused_to_this_account_is_replaced(registry, alice, upstream):
+    c = await alice.conversation()
+    upstream.queue(Reply(status=403, body=TIER), "Me voilà.")
+    refused, used = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]["attempts"]
+    vendor = llm.publisher(refused["model"])
+    assert used["model"].startswith("openrouter:") and not used["model"].startswith(vendor)
+    again = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]["attempts"]
+    assert len(again) == 1 and not again[0]["model"].startswith(vendor)
+    # Un budget OpenRouter épuisé concerne tout le compte.
+    budget = '{"error": {"code": 403, "metadata": {"limit_source": "openrouter_key_limit"}}}'
+    with pytest.raises(ProviderError) as spent:
+        raise_for_status("openrouter", 403, budget)
+    assert spent.value.kind == "credits"
+
+
+async def test_providers_set_aside_remain_a_last_resort(mistral, alice, upstream, monkeypatch):
+    now = time.monotonic()
+    monkeypatch.setattr(llm, "_down", {"onemin": now})
+    monkeypatch.setattr(llm, "_exhausted", {"mistral": now})
+    c = await alice.conversation()
+    upstream.queue(Reply(status=401), Reply(status=402), "Rétabli.", "Rétabli.")
+    done = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]
+    assert done["attempts"][0]["model"].startswith("openrouter:")
+    assert not done["routing"]["model"].startswith("openrouter:")

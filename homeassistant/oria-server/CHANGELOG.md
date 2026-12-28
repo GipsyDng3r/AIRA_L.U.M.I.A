@@ -2,6 +2,9 @@
 
 ## 0.8.2
 
+- Quand un éditeur refuse un modèle à travers OpenRouter, par exemple Mistral avec une offre gratuite, Aira passe à un modèle d'un autre éditeur. Avant, elle affichait à tort « clé absente ou refusée » et s'arrêtait.
+- Quand plusieurs fournisseurs sont hors service (clé refusée, crédit épuisé, panne), Aira essaie tous les autres avant de renoncer. Avant, elle s'arrêtait au troisième échec, même s'il restait un fournisseur en état de répondre.
+- Si aucun ne répond, le message donne la raison pour chacun.
 - Si la liste des modèles ne peut pas être lue, au démarrage par exemple, Aira réessaie après une minute puis de plus en plus rarement. Avant, elle attendait six heures.
 - Le journal indique pourquoi un fournisseur n'a pas répondu à cette lecture.
 

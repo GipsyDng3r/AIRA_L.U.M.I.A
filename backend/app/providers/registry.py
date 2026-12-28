@@ -29,7 +29,7 @@ def http_client() -> httpx.AsyncClient:
     global _client
     if _client is None:
         _client = httpx.AsyncClient(
-            timeout=httpx.Timeout(get_settings().provider_timeout_seconds, connect=10),
+            timeout=httpx.Timeout(get_settings().provider_timeout_seconds, connect=6),
             # Une connexion gardée ouverte évite une nouvelle négociation TLS à chaque message.
             limits=httpx.Limits(max_connections=50, keepalive_expiry=120),
         )

@@ -130,7 +130,7 @@ class ModelInfo:
         return self.input_price * input_tokens + self.output_price * output_tokens
 
 
-ErrorKind = Literal["auth", "rate_limit", "context", "refusal", "unavailable", "bad_request", "credits", "slow"]
+ErrorKind = Literal["auth", "rate_limit", "context", "refusal", "unavailable", "bad_request", "credits", "slow", "forbidden"]
 
 
 class ProviderError(Exception):
@@ -155,6 +155,7 @@ class ProviderError(Exception):
             "refusal": "Le modèle a refusé de répondre.",
             "unavailable": "Le fournisseur est injoignable ou indisponible.",
             "bad_request": "Le fournisseur a rejeté la requête.",
+            "forbidden": "Ce modèle est refusé pour ce compte (offre, réglage ou clé d'un éditeur).",
             "slow": "Le modèle tardait trop à répondre.",
             "credits": "Ce compte n'a plus de crédit, ou aucune offre n'y est activée.",
         }[self.kind]
@@ -166,6 +167,10 @@ def raise_for_status(provider: str, status: int, body: str = "") -> None:
     lowered = body.lower()
     if status == 402 or "credit balance" in lowered or "insufficient_quota" in lowered:
         kind: ErrorKind = "credits"
+    elif status == 403 and provider == "openrouter":
+        # OpenRouter répond 403 pour un budget épuisé, mais aussi quand un seul éditeur refuse : par exemple si une clé
+        # personnelle de cet éditeur est enregistrée chez OpenRouter avec une offre qui ne suffit pas.
+        kind = "credits" if "limit_source" in lowered or "limit exceeded" in lowered else "forbidden"
     elif status in (401, 403):
         kind = "auth"
     elif status == 429:

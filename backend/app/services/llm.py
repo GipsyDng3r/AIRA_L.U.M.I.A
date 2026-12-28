@@ -34,13 +34,15 @@ from app.providers.base import (
 )
 from app.providers.registry import get_providers
 from app.router.classifier import Analysis, estimate_tokens
-from app.router.escalation import MAX_ESCALATIONS, assess, escalate
+from app.router.escalation import MAX_ESCALATIONS, MAX_OUTAGES, assess, escalate, provider_wide, publisher
 from app.router.registry import load_models
 from app.router.selector import Constraints, Decision, Strategy, select
 
 MIN_OUTPUT = 256
 SIMPLE = 0.35  # complexité au plus : question courante, traduction, actualité, court texte
 LIGHT = 0.6  # code courant compris : en dessous, une longue réflexion ferait surtout attendre
+PROVIDER_NAMES = {"openrouter": "OpenRouter", "onemin": "1minAI", "mistral": "Mistral", "openai": "OpenAI",
+                  "anthropic": "Anthropic", "gemini": "Gemini", "ollama": "Ollama"}  # fmt: skip
 SIMPLE_PROVIDERS = ("mistral", "openai")  # ordre du choix automatique
 
 
@@ -123,12 +125,15 @@ CREDIT_RETRY_SECONDS = 3 * 3600
 # Même principe après une panne, mais brièvement. OpenRouter n'est pas concerné : il réunit des hébergeurs indépendants.
 _down: dict[str, float] = {}
 DOWN_RETRY_SECONDS = 300
+# Modèles d'un éditeur refusés pour ce compte, par début d'identifiant.
+_refused: dict[str, float] = {}
 
 
 def retry_credits() -> None:
     """L'utilisateur vient de changer une clé ou d'actualiser ses modèles : chaque fournisseur mérite un nouvel essai."""
     _exhausted.clear()
     _down.clear()
+    _refused.clear()
 
 
 # Secondes de silence acceptées : question simple, demande plus lourde, stratégie « Qualité maximale ».
@@ -150,7 +155,7 @@ def _patience(
     """Secondes de silence complet acceptées avant de passer le relais, ou None pour attendre sans limite."""
     if (
         ctx.kind != "chat" or not ctx.prefer_fast or ctx.mission_id or ctx.forced_model or model.is_local
-        or attempt == MAX_ESCALATIONS or max_tokens > 8192  # un fichier peut n'arriver qu'une fois entièrement écrit
+        or attempt >= MAX_ESCALATIONS or max_tokens > 8192  # un fichier peut n'arriver qu'une fois entièrement écrit
     ):  # fmt: skip
         return None
     if ctx.strategy == Strategy.QUALITY:
@@ -173,8 +178,12 @@ def _effort(model: ModelInfo, analysis: Analysis, strategy: Strategy) -> str | N
     return next((e for e in ("low", "none") if f"effort_{e}" in model.capabilities), None)
 
 
-async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) -> tuple[Decision, list[ModelInfo]]:
-    """Choisit un modèle en appliquant la politique de budget de l'utilisateur."""
+async def _plan(
+    ctx: CallContext, analysis: Analysis, constraints: Constraints
+) -> tuple[Decision, list[ModelInfo], list[ModelInfo]]:
+    """Choisit un modèle en appliquant la politique de budget de l'utilisateur.
+
+    Renvoie aussi les modèles en état de répondre, puis tous les modèles, y compris ceux mis de côté."""
     async with session_maker()() as db:
         models = await load_models(db)
         state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
@@ -185,8 +194,12 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
     now = time.monotonic()
     empty = {p for p, since in _exhausted.items() if now - since < CREDIT_RETRY_SECONDS}
     empty |= {p for p, since in _down.items() if now - since < DOWN_RETRY_SECONDS}
+    everything = models
     if empty and not ctx.forced_model:
         models = [m for m in models if m.provider not in empty] or models
+    refused = tuple(p for p, since in _refused.items() if now - since < CREDIT_RETRY_SECONDS)
+    if refused and not ctx.forced_model:
+        models = [m for m in models if not m.id.startswith(refused)] or models
     if user and user.settings.get("prefer_onemin", True):
         constraints.prefer = "onemin"
     if _simple(ctx, analysis) and not constraints.no_retention:
@@ -216,9 +229,9 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
                 except NoModelAvailable as exc:
                     raise budget_error(state) from exc
                 cheaper.reasons.insert(0, f"Budget : « {decision.model.name} » remplacé par un modèle moins cher.")
-                return cheaper, models
+                return cheaper, models, everything
             raise budget_error(state, unknown_price=cost is None)
-    return decision, models
+    return decision, models, everything
 
 
 def budget_error(state: billing.BudgetState, unknown_price: bool = False) -> BudgetBlocked:
@@ -297,11 +310,11 @@ async def run(
         no_retention=policy.no_retention,
     )
     clock = time.monotonic()
-    decision, models = await _plan(ctx, analysis, constraints)
+    decision, models, everything = await _plan(ctx, analysis, constraints)
     yield Routed(decision)
 
     attempts: list[dict[str, Any]] = []
-    for attempt in range(MAX_ESCALATIONS + 1):
+    for attempt in range(MAX_OUTAGES + 1):
         model = decision.model
         enforce(ctx.privacy, model)
         record, allowed = await _reserve(ctx, model, analysis, min(max_tokens, model.max_output or max_tokens))
@@ -350,7 +363,9 @@ async def run(
             error = exc
             if exc.kind == "credits":
                 _exhausted[model.provider] = time.monotonic()
-            elif exc.kind in ("unavailable", "slow") and model.provider != "openrouter" and not model.is_local:
+            elif exc.kind == "forbidden":
+                _refused[publisher(model.id)] = time.monotonic()
+            elif provider_wide(exc) and not model.is_local:
                 _down[model.provider] = time.monotonic()
         except (asyncio.CancelledError, GeneratorExit):
             # Interruption par l'utilisateur : la dépense déjà engagée est tout de même comptée.
@@ -391,7 +406,13 @@ async def run(
                     **({"cause": error.cause} if error else {}),
                     ms=attempts[-1]["ms"])  # fmt: skip
         constraints.max_cost = await _remaining(ctx)
-        nxt = escalate(models, model, analysis, ctx.strategy, constraints, error) if attempt < MAX_ESCALATIONS else None
+        # Un fournisseur hors service n'use pas les essais : Aira les parcourt tous avant de renoncer.
+        limit = MAX_OUTAGES if error and (provider_wide(error) or error.kind == "forbidden") else MAX_ESCALATIONS
+        nxt = None
+        if attempt < limit:
+            nxt = escalate(models, model, analysis, ctx.strategy, constraints, error)
+            if nxt is None and error:  # dernier recours : ceux mis de côté se sont peut-être rétablis
+                nxt = escalate(everything, model, analysis, ctx.strategy, constraints, error)
         if nxt is None or ctx.forced_model:
             # Modèle imposé : on propose un remplaçant, on ne le substitue pas.
             if text.strip() and error is None:
@@ -399,7 +420,7 @@ async def run(
                 yield Result(text, decision, done.finish_reason, cost, done.tool_calls, done.extra, attempts, proposal)
                 return
             raise CallFailed(
-                f"{model.name} : {reason}",
+                _explain(attempts, model, str(reason)),
                 details={
                     "alternative": {"id": nxt.model.id, "name": nxt.model.name} if nxt else None,
                     "partial": text,
@@ -409,6 +430,14 @@ async def run(
         nxt.reasons.insert(0, f"Relais de « {model.name} » : {reason}")
         yield Escalated(reason, model, nxt, text)
         decision = nxt
+
+
+def _explain(attempts: list[dict[str, Any]], model: ModelInfo, reason: str) -> str:
+    """Le dernier échec seul induirait en erreur quand plusieurs fournisseurs ont été essayés."""
+    failures = {PROVIDER_NAMES.get(p := a["model"].split(":")[0], p): a["reason"] for a in attempts}
+    if len(failures) < 2:
+        return f"{model.name} : {reason}"
+    return "Aucun fournisseur n'a pu répondre. " + " ".join(f"{name} : {why}" for name, why in failures.items())
 
 
 async def _remaining(ctx: CallContext) -> Decimal | None:

@@ -3,14 +3,32 @@
 import json
 import re
 
+import httpx
+
 from app.core.errors import NoModelAvailable
 from app.providers.base import ModelInfo, ProviderError
 from app.router.classifier import Analysis
 from app.router.selector import Constraints, Decision, Strategy, select, task_quality
 
 MAX_ESCALATIONS = 2
+MAX_OUTAGES = 6  # chaque fournisseur hors service laisse la place au suivant
 # Une clé refusée ou un crédit épuisé condamne tout le fournisseur, pas seulement le modèle.
 PROVIDER_WIDE = {"auth", "credits"}
+
+
+def publisher(model: str) -> str:
+    """« openrouter:mistralai/mistral-5-nano » donne « openrouter:mistralai/ » ; ailleurs, le modèle seul."""
+    return model.rsplit("/", 1)[0] + "/" if "/" in model else model
+
+
+def provider_wide(error: ProviderError) -> bool:
+    """Vrai si changer de modèle chez ce fournisseur ne servirait à rien."""
+    if error.kind in PROVIDER_WIDE:
+        return True
+    # OpenRouter réunit des hébergeurs indépendants : seule une connexion impossible le condamne tout entier.
+    if error.provider == "openrouter":
+        return error.kind == "unavailable" and isinstance(error.__cause__, httpx.TransportError)
+    return error.kind in ("unavailable", "slow")
 
 
 def extract_json(text: str) -> object | None:
@@ -55,17 +73,19 @@ def escalate(
 ) -> Decision | None:
     exclude = constraints.exclude | {failed.id}
     if error and error.kind in PROVIDER_WIDE:
+        constraints.prefer = None if constraints.prefer == failed.provider else constraints.prefer
         exclude |= {m.id for m in models if m.provider == failed.provider}
+    if error and error.kind == "forbidden":
+        exclude |= {m.id for m in models if m.id.startswith(publisher(failed.id))}
     if error and error.kind == "context" and failed.context_window:
         exclude |= {m.id for m in models if (m.context_window or 0) <= failed.context_window}
     others = {m.id for m in models if m.provider == failed.provider}
-    elsewhere = error is not None and error.kind in ("unavailable", "slow") and failed.provider != "openrouter"
+    elsewhere = error is not None and error.kind not in PROVIDER_WIDE and provider_wide(error)
     if elsewhere:
         constraints.prefer = None
     constraints.exclude, constraints.simple = exclude, None  # le relais se cherche partout
     # Insuffisance de qualité : viser plus haut. Panne : un équivalent suffit.
     floor = task_quality(failed, analysis) + 0.02 if error is None else 0.0
-    # Un service en panne l'est souvent pour tous ses modèles, sauf OpenRouter qui réunit des hébergeurs indépendants.
     # On essaie d'abord un autre fournisseur en ligne.
     remote = any(m.provider != failed.provider and not m.is_local for m in models)
     tries = [(floor, exclude | others)] if elsewhere and remote else []
