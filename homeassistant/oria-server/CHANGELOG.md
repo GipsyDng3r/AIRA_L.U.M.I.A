@@ -1,5 +1,9 @@
 # Versions
 
+## 0.7.0
+
+- Avec le compagnon Windows, Aira peut chercher, lire, écrire, déplacer et mettre à la corbeille des fichiers de ton PC. Elle reste dans les dossiers que tu autorises, et chaque modification demande ton accord sur le PC.
+
 ## 0.6.0
 
 - ORIA devient AIRA L.U.M.I.A, « Aira » dans les phrases. L'adresse du serveur, les comptes, les conversations et les clés ne changent pas.
