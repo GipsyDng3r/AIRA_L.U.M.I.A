@@ -1,0 +1,129 @@
+/** Ce que les fenêtres voient de l'application. Les jetons de session n'en font jamais partie. */
+export type Mood = "calme" | "pense" | "joie" | "desolee";
+export type Phase = "loading" | "server" | "offline" | "signed-out" | "ready";
+export type MissionStatus =
+  | "queued" | "running" | "awaiting_plan" | "awaiting_approval" | "paused" | "completed" | "failed" | "cancelled";
+
+export interface Settings {
+  size: "petite" | "moyenne" | "grande";
+  shortcut: string;
+  voice: boolean;
+  /** Numéro de la voix dans le modèle : voir VOICES. */
+  speaker: number;
+  speed: number;
+  readAll: boolean;
+  notifications: boolean;
+  autostart: boolean;
+}
+export const defaults: Settings = {
+  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 1, speed: 1.05, readAll: false,
+  notifications: true, autostart: false,
+};
+export const VOICES = [
+  { id: 1, label: "Vive et enjouée" },
+  { id: 3, label: "Assurée" },
+  { id: 0, label: "Posée" },
+  { id: 2, label: "Claire" },
+  { id: 4, label: "Douce" },
+];
+
+export interface Attachment {
+  id: string;
+  name: string;
+  kind: string;
+  size?: number;
+  mission_id?: string;
+  path?: string;
+}
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: string;
+  attachments: Attachment[];
+}
+export interface Mission {
+  id: string;
+  title: string;
+  status: MissionStatus;
+  report: string;
+  error: string;
+  created_at: string;
+}
+export interface Approval {
+  id: string;
+  mission_id: string;
+  mission_title?: string;
+  kind: "tool" | "plan";
+  tool: string;
+  risk: "low" | "medium" | "high";
+  args: Record<string, unknown>;
+}
+export interface Failure {
+  code: string;
+  message: string;
+}
+export type View = "chat" | "missions" | "settings";
+
+export interface State {
+  phase: Phase;
+  server: string;
+  name: string;
+  /** Le compte est réglé sur incognito par défaut, ce que le compagnon ne sait pas faire. */
+  prefersIncognito: boolean;
+  title: string;
+  messages: ChatMessage[];
+  /** Réponse en cours d'écriture, ou null. */
+  live: string | null;
+  failure: Failure | null;
+  pending: Attachment[];
+  uploading: number;
+  missions: Mission[];
+  approvals: Approval[];
+  settings: Settings;
+  shortcutFailed: boolean;
+  voiceError: string;
+  view: View;
+  version: string;
+}
+
+/** Messages du processus principal vers l'avatar. */
+export type AvatarEvent =
+  | { type: "mood"; mood: Mood; ms?: number }
+  | { type: "speech"; samples: Float32Array; rate: number }
+  | { type: "hush" }
+  | { type: "wave" }
+  | { type: "look"; x: number; y: number };
+
+/** Appels possibles depuis une fenêtre. Chaque argument est revérifié par le processus principal. */
+export interface Calls {
+  state: () => State;
+  connect: (address: string) => void;
+  login: (email: string, password: string) => void;
+  logout: () => void;
+  retryConnection: () => void;
+  send: (text: string) => void;
+  retry: (confirmOverBudget: boolean) => void;
+  stop: () => void;
+  newConversation: () => void;
+  attach: (name: string, data: ArrayBuffer) => void;
+  detach: (id: string) => void;
+  download: (file: Attachment) => void;
+  picture: (id: string) => string;
+  decide: (id: string, approve: boolean) => void;
+  settings: (patch: Partial<Settings>) => void;
+  view: (view: View) => void;
+  openSite: (path: string) => void;
+  openLink: (url: string) => void;
+  tryVoice: () => void;
+  hideChat: () => void;
+  hit: (over: boolean) => void;
+  dragStart: () => void;
+  dragEnd: () => void;
+  menu: () => void;
+}
+export interface Bridge {
+  call: <K extends keyof Calls>(name: K, ...args: Parameters<Calls[K]>) => Promise<ReturnType<Calls[K]>>;
+  onState: (fn: (state: State) => void) => void;
+  onAvatar: (fn: (event: AvatarEvent) => void) => void;
+}

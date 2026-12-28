@@ -16,7 +16,8 @@ L'état exact, avec ce qui a été vérifié et ce qui ne l'a pas été, est dan
 ```
 Site (GitHub Pages) ─┐
                      ├─ HTTPS ─ Serveur (FastAPI) ─ PostgreSQL + pgvector, Redis
-Application Android ─┘              │
+Application Android ─┤              │
+Compagnon Windows   ─┘              │
                                     ├─ Worker (missions) ─ Terminal isolé
                                     └─ OpenRouter, ou Ollama sur ta machine
 ```
@@ -32,6 +33,7 @@ Le site et l'application ne contiennent ni clé ni donnée : ils demandent l'adr
 | installer ORIA Server chez moi (NAS, VM) | [NAS ou machine Linux](docs/NAS.md) |
 | l'installer sur un VPS | [Déploiement](docs/DEPLOYMENT.md) |
 | l'application Android | [Android](docs/ANDROID.md) |
+| ORIA sur mon bureau Windows | [Compagnon Windows](docs/WINDOWS.md) |
 | ajouter ma clé OpenRouter | [Fournisseurs](docs/PROVIDERS.md) |
 | apprendre à m'en servir | [Guide d'utilisation](docs/USER_GUIDE.md) |
 | comprendre le code | [Architecture](docs/ARCHITECTURE.md), [API](docs/API.md) |

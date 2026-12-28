@@ -1,0 +1,127 @@
+import type { Bridge, Mood } from "../shared/types";
+import { mouthAt, mouthTrack } from "./mouth";
+import { createStage, type Mouth, type Pose } from "./stage";
+
+declare global {
+  interface Window {
+    oria: Bridge;
+  }
+}
+const { oria } = window;
+const canvas = document.querySelector("canvas")!;
+const stage = await createStage(canvas);
+
+// --- Humeur, regard et salut ------------------------------------------------
+let mood: Mood = "calme";
+let moodTimer = 0;
+let waveUntil = 0;
+const target = { x: 0, y: 0 };
+const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, wave: 0, talk: 0 };
+
+function setMood(next: Mood, ms?: number) {
+  window.clearTimeout(moodTimer);
+  mood = next;
+  if (ms) moodTimer = window.setTimeout(() => (mood = "calme"), ms);
+}
+
+// --- Voix : les phrases s'enchaînent, la bouche suit le son -----------------
+const audio = new AudioContext();
+let playing: { source: AudioBufferSourceNode; start: number; end: number; track: Mouth[] }[] = [];
+
+function say(samples: Float32Array, rate: number) {
+  void audio.resume();
+  const buffer = audio.createBuffer(1, samples.length, rate);
+  buffer.copyToChannel(new Float32Array(samples), 0);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  const start = Math.max(audio.currentTime + 0.03, (playing.at(-1)?.end ?? 0) + 0.12);
+  const item = { source, start, end: start + buffer.duration, track: mouthTrack(samples, rate) };
+  source.onended = () => (playing = playing.filter((p) => p !== item));
+  source.start(start);
+  playing.push(item);
+}
+function quiet() {
+  for (const { source } of playing) {
+    source.onended = null;
+    source.stop();
+  }
+  playing = [];
+}
+
+oria.onAvatar((e) => {
+  if (e.type === "mood") setMood(e.mood, e.ms);
+  else if (e.type === "speech") say(e.samples, e.rate);
+  else if (e.type === "hush") quiet();
+  else if (e.type === "look") Object.assign(target, { x: e.x, y: e.y });
+  else if (e.type === "wave") {
+    waveUntil = performance.now() + 2200;
+    setMood("joie", 1600);
+  }
+});
+
+// --- Boucle d'animation, à 30 images par seconde pour ménager le PC ---------
+let nextBlink = 2000;
+let previous = 0;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const ease = (from: number, to: number, share: number) => from + (to - from) * share;
+
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  if (now - previous < 31) return;
+  previous = now;
+  if (now > nextBlink + 130) nextBlink = now + 1800 + Math.random() * 4200;
+  const current = playing.find((p) => audio.currentTime >= p.start && audio.currentTime < p.end);
+  pose.mood = mood;
+  pose.blink = now > nextBlink;
+  pose.mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? "fermee" : null;
+  pose.look.x = ease(pose.look.x, target.x, 0.12);
+  pose.look.y = ease(pose.look.y, target.y, 0.12);
+  pose.wave = ease(pose.wave, now < waveUntil ? 1 : 0, 0.1);
+  pose.talk = ease(pose.talk, current ? 1 : 0, 0.15);
+  stage.draw(still.matches ? 0 : now / 1000, pose);
+}
+requestAnimationFrame(frame);
+
+// --- Souris : seule sa silhouette répond, le reste laisse passer les clics --
+let over = false;
+let dragging = false;
+const setOver = (value: boolean) => {
+  if (value === over) return;
+  over = value;
+  document.body.style.cursor = value ? "grab" : "";
+  void oria.call("hit", value);
+};
+window.addEventListener("mousemove", (e) => {
+  if (!dragging) setOver(stage.touches(e.clientX / innerWidth, e.clientY / innerHeight));
+});
+document.addEventListener("mouseleave", () => !dragging && setOver(false));
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  dragging = true;
+  void oria.call("dragStart");
+});
+const release = () => {
+  if (!dragging) return;
+  dragging = false;
+  void oria.call("dragEnd");
+};
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  void oria.call("menu");
+});
+canvas.addEventListener("dblclick", () => setMood("joie", 1600));
+
+// --- Fichiers déposés sur elle ----------------------------------------------
+window.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  setMood("joie", 600);
+});
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  for (const file of e.dataTransfer?.files ?? [])
+    void file.arrayBuffer().then((data) => oria.call("attach", file.name, data), () => setMood("desolee", 4000)); // un dossier ne se lit pas
+});
