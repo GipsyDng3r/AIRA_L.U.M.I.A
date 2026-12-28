@@ -15,6 +15,9 @@ interface Saved {
   missions: Record<string, MissionStatus> | null;
 }
 
+// Essais automatiques. Ici, car les réglages sont lus dès le chargement des modules.
+if (process.env.ORIA_DATA) app.setPath("userData", process.env.ORIA_DATA);
+
 const file = () => join(app.getPath("userData"), "oria.json");
 let volatileToken: string | null = null;
 

@@ -15,7 +15,6 @@ let tray: Tray;
 let quitting = false;
 
 app.setAppUserModelId("io.github.gipsydng3r.oria.desktop");
-if (process.env.ORIA_DATA) app.setPath("userData", process.env.ORIA_DATA); // essais automatiques
 if (!app.requestSingleInstanceLock()) app.quit();
 else void app.whenReady().then(ready);
 app.on("second-instance", () => {
