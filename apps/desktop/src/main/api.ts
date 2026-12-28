@@ -1,4 +1,4 @@
-/** Échanges avec ORIA Server. Ils passent par ici, jamais par les fenêtres, qui ne voient donc aucun jeton. */
+/** Échanges avec Aira Server. Ils passent par ici, jamais par les fenêtres, qui ne voient donc aucun jeton. */
 import { net } from "electron";
 import { parseSse, type SseEvent } from "../shared/sse";
 import { refreshToken, setRefreshToken, store, stored } from "./store";
@@ -48,7 +48,7 @@ export async function setServer(input: string): Promise<void> {
   } catch {
     // Traité comme une absence de réponse.
   }
-  if (!ok) throw new ApiError(0, "serveur_injoignable", "Aucun serveur ORIA ne répond à cette adresse. Vérifie l'adresse, et que Tailscale est connecté sur ce PC.");
+  if (!ok) throw new ApiError(0, "serveur_injoignable", "Aucun serveur Aira ne répond à cette adresse. Vérifie l'adresse, et que Tailscale est connecté sur ce PC.");
   if (url !== stored().server) {
     forgetSession();
     store({ server: url, conversation: "", missions: null });

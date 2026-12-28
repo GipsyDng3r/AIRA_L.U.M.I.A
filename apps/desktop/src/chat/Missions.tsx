@@ -17,7 +17,7 @@ function Decision({ a }: { a: Approval }) {
   const decide = (ok: boolean) => void run(() => oria.call("decide", a.id, ok));
   return (
     <div className="card">
-      <b>{a.kind === "plan" ? "Un plan attend ton accord" : `ORIA veut utiliser « ${a.tool} »`}</b>
+      <b>{a.kind === "plan" ? "Un plan attend ton accord" : `Aira veut utiliser « ${a.tool} »`}</b>
       <small>{a.mission_title}{a.kind === "tool" && ` · ${risk[a.risk]}`}</small>
       {a.kind === "tool" && <pre>{JSON.stringify(a.args, null, 2)}</pre>}
       <div className="buttons">

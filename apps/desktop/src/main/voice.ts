@@ -1,4 +1,4 @@
-/** Voix d'ORIA, dans un processus à part : le texte est lu sur le PC et n'en sort pas. */
+/** Voix d'Aira, dans un processus à part : le texte est lu sur le PC et n'en sort pas. */
 import { OfflineTts } from "sherpa-onnx-node";
 
 export interface SpeakRequest {

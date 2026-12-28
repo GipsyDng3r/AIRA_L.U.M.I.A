@@ -16,7 +16,7 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
     if (!on) return;
     let opened: MediaStreamTrack;
     try {
-      // L'annulation d'écho retire du micro la voix d'ORIA elle-même.
+      // L'annulation d'écho retire du micro la voix d'Aira elle-même.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });

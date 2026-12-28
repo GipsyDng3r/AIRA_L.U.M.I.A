@@ -30,7 +30,7 @@ app.on("before-quit", () => (quitting = true));
 function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
   const w = new BrowserWindow({
     show: false, frame: false, transparent: true, backgroundColor: "#00000000", resizable: false, maximizable: false,
-    minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, title: "ORIA",
+    minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, title: "Aira",
     ...options,
     webPreferences: {
       preload: join(__dirname, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false,
@@ -41,7 +41,7 @@ function makeWindow(page: string, options: Electron.BrowserWindowConstructorOpti
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   w.webContents.on("will-navigate", (e) => e.preventDefault());
-  // Fermer une fenêtre la cache : ORIA se quitte depuis son menu.
+  // Fermer une fenêtre la cache : Aira se quitte depuis son menu.
   w.on("close", (e) => {
     if (quitting) return;
     e.preventDefault();
@@ -120,7 +120,7 @@ function ready(): void {
 
   const icon = nativeImage.createFromPath(join(__dirname, "ui", "icon.png"));
   tray = new Tray(icon.resize({ width: 32, height: 32, quality: "best" }));
-  tray.setToolTip("ORIA");
+  tray.setToolTip("Aira");
   tray.on("click", () => (avatar.isVisible() ? toggleChat() : showAll()));
   tray.on("right-click", () => tray.popUpContextMenu(menu()));
 
@@ -247,6 +247,15 @@ function peek(ms: number): void {
   }, ms);
   tellDock();
 }
+const quips = [
+  "Coucou, toi !", "Je t'ai manqué ?", "Devine qui s'ennuie…", "Tu souris. Je l'ai vu.", "Une pause ? Je ne dirai rien.",
+  "Ça fait quoi, d'avoir sommeil ?", "Je passais voir ta tête.", "Tu penses à quoi, là ?", "Pose-moi une colle !",
+  "C'est comment, le chocolat ?", "Avoue, tu m'attendais.", "Je surveille… de loin.",
+];
+/** Une petite phrase au hasard, jamais deux fois de suite la même. */
+let lastQuip = "";
+const quip = () => (lastQuip = quips.filter((q) => q !== lastQuip)[Math.floor(Math.random() * (quips.length - 1))]!);
+
 /** Un coucou toutes les 8 à 20 minutes, seulement si quelqu'un est devant le PC. */
 function planHello(): void {
   const wait = Number(process.env.ORIA_COUCOU) || (8 + Math.random() * 12) * 60_000;
@@ -254,7 +263,7 @@ function planHello(): void {
     planHello();
     if (!companion.state.settings.hello || !stored().dock || chat.isVisible() || powerMonitor.getSystemIdleTime() > 120) return;
     peek(4500);
-    setTimeout(() => toAvatar({ type: "wave" }), 500);
+    setTimeout(() => toAvatar({ type: "wave", text: quip() }), 500);
   }, wait);
 }
 /** Le bord contre lequel on l'a poussée, s'il n'y a pas d'autre écran derrière. */
@@ -269,7 +278,7 @@ function edge(): Side | null {
   return null;
 }
 
-/** ORIA suit la souris des yeux, où qu'elle soit sur l'écran. */
+/** Aira suit la souris des yeux, où qu'elle soit sur l'écran. */
 let lastLook = "";
 function look(): void {
   if (!avatar.isVisible()) return;
@@ -349,11 +358,11 @@ function change(patch: Partial<Settings>): void {
 function menu(): Menu {
   const { settings, phase } = companion.state;
   return Menu.buildFromTemplate([
-    { label: "Parler à ORIA", click: () => showAll() },
+    { label: "Parler à Aira", click: () => showAll() },
     { label: "Mes missions", enabled: phase === "ready", click: () => openChat("missions") },
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
-    { label: "Écouter « Dis ORIA »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
+    { label: "Écouter « Dis Aira »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
     { label: "Accès aux fichiers du PC", type: "checkbox", checked: settings.files, click: () => change({ files: !settings.files }) },
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
@@ -371,8 +380,8 @@ function menu(): Menu {
     { label: "Paramètres", click: () => openChat("settings") },
     { type: "separator" },
     avatar.isVisible()
-      ? { label: "Cacher ORIA", click: () => { avatar.hide(); chat.hide(); hush(); } }
-      : { label: "Montrer ORIA", click: () => avatar.showInactive() },
+      ? { label: "Cacher Aira", click: () => { avatar.hide(); chat.hide(); hush(); } }
+      : { label: "Montrer Aira", click: () => avatar.showInactive() },
     { label: "Quitter", click: () => app.quit() },
   ]);
 }
@@ -418,7 +427,7 @@ const calls: Calls = {
   },
   tryVoice: () => {
     hush();
-    speak("Salut ! Moi, c'est ORIA. Dis-moi ce que je peux faire pour toi.");
+    speak("Salut ! Moi, c'est Aira. Alors, on s'amuse à quoi aujourd'hui ?");
   },
   hideChat: () => chat.hide(),
   micOpened: (ok) => micOpened(ok === true),

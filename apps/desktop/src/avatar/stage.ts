@@ -1,71 +1,89 @@
 /**
- * Anime le dessin d'ORIA sans le redessiner : une grille souple posée sur l'image respire, tourne la tête,
- * balance la tresse et le manteau. Les expressions du site se posent sur le visage.
+ * Anime le dessin d'Aira sans le redessiner : une grille souple posée sur l'image respire, tourne la tête, bat des ailes,
+ * balance les mèches et les voiles. Les expressions du site se posent sur le visage, les anneaux sont calculés.
  */
-import boucheFermee from "../../../web/src/assets/oria/bouche-fermee.webp";
-import boucheGrimace from "../../../web/src/assets/oria/bouche-grimace.webp";
-import boucheMi from "../../../web/src/assets/oria/bouche-mi.webp";
-import bouchePense from "../../../web/src/assets/oria/bouche-pense.webp";
-import neons from "../../../web/src/assets/oria/neons.webp";
-import sourcilsHauts from "../../../web/src/assets/oria/sourcils-hauts.webp";
-import sourcilsTristes from "../../../web/src/assets/oria/sourcils-tristes.webp";
-import yeuxClos from "../../../web/src/assets/oria/yeux-clos.webp";
-import yeuxRieurs from "../../../web/src/assets/oria/yeux-rieurs.webp";
-import anneauGrise from "../assets/grise/anneau.webp";
-import brasGrise from "../assets/grise/bras.webp";
-import corpsGrise from "../assets/grise/oria.webp";
-import anneauPluie from "../assets/pluie/anneau.webp";
-import brasPluie from "../assets/pluie/bras.webp";
-import corpsPluie from "../assets/pluie/oria.webp";
-import anneauSoleil from "../assets/soleil/anneau.webp";
-import brasSoleil from "../assets/soleil/bras.webp";
-import corpsSoleil from "../assets/soleil/oria.webp";
+import boucheGrimace from "../../../web/src/assets/aira/bouche-grimace.webp";
+import boucheMi from "../../../web/src/assets/aira/bouche-mi.webp";
+import boucheOuverte from "../../../web/src/assets/aira/bouche-ouverte.webp";
+import bouchePense from "../../../web/src/assets/aira/bouche-pense.webp";
+import sourcilsHauts from "../../../web/src/assets/aira/sourcils-hauts.webp";
+import sourcilsTristes from "../../../web/src/assets/aira/sourcils-tristes.webp";
+import yeuxClos from "../../../web/src/assets/aira/yeux-clos.webp";
+import yeuxRieurs from "../../../web/src/assets/aira/yeux-rieurs.webp";
+import ailes from "../assets/ailes.webp";
+import pluieLeve from "../assets/pluie-leve.webp";
+import pluieRepos from "../assets/pluie-repos.webp";
+import pluie from "../assets/pluie.webp";
+import robeLeve from "../assets/robe-leve.webp";
+import robeRepos from "../assets/robe-repos.webp";
+import robe from "../assets/robe.webp";
+import soleil from "../assets/soleil.webp";
 import type { Mood, Outfit } from "../shared/types";
 
-const W = 832;
-const H = 1248;
+const W = 1024;
+const H = 1536;
 const FACE = 560;
-/** Bras levé dans le dessin : épaule, coude, et angles (en radians) qui l'amènent le long du corps. */
-const SHOULDER = [533, 312] as const;
-const ELBOW = [592, 280] as const;
-const REST = { shoulder: 1.95, elbow: 0.42 };
-const f2 = (v: readonly number[]) => `vec2(${v.map((n) => n.toFixed(1)).join()})`;
+/** Calques, du fond vers l'avant. Le bras est dessiné deux fois, au repos et levé : il passe de l'un à l'autre en chemin. */
+const [BACK, WINGS, SKIRT, REST, RAISED, BODY, FRONT] = [0, 1, 2, 3, 4, 5, 6];
 
 const vertex = `
 attribute vec2 p; varying vec2 uv;
-uniform float t, wave, talk, arm, flip, slide, lean; uniform vec2 look; uniform bool limb;
+uniform mediump int part; uniform float t, split, wave, talk, arm, flap, flip, slide, lean; uniform vec2 look;
+const vec2 shoulder = vec2(612., 384.);
 vec2 turn(vec2 q, vec2 c, float a) { q -= c; return c + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); }
 void main() {
   uv = p / vec2(${W}., ${H}.);
   vec2 q = p, o = p;
-  if (limb) {
-    // Le bras plie à l'épaule et au coude, puis suit les mouvements de l'épaule.
-    float down = 1. - arm;
-    float fore = smoothstep(-20., 24., dot(p - ${f2(ELBOW)}, normalize(vec2(.62, -.78))));
-    q = turn(q, ${f2(ELBOW)}, fore * (down * ${REST.elbow} + sin(t * 1.3 - .6) * .03 + wave * sin(t * 9.) * .2));
-    q = turn(q, ${f2(SHOULDER)}, down * ${REST.shoulder} + sin(t * 1.3) * .02 - talk * .1 * sin(t * 2.1) * down);
-    o = ${f2(SHOULDER)};
+  bool ring = part == ${BACK} || part == ${FRONT};
+  if (part == ${REST}) {
+    float fore = smoothstep(-30., 50., dot(p - vec2(664., 585.), vec2(.66, .75)));
+    q = turn(q, vec2(664., 585.), fore * (sin(t * 1.3 - .6) * .035 - min(arm, .5) * 1.7 - talk * .07 * sin(t * 2.6)));
+    q = turn(q, shoulder, -min(arm, .5) * .5 + sin(t * 1.3) * .012);
+    o = shoulder;
   }
-  // Respiration : le buste se soulève, les pieds ne bougent pas.
-  float breath = sin(t * 1.7);
-  float above = 1. - smoothstep(330., 760., o.y);
-  q.y -= breath * 3.2 * above;
-  q.x += (o.x - 470.) * .006 * breath * exp(-pow((o.y - 420.) / 130., 2.)) * (1. - smoothstep(90., 170., abs(o.x - 470.)));
-  // Balancement léger du corps entier autour des pieds.
-  q.x += sin(t * .62) * 5. * (1. - smoothstep(200., 1150., o.y));
-  // La tête suit la souris et accompagne la parole.
-  float head = limb ? 0. : 1. - smoothstep(.8, 1.45, length((o - vec2(432., 195.)) / vec2(135., 130.)));
-  float nod = sin(t * .9) * .013 + look.x * .035 + talk * sin(t * 5.3) * .014;
-  q = mix(q, turn(q, vec2(432., 300.), nod), head);
-  q += head * vec2(look.x * 5., look.y * 4. + talk * sin(t * 7.) * 1.5);
-  // Mèche rebelle.
-  q.x += sin(t * 2.3) * 4. * (1. - smoothstep(62., 104., o.y)) * (1. - smoothstep(20., 45., abs(o.x - 405.)));
-  // Tresse, attachée derrière la nuque.
-  float braid = smoothstep(262., 390., o.y) * (1. - smoothstep(385., 430., o.y)) * smoothstep(505., 545., o.x) * (1. - smoothstep(606., 640., o.x));
-  q.x += braid * (sin(t * 1.7 - .8) * 7. - look.x * 3.);
-  // Pans du manteau, d'autant plus libres qu'ils sont loin des jambes.
-  float coat = smoothstep(600., 1000., o.y) * smoothstep(185., 290., abs(o.x - 430.));
-  q += coat * vec2(sin(t * 1.25 + o.y * .008) * 11., sin(t * 1.6 + o.x * .01) * 6.);
+  if (part == ${RAISED}) {
+    float fore = smoothstep(-30., 40., dot(p - vec2(730., 305.), vec2(.35, -.94)));
+    q = turn(q, vec2(730., 305.), fore * (wave * sin(t * 9.) * .2 + (1. - arm) * .7));
+    q = turn(q, shoulder, (1. - arm) * 1.5 + sin(t * 1.3) * .012);
+    o = shoulder;
+  }
+  if (part == ${WINGS}) {
+    // Chaque aile tourne autour de sa racine, le bout suit avec du retard.
+    float side = p.x < 525. ? -1. : 1.;
+    vec2 root = vec2(525. + side * 50., 500.);
+    float far = length(p - root);
+    float beat = sin(t * 1.15 - far * .0022) * .022 + flap * (sin(t * 10. - far * .004) * .1 - .05);
+    q.x = root.x + (q.x - root.x) * (1. - .03 * sin(t * 1.15 - .5) - flap * .07 * (1. + sin(t * 10. + 1.)));
+    q = turn(q, root, side * beat * smoothstep(0., 260., far));
+    o = root;
+  }
+  if (!ring) {
+    // Respiration : le buste se soulève, les pieds ne bougent pas.
+    float breath = sin(t * 1.7);
+    q.y -= breath * 3.6 * (1. - smoothstep(420., 930., o.y));
+    q.x += (o.x - 545.) * .006 * breath * exp(-pow((o.y - 470.) / 120., 2.)) * (1. - smoothstep(80., 150., abs(o.x - 545.)));
+    // Balancement léger du corps entier autour des pieds.
+    q.x += sin(t * .62) * 6. * (1. - smoothstep(250., 1410., o.y));
+  }
+  if (part == ${BODY}) {
+    // La tête suit la souris et accompagne la parole.
+    float head = 1. - smoothstep(.8, 1.4, length((p - vec2(512., 232.)) / vec2(175., 140.)));
+    float nod = sin(t * .9) * .013 + look.x * .035 + talk * sin(t * 5.3) * .014;
+    q = mix(q, turn(q, vec2(512., 360.), nod), head);
+    q += head * vec2(look.x * 6., look.y * 5. + talk * sin(t * 7.) * 1.8);
+    // Mèches : la longue à gauche, celle de droite, et les rubans.
+    float lock = smoothstep(265., 385., p.y) * smoothstep(350., 385., p.x) * (1. - smoothstep(425., 455., p.x)) * (1. - smoothstep(390., 420., p.y));
+    q.x += lock * (sin(t * 1.7 - .8) * 7. - look.x * 4.);
+    float ribbon = smoothstep(195., 235., p.y) * (1. - smoothstep(245., 270., p.y)) * smoothstep(100., 125., abs(p.x - 512.));
+    q.x += ribbon * sin(t * 2.1 + p.x) * 2.5;
+  }
+  if (part == ${SKIRT}) {
+    // Volants et voiles, d'autant plus libres qu'ils sont loin des jambes.
+    float low = clamp((p.y - 850.) / 350., 0., 1.);
+    float free = max(1. - smoothstep(-70., -8., p.x - mix(385., 312., low)), smoothstep(8., 70., p.x - mix(645., 685., low)));
+    float veil = smoothstep(max(700., split), 1050., p.y) * free * (1. - smoothstep(1190., 1250., p.y));
+    q += veil * vec2(sin(t * 1.25 + p.y * .008) * 13., sin(t * 1.6 + p.x * .01) * 7.);
+  }
   // Rangée au bord de l'écran, elle se penche ; à droite, elle se retourne pour garder la main du côté libre.
   q = turn(q, vec2(${W / 2}., ${H}.), lean);
   q.x = ${W / 2}. + (q.x - ${W / 2}.) * flip + slide * ${W}.;
@@ -74,29 +92,53 @@ void main() {
 
 const fragment = `
 precision highp float;
-varying vec2 uv; uniform sampler2D body, face, neon; uniform float t, energy, spin, alert; uniform bool front;
-void main() {
-  vec4 c = texture2D(body, uv);
-  if (!front) { gl_FragColor = c; return; }
-  // Cadrage de la tête : HEAD dans infrastructure/illustrations/expressions.py.
-  vec2 h = (uv * vec2(${W}., ${H}.) - vec2(312., 60.)) / 280.;
-  if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(face, h); c = vec4(f.rgb * c.a + c.rgb * (1. - f.a), c.a); }
-  // La lumière court le long des anneaux.
-  float run = .5 + .5 * sin(t * 2.4 - uv.x * 9. + uv.y * 7.);
-  vec3 n = texture2D(neon, uv).rgb;
-  // Pendant une recherche, deux comètes tournent en sens contraires, une par anneau.
-  float turnAt = atan(uv.y * ${H}. - 530., uv.x * ${W}. - 418.) / 6.2832;
-  float lap = (n.r > n.g ? turnAt : -turnAt) + t * .75;
-  vec2 behind = fract(vec2(lap, lap + .5));
-  vec2 trail = pow(1. - behind, vec2(5., 9.)) * smoothstep(0., .05, behind);
+varying vec2 uv; uniform sampler2D layer, face; uniform float t, energy, spin, alert, arm, split; uniform mediump int part;
+
+/** Un anneau de lumière vu de biais : c son centre, r ses demi-axes, a son inclinaison. Sa moitié basse passe devant Aira. */
+vec4 ring(vec2 p, vec2 c, vec2 r, float a, vec3 from, vec3 to, float way) {
+  p -= c;
+  vec2 q = vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a));
+  bool front = q.y > 0.;
+  if (front != (part == ${FRONT})) return vec4(0.);
+  float f = length(q / r);
+  float d = abs(f * (f - 1.) / length(q / (r * r)));
+  float near = clamp(q.y / r.y, -1., 1.); // -1 au plus loin, 1 au plus près
+  float size = 1. + near * .3;
+  float at = atan(q.y / r.y, q.x / r.x) / 6.2832;
+  // La lumière court le long de l'anneau. Pendant une recherche, deux comètes en font le tour.
+  float run = .5 + .5 * sin(t * 2. * way + at * 12.566);
+  vec2 behind = fract(vec2(-way * at + t * .75, -way * at + t * .75 + .5));
+  vec2 trail = pow(1. - behind, vec2(4., 7.)) * smoothstep(0., .04, behind);
   float comet = max(trail.x, trail.y * .7);
-  // Une nouvelle à lire : les deux anneaux battent ensemble.
-  float beat = pow(.5 + .5 * sin(t * 5.), 3.);
-  vec3 glow = n * (.15 + energy * (.35 + .75 * run * run) * (1. - .7 * spin) + spin * 2.4 * comet + alert * 1.1 * beat);
-  glow += dot(n, vec3(.333)) * (spin * comet * comet * .9 + alert * beat * .25);
-  float light = max(glow.r, max(glow.g, glow.b));
-  gl_FragColor = vec4(min(c.rgb + glow, 1.), min(1., max(c.a, c.a * .5 + light)));
-  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(gl_FragColor.a));
+  float beat = pow(.5 + .5 * sin(t * 5.), 3.); // une nouvelle à lire : tout bat ensemble
+  float power = (.5 + energy * .45 * run) * (1. - .55 * spin) * (.75 + .25 * near) + spin * comet * 1.5 + alert * beat * .9;
+  vec3 color = mix(from, to, smoothstep(-.8, .8, p.x / r.x)) + alert * beat * .15;
+  float core = 1. - smoothstep(2.8 * size, 5. * size + power, d);
+  float glow = exp(-d / (9. * size + 6. * power)) * .62 + exp(-d / 30.) * .12;
+  float light = clamp(core * (.55 + power * .5) + glow * power, 0., 1.);
+  return vec4(mix(color, vec3(1.), core * clamp(.35 + power * .5, 0., .95)) * light, light);
+}
+
+void main() {
+  if (part == ${BACK} || part == ${FRONT}) {
+    vec2 p = uv * vec2(${W}., ${H}.);
+    vec4 one = ring(p, vec2(512., 640.), vec2(570., 128. + sin(t * .5) * 12.), .75 + sin(t * .37) * .035, vec3(.3, .62, 1.), vec3(.72, .32, 1.), 1.);
+    vec4 two = ring(p, vec2(518., 596.), vec2(490., 112. + sin(t * .43 + 2.) * 12.), -.53 + sin(t * .41 + 1.) * .035, vec3(.36, .7, 1.), vec3(.95, .42, .92), -1.);
+    gl_FragColor = one + two * (1. - one.a);
+    return;
+  }
+  vec4 c = texture2D(layer, uv);
+  float y = uv.y * ${H}.;
+  if (part == ${SKIRT}) c *= step(split, y);
+  if (part == ${BODY}) {
+    c *= 1. - step(split, y);
+    // Cadrage de la tête : HEAD dans infrastructure/illustrations/expressions.py.
+    vec2 h = (uv * vec2(${W}., ${H}.) - vec2(338.8, 89.96)) / 322.3;
+    if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(face, h); c = vec4(f.rgb * c.a + c.rgb * (1. - f.a), c.a); }
+  }
+  if (part == ${REST}) c *= 1. - smoothstep(.44, .54, arm);
+  if (part == ${RAISED}) c *= smoothstep(.38, .48, arm);
+  gl_FragColor = c;
 }`;
 
 const expressions: Record<Mood, string[]> = {
@@ -116,6 +158,8 @@ export interface Pose {
   /** Anneaux : recherche en cours, et nouvelle à lire, de 0 à 1. */
   spin: number;
   alert: number;
+  /** Battement d'ailes vif, de 0 à 1. */
+  flap: number;
   /** Rangement : retournement (1 ou -1), décalage en largeurs de fenêtre, inclinaison en radians. */
   flip: number;
   slide: number;
@@ -123,11 +167,11 @@ export interface Pose {
   talk: number;
 }
 
-/** Calques de chaque tenue : corps, bras, bout d'anneau que le bras cachait. */
-const outfits: Record<Outfit, string[]> = {
-  grise: [corpsGrise, brasGrise, anneauGrise],
-  pluie: [corpsPluie, brasPluie, anneauPluie],
-  soleil: [corpsSoleil, brasSoleil, anneauSoleil],
+/** Corps sans le bras gauche, bras au repos, bras levé. Sous `split`, le bras passe devant la tenue. */
+const outfits: Record<Outfit, { images: [string, string, string]; split: number }> = {
+  grise: { images: [robe, robeRepos, robeLeve], split: 545 },
+  soleil: { images: [soleil, robeRepos, robeLeve], split: 700 },
+  pluie: { images: [pluie, pluieRepos, pluieLeve], split: 830 },
 };
 
 const load = async (src: string) => {
@@ -138,8 +182,8 @@ const load = async (src: string) => {
 };
 
 export async function createStage(canvas: HTMLCanvasElement) {
-  const layers = [boucheFermee, boucheMi, yeuxClos, ...new Set(Object.values(expressions).flat())];
-  const [neonImage, ...faces] = await Promise.all([neons, ...layers].map(load));
+  const layers = [boucheOuverte, boucheMi, yeuxClos, ...new Set(Object.values(expressions).flat())];
+  const [wings, ...faces] = await Promise.all([ailes, ...layers].map(load));
   const picture = new Map(layers.map((src, i) => [src, faces[i]!]));
 
   const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
@@ -159,8 +203,8 @@ export async function createStage(canvas: HTMLCanvasElement) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "programme");
   gl.useProgram(program);
   const at = (name: string) => gl.getUniformLocation(program, name);
-  const numbers = ["arm", "wave", "talk", "spin", "alert", "flip", "slide", "lean"] as const;
-  const u = Object.fromEntries(["t", "look", "energy", "body", "limb", "front", ...numbers].map((name) => [name, at(name)]));
+  const numbers = ["arm", "wave", "talk", "flap", "spin", "alert", "flip", "slide", "lean"] as const;
+  const u = Object.fromEntries(["t", "look", "energy", "layer", "part", "split", ...numbers].map((name) => [name, at(name)]));
 
   // Grille de 52 x 78 cases.
   const [cols, rows] = [52, 78];
@@ -190,15 +234,15 @@ export async function createStage(canvas: HTMLCanvasElement) {
   };
   const face = Object.assign(document.createElement("canvas"), { width: FACE, height: FACE });
   const pen = face.getContext("2d")!;
-  texture(0, "body");
-  texture(1, "neon", neonImage!);
-  texture(3, "");
-  texture(4, "");
+  texture(0, "layer"); // corps
+  texture(1, "", wings);
   texture(2, "face", face);
+  texture(3, ""); // bras au repos
+  texture(4, ""); // bras levé
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-  // Silhouette réduite, pour savoir si la souris touche ORIA ou le vide autour d'elle.
+  // Silhouette réduite, pour savoir si la souris touche Aira ou le vide autour d'elle.
   const small = Object.assign(document.createElement("canvas"), { width: W / 4, height: H / 4 });
   const smallPen = small.getContext("2d", { willReadFrequently: true })!;
   let alpha: Uint8ClampedArray;
@@ -207,20 +251,16 @@ export async function createStage(canvas: HTMLCanvasElement) {
   async function wear(outfit: Outfit) {
     if (outfit === worn) return;
     worn = outfit;
-    const [body, arm, ring] = (await Promise.all(outfits[outfit].map(load))) as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
+    const { images, split } = outfits[outfit];
+    const [body, rest, raised] = (await Promise.all(images.map(load))) as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
     if (worn !== outfit) return; // changée entre-temps
-    for (const [unit, image] of [[0, body], [3, arm], [4, ring]] as const) {
+    for (const [unit, image] of [[0, body], [3, rest], [4, raised]] as const) {
       gl!.activeTexture(gl!.TEXTURE0 + unit);
       gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image);
     }
-    smallPen.setTransform(0.25, 0, 0, 0.25, 0, 0);
-    smallPen.clearRect(0, 0, W, H);
-    smallPen.drawImage(ring, 0, 0);
-    smallPen.drawImage(body, 0, 0);
-    smallPen.translate(...SHOULDER);
-    smallPen.rotate(REST.shoulder + REST.elbow / 2);
-    smallPen.translate(-SHOULDER[0], -SHOULDER[1]);
-    smallPen.drawImage(arm, 0, 0);
+    gl!.uniform1f(u.split!, split);
+    smallPen.clearRect(0, 0, small.width, small.height);
+    for (const image of [wings!, body, rest]) smallPen.drawImage(image, 0, 0, small.width, small.height);
     alpha = smallPen.getImageData(0, 0, small.width, small.height).data;
   }
   await wear("grise");
@@ -242,7 +282,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
     draw(t: number, pose: Pose) {
       const { mood, blink, mouth } = pose;
       place = { flip: pose.flip, slide: pose.slide, lean: pose.lean };
-      const talking = mouth !== null && mood !== "desolee" ? (mouth === "mi" ? boucheMi : mouth === "fermee" ? boucheFermee : null) : undefined;
+      const talking = mouth !== null && mood !== "desolee" ? (mouth === "mi" ? boucheMi : mouth === "ouverte" ? boucheOuverte : null) : undefined;
       const sources = [
         // Une bouche qui parle remplace celle de l'humeur.
         ...expressions[mood].filter((src) => mouth === null || mood === "desolee" || src !== bouchePense),
@@ -267,11 +307,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
       for (const name of numbers) gl.uniform1f(u[name]!, pose[name]);
       gl.uniform2f(u.look!, pose.look.x * Math.sign(pose.flip || 1), pose.look.y);
       gl.uniform1f(u.energy!, mood === "pense" ? 1.3 : mood === "desolee" ? 0.3 : 0.7);
-      // Du fond vers l'avant : bout d'anneau, bras, corps.
-      for (const [unit, limb, front] of [[4, 0, 0], [3, 1, 0], [0, 0, 1]] as const) {
-        gl.uniform1i(u.body!, unit);
-        gl.uniform1i(u.limb!, limb);
-        gl.uniform1i(u.front!, front);
+      // Le bras passe derrière le buste et devant la jupe.
+      for (const [part, unit] of [[BACK, 0], [WINGS, 1], [SKIRT, 0], [REST, 3], [RAISED, 4], [BODY, 0], [FRONT, 0]] as const) {
+        gl.uniform1i(u.part!, part);
+        gl.uniform1i(u.layer!, unit);
         gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);
       }
     },

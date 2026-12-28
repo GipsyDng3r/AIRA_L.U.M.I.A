@@ -1,4 +1,4 @@
-/** Demandes d'ORIA sur les fichiers du PC : contrôle, accord affiché, journal et coupure. */
+/** Demandes d'Aira sur les fichiers du PC : contrôle, accord affiché, journal et coupure. */
 import { app, dialog, shell, type BrowserWindow } from "electron";
 import { basename, sep } from "node:path";
 import type { Demand, Folder, JournalEntry } from "../shared/types";
@@ -70,7 +70,7 @@ const usual: [RegExp, Parameters<typeof app.getPath>[0]][] = [
 export async function addFolder(hint = ""): Promise<Folder | null> {
   const start = usual.find(([r]) => r.test(hint))?.[1] ?? "documents";
   const { filePaths } = await dialog.showOpenDialog(host.window(), {
-    title: "Choisis le dossier qu'ORIA pourra ouvrir", buttonLabel: "Autoriser ce dossier", defaultPath: app.getPath(start), properties: ["openDirectory"],
+    title: "Choisis le dossier qu'Aira pourra ouvrir", buttonLabel: "Autoriser ce dossier", defaultPath: app.getPath(start), properties: ["openDirectory"],
   });
   if (!filePaths[0]) return null;
   const env = process.env;
@@ -79,7 +79,7 @@ export async function addFolder(hint = ""): Promise<Folder | null> {
   const { folders } = stored();
   const known = folders.find((f) => f.path === path);
   if (known) return known;
-  // Le nom sert de racine aux chemins d'ORIA : il est unique et sans caractère qui prêterait à confusion.
+  // Le nom sert de racine aux chemins d'Aira : il est unique et sans caractère qui prêterait à confusion.
   const base = (basename(path) || path.split(sep).at(-1) || "Dossier").replace(/[^\p{L}\p{N} .()&'+_-]/gu, " ").trim().slice(0, 70) || "Dossier";
   let name = base;
   for (let i = 2; folders.some((f) => f.name.toLowerCase() === name.toLowerCase()); i++) name = `${base} (${i})`;

@@ -19,7 +19,7 @@ let chat: Page;
 // Un nom accentué, comme peut l'être celui d'un compte Windows.
 const data = mkdtempSync(join(tmpdir(), "oria-zoé-"));
 
-/** Ce que le faux micro entend : la voix d'ORIA fait la question, puis se tait. Chromium veut un chemin sans accent. */
+/** Ce que le faux micro entend : la voix d'Aira fait la question, puis se tait. Chromium veut un chemin sans accent. */
 const question = join(mkdtempSync(join(tmpdir(), "oria-micro-")), "question.wav");
 function record() {
   const voice = new OfflineTts({
@@ -34,7 +34,7 @@ function record() {
     maxNumSentences: 1,
   });
   const { samples, sampleRate } = voice.generate({
-    text: "Dis Oria, quel temps fait-il demain à Toulouse ?",
+    text: "Dis Aira, quel temps fait-il demain à Toulouse ?",
     generationConfig: { sid: 3, speed: 1, numSteps: 8, silenceScale: 0.2, extra: { lang: "fr" } },
   });
   // Une seconde de silence avant, trois après.
@@ -78,10 +78,10 @@ afterAll(async () => {
 
 it("se connecte au serveur", async () => {
   await expect.poll(chatVisible).toBe(true);
-  await chat.getByLabel("Adresse d'ORIA Server").fill("http://exemple.fr");
+  await chat.getByLabel("Adresse d'Aira Server").fill("http://exemple.fr");
   await chat.getByRole("button", { name: "Continuer" }).click();
   await chat.getByText("doit commencer par https://").waitFor();
-  await chat.getByLabel("Adresse d'ORIA Server").fill(server.url);
+  await chat.getByLabel("Adresse d'Aira Server").fill(server.url);
   await chat.getByRole("button", { name: "Continuer" }).click();
   await chat.getByLabel("Adresse e-mail").fill("a@b.fr");
   await chat.getByLabel("Mot de passe").fill("mauvais-mdp");
@@ -92,7 +92,7 @@ it("se connecte au serveur", async () => {
   await chat.getByText("Salut Ludo !").waitFor();
 }, 30_000);
 
-it("dessine ORIA, sur un fond transparent", async () => {
+it("dessine Aira, sur un fond transparent", async () => {
   const png = await avatar.screenshot({ path: join(shots, "avatar.png"), omitBackground: true });
   const [body, corner] = await avatar.evaluate(async (src) => {
     const img = new Image();
@@ -119,7 +119,7 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await chat.getByText("été.txt").waitFor();
   await chat.getByLabel("Message").fill("Une idée pour ce soir ?");
   await chat.getByLabel("Message").press("Enter");
-  await chat.getByLabel("ORIA réfléchit").waitFor();
+  await chat.getByLabel("Aira réfléchit").waitFor();
   await chat.getByText("Je cherche « idées soirée »…").waitFor();
   await avatar.screenshot({ path: join(shots, "avatar-cherche.png"), omitBackground: true });
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
@@ -166,7 +166,7 @@ it("prévient quand une mission se termine", async () => {
   await chat.screenshot({ path: join(shots, "mission.png"), omitBackground: true });
 }, 40_000);
 
-it("laisse passer les clics autour d'ORIA et ouvre la bulle quand on la touche", async () => {
+it("laisse passer les clics autour d'Aira et ouvre la bulle quand on la touche", async () => {
   const size = await avatar.evaluate(() => ({ w: innerWidth, h: innerHeight }));
   await app.evaluate(({ BrowserWindow }) => {
     const g = globalThis as unknown as { through: boolean };
@@ -192,7 +192,7 @@ it("laisse passer les clics autour d'ORIA et ouvre la bulle quand on la touche",
 
 it("règle la taille, la voix et le raccourci", async () => {
   await chat.evaluate(() => window.oria.call("view", "settings"));
-  await chat.getByLabel("Taille d'ORIA").selectOption("grande");
+  await chat.getByLabel("Taille d'Aira").selectOption("grande");
   await expect.poll(async () => (await windows()).find((w) => w.url.includes("avatar"))!.bounds.height).toBe(640);
   await chat.getByRole("button", { name: /Ctrl/ }).click();
   await chat.keyboard.press("Control+Alt+KeyJ");
@@ -202,7 +202,7 @@ it("règle la taille, la voix et le raccourci", async () => {
 });
 
 it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la bulle", async () => {
-  /** Colonnes de la fenêtre où ORIA est dessinée, de 0 à 1. */
+  /** Colonnes de la fenêtre où Aira est dessinée, de 0 à 1. */
   const drawn = async (name: string) => {
     const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
     return avatar.evaluate(async (src) => {
@@ -233,11 +233,12 @@ it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la
   const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
   const at = (await windows()).find((w) => w.url.includes("avatar"))!.bounds;
   expect(at.x + at.width).toBe(area.x + area.width);
-  // Seuls ses anneaux dépassent…
+  // Seuls une aile et ses anneaux dépassent…
   await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 6000 }).toBeGreaterThan(0.8);
   // … puis elle vient saluer (si quelqu'un est devant le PC : le poste d'essai ne bouge pas la souris).
   await app.evaluate(({ powerMonitor }) => void (powerMonitor.getSystemIdleTime = () => 0));
   await expect.poll(async () => (await drawn("coucou"))[0], { timeout: 15_000 }).toBeLessThan(0.45);
+  expect(await avatar.locator("#quip.on").textContent()).toBeTruthy();
   await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 9000 }).toBeGreaterThan(0.8);
   await avatar.evaluate(() => (window.oria.call("dragStart"), window.oria.call("dragEnd")));
   await expect.poll(chatVisible).toBe(true);
@@ -288,9 +289,9 @@ it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () =
 
     // Coupé d'un geste, l'accès est refusé sans rien afficher.
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
-    await chat.getByText("Ce qu'ORIA a ouvert ou changé").click();
+    await chat.getByText("Ce qu'Aira a ouvert ou changé").click();
     await chat.getByText("Lecture refusée").waitFor();
-    await chat.getByText("Ce qu'ORIA a ouvert ou changé").scrollIntoViewIfNeeded();
+    await chat.getByText("Ce qu'Aira a ouvert ou changé").scrollIntoViewIfNeeded();
     await chat.screenshot({ path: join(shots, "fichiers.png"), omitBackground: true });
     await chat.getByRole("button", { name: `Retirer ${name}` }).click();
     await expect.poll(() => chat.getByRole("button", { name: `Retirer ${name}` }).count()).toBe(0);
@@ -323,17 +324,17 @@ it("change de tenue avec la météo", async () => {
     }, `data:image/png;base64,${png.toString("base64")}`);
   };
   await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
-  await expect.poll(() => chest("tenue-manteau"), { timeout: 6000 }).toBeLessThan(120);
+  await expect.poll(() => chest("tenue-robe"), { timeout: 6000 }).toBeLessThan(120);
   await chat.getByLabel("Ma ville").fill("Toulouse");
   await chat.getByLabel("Ma ville").press("Enter");
   await chat.getByText("Toulouse, France : 8 °C").waitFor();
   await expect.poll(() => chest("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(170);
-  await chat.getByLabel("Tenue d'ORIA").selectOption("Plage");
+  await chat.getByLabel("Tenue d'Aira").selectOption("Plage");
   await expect.poll(() => chest("tenue-plage"), { timeout: 6000 }).toBeLessThan(120);
-  await chat.getByLabel("Tenue d'ORIA").selectOption("Selon la météo");
+  await chat.getByLabel("Tenue d'Aira").selectOption("Selon la météo");
 }, 30_000);
 
-it("répond à « Dis ORIA »", async () => {
+it("répond à « Dis Aira »", async () => {
   await chat.getByLabel("Répondre quand je dis").click();
   await chat.getByText("Un micro reste affiché").waitFor();
   const badge = avatar.locator("#ear");

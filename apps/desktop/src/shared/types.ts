@@ -18,12 +18,12 @@ export interface Settings {
   /** Rangée au bord de l'écran, elle en sort de temps en temps pour faire coucou. */
   hello: boolean;
   autostart: boolean;
-  /** Micro ouvert : elle répond à « Dis ORIA ». */
+  /** Micro ouvert : elle répond à « Dis Aira ». */
   listen: boolean;
   /** Tenue imposée, ou « auto » pour suivre la météo de `city`. */
   outfit: "auto" | Outfit;
   city: string;
-  /** ORIA peut demander des fichiers de ce PC. Coupé, tout est refusé. */
+  /** Aira peut demander des fichiers de ce PC. Coupé, tout est refusé. */
   files: boolean;
 }
 export const defaults: Settings = {
@@ -74,7 +74,7 @@ export interface Failure {
   code: string;
   message: string;
 }
-/** Dossier que l'utilisateur a autorisé. ORIA n'en connaît que le nom. */
+/** Dossier que l'utilisateur a autorisé. Aira n'en connaît que le nom. */
 export interface Folder {
   name: string;
   path: string;
@@ -142,13 +142,14 @@ export type AvatarEvent =
   | { type: "mood"; mood: Mood; ms?: number }
   | { type: "speech"; samples: Float32Array; rate: number }
   | { type: "hush" }
-  | { type: "wave" }
+  /** `text` : petite phrase affichée, sans être dite. */
+  | { type: "wave"; text?: string }
   | { type: "spin"; on: boolean }
   | { type: "alert"; on: boolean }
   | { type: "dock"; side: Side | null; out: boolean }
   | { type: "outfit"; outfit: Outfit }
   | { type: "mic"; on: boolean }
-  /** Ce qu'elle entend après « Dis ORIA », ou null quand elle n'écoute plus de question. */
+  /** Ce qu'elle entend après « Dis Aira », ou null quand elle n'écoute plus de question. */
   | { type: "hearing"; text: string | null }
   | { type: "look"; x: number; y: number };
 

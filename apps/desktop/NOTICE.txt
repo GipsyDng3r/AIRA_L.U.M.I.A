@@ -1,11 +1,11 @@
-Compagnon ORIA - composants tiers
+Compagnon Aira - composants tiers
 
 Voix : Supertonic 3, (c) 2025 Supertone Inc.
   Code sous licence MIT. Modèle sous licence OpenRAIL-M, dont les restrictions d'usage s'appliquent :
   https://huggingface.co/Supertone/supertonic-3
   Il est interdit, entre autres, de s'en servir pour tromper, usurper une identité ou nuire à quelqu'un.
 Écoute : modèle français de Kroko ASR, (c) Banafo, gratuit pour un usage non commercial.
-  Il n'est pas fourni avec ORIA : il est téléchargé si l'écoute est activée. https://huggingface.co/Banafo/Kroko-ASR
+  Il n'est pas fourni avec Aira : il est téléchargé si l'écoute est activée. https://huggingface.co/Banafo/Kroko-ASR
 Moteur vocal : sherpa-onnx, licence Apache 2.0, https://github.com/k2-fsa/sherpa-onnx
 Application : Electron, licence MIT, https://www.electronjs.org
 Polices : Inter et Outfit, licence SIL Open Font 1.1

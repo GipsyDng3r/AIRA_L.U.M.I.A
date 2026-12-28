@@ -1,4 +1,4 @@
-/** Faux ORIA Server : juste ce que le compagnon appelle, avec les mêmes formes de réponses. */
+/** Faux Aira Server : juste ce que le compagnon appelle, avec les mêmes formes de réponses. */
 import { createServer, type IncomingMessage } from "node:http";
 
 const user = { id: "u", email: "a@b.fr", display_name: "Ludo", settings: { default_privacy: "memory", default_mode: "auto", default_strategy: "balanced" } };

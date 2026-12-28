@@ -61,7 +61,7 @@ const Message = memo(function Message({ m }: { m: ChatMessage }) {
   );
 });
 
-const asks = { access: "ORIA voudrait ouvrir un dossier", write: "ORIA voudrait écrire un fichier", move: "ORIA voudrait déplacer un élément", delete: "ORIA voudrait supprimer un élément" };
+const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément" };
 
 /** Rien ne change sur le PC sans ce clic. Le contenu entier est affiché : c'est lui qu'on autorise. */
 function Permission({ demand: d }: { demand: Demand }) {
@@ -139,7 +139,7 @@ export function Chat({ state }: { state: State }) {
           </div>
         )}
         {messages.map((m) => <Message key={m.id} m={m} />)}
-        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="ORIA réfléchit"><i /><i /><i /></span>}</article>}
+        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="Aira réfléchit"><i /><i /><i /></span>}</article>}
         {state.demand && <Permission key={state.demand.id} demand={state.demand} />}
         {failure && (
           <div className="failure" role="alert">
@@ -161,7 +161,7 @@ export function Chat({ state }: { state: State }) {
           <Icon label="Joindre un fichier" onClick={() => picker.current?.click()}><Paperclip /></Icon>
           <input type="file" hidden multiple ref={picker} onChange={(e) => { void attachAll([...(e.target.files ?? [])]); e.target.value = ""; }} />
           <textarea
-            ref={input} rows={1} value={text} placeholder="Écris à ORIA…" aria-label="Message"
+            ref={input} rows={1} value={text} placeholder="Écris à Aira…" aria-label="Message"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attachAll([...e.clipboardData.files]); } }}

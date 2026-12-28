@@ -3,13 +3,16 @@
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
-    <title>ORIA</title>
+    <title>Aira</title>
     <style>html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none } canvas { display: block; width: 100vw; height: 100vh }
       #ear { position: fixed; bottom: 6px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 94%; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: #12122ae6; color: #c9c6ff; font: 600 13px/1.25 "Segoe UI", system-ui, sans-serif; pointer-events: none; transition: background .2s }
       #ear[hidden] { display: none }
       #ear.left { left: 4px; translate: 0 } #ear.right { left: auto; right: 4px; translate: 0 }
       #ear svg { flex: none }
-      #ear.hearing { height: auto; min-height: 34px; padding: 6px 12px; border-radius: 17px; background: #4b2bbf; color: #fff }</style>
+      #ear.hearing { height: auto; min-height: 34px; padding: 6px 12px; border-radius: 17px; background: #4b2bbf; color: #fff }
+      #quip { position: fixed; top: 4px; left: 50%; translate: -50%; box-sizing: border-box; width: max-content; max-width: 94%; padding: 6px 12px; border-radius: 16px; background: #12122aeb; color: #fff; font: 600 13px/1.3 "Segoe UI", system-ui, sans-serif; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s }
+      #quip.on { opacity: 1; transform: none }
+      #quip.left { left: 4px; translate: 0; max-width: 56% } #quip.right { left: auto; right: 4px; translate: 0; max-width: 56% }</style>
   </head>
-  <body><canvas id="oria"></canvas><div id="ear" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></svg><span></span></div><script type="module" src="./avatar/avatar.ts"></script></body>
+  <body><canvas id="oria"></canvas><div id="ear" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" /></svg><span></span></div><div id="quip"></div><script type="module" src="./avatar/avatar.ts"></script></body>
 </html>

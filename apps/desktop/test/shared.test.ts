@@ -56,12 +56,12 @@ it("la bouche s'ouvre quand le son est fort et se ferme dans le silence", () => 
 
 describe("afterCall", () => {
   it("reconnaît son nom, comme le modèle l'écrit", () => {
-    for (const call of ["Dis Oria", "Dit Oria", "Disoria", "Dioria", "Doria", "Dit Zoria", "disent Oria", "Bon, je finis ça, dites Oria", "Hé ORIA", "Salut, Oria"])
+    for (const call of ["Dis Aira", "Dit RA", "Dira", "Disera", "Disèrent", "Dit Era", "Diérara", "Dit erra", "Bon, je finis ça, Dira", "Bon je finis ça dis aira", "Hé Aira", "Et RA", "Salut, Aira"])
       expect(afterCall(`${call}, quel temps fait-il à Nîmes ?`), call).toBe("quel temps fait-il à Nîmes ?");
-    expect(afterCall("Dis Oria.")).toBe("");
+    for (const call of ["Dis Aira.", "Dit R", "Dira"]) expect(afterCall(call), call).toBe("");
   });
   it("ne se déclenche pas sur une phrase voisine", () => {
-    for (const text of ["Dit au revoir à Victoria", "Il a dit Oriad", "Il a dit Oria que la chambre", "j'ai dit Oria", "la gloria du dimanche", "Dis, on rira bien", "l'histoire de Maria", "a dit oralement", "Oria est là"])
+    for (const text of ["Dis, on ira à la plage", "Il a dit : ira bien qui rira", "elle dira oui", "On dira ce qu'on veut", "Dira-t-on que c'est loin", "Dirait-on", "Dis à Irène de venir", "Je désire aller voir la mer", "Dit, ça ira comme ça", "elle aura peur", "Dix aérateurs", "Dire que c'est fini", "Le dialogue continue", "Aira est là"])
       expect(afterCall(text), text).toBeNull();
   });
   it("comprend quand on la fait taire", () => {

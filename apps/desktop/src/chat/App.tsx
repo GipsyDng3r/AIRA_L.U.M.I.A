@@ -30,7 +30,7 @@ export function App() {
   return (
     <main className="window">
       <header>
-        <strong>ORIA</strong>
+        <strong>AIRA <small>L.U.M.I.A</small></strong>
         <span className="title">{ready && view === "chat" ? state.title : ""}</span>
         {ready && (
           <>
@@ -93,7 +93,7 @@ export function Server({ state }: { state: State }) {
     <form className="page" onSubmit={submit}>
       <h1>Salut ! Où est ton serveur ?</h1>
       <p>C'est la même adresse que dans l'application Android ou sur le site. Tailscale doit être connecté sur ce PC.</p>
-      <label>Adresse d'ORIA Server
+      <label>Adresse d'Aira Server
         <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://…" spellCheck={false} required autoFocus />
       </label>
       {error && <p className="error" role="alert">{error}</p>}
@@ -115,7 +115,7 @@ function Login({ state }: { state: State }) {
   return (
     <form className="page" onSubmit={submit}>
       <h1>Connecte-toi</h1>
-      <p>Utilise ton compte ORIA habituel : je retrouverai ta mémoire et tes missions.</p>
+      <p>Utilise ton compte Aira habituel : je retrouverai ta mémoire et tes missions.</p>
       <label>Adresse e-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
       <label>Mot de passe<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
       {error && <p className="error" role="alert">{error}</p>}

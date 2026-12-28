@@ -1,4 +1,4 @@
-/** Écoute de « Dis ORIA » : installe le modèle à la première activation, puis relie le micro à l'oreille. */
+/** Écoute de « Dis Aira » : installe le modèle à la première activation, puis relie le micro à l'oreille. */
 import { app, net, utilityProcess, type UtilityProcess } from "electron";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,7 +10,7 @@ import type { Ear } from "../shared/types";
 import type { EarReply } from "./ear";
 
 /**
- * Modèle français de Kroko ASR, 57 Mo. Il est gratuit pour un usage non commercial : ORIA ne le redistribue pas,
+ * Modèle français de Kroko ASR, 57 Mo. Il est gratuit pour un usage non commercial : Aira ne le redistribue pas,
  * chaque PC le télécharge chez son diffuseur.
  */
 const MODEL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-fr-kroko-2025-08-06.tar.bz2";
@@ -78,7 +78,7 @@ export async function setListening(on: boolean): Promise<void> {
 
 function start(): void {
   tell("start");
-  const made = (child = utilityProcess.fork(join(__dirname, "ear.cjs"), [], { cwd: folder(), serviceName: "Écoute d'ORIA" }));
+  const made = (child = utilityProcess.fork(join(__dirname, "ear.cjs"), [], { cwd: folder(), serviceName: "Écoute d'Aira" }));
   made.on("message", (reply: EarReply) => {
     if (child !== made) return;
     if (reply.type === "ready") host.mic(true);
