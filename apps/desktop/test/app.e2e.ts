@@ -476,7 +476,8 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     ps("Start-Process cmd -ArgumentList '/k title Invite'");
     expect(await act("pc_type", { window: "Invite", text: "dir" })).toContain("terminaux");
   } finally {
-    ps("Get-Process notepad,msedge,cmd,WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force");
+    // Seulement l'invite ouverte ici : l'essai lui-même tourne dans un autre cmd. Un programme déjà fermé n'est pas une erreur.
+    ps("$all = @(Get-Process notepad,msedge -ErrorAction SilentlyContinue) + @(Get-Process cmd,WindowsTerminal -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*Invite*'); $all | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
 }, 240_000);
