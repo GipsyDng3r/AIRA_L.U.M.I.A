@@ -38,7 +38,7 @@ COPY --from=source /migrations /srv/migrations
 COPY run.sh /run.sh
 RUN chmod 755 /run.sh
 ENV PATH=/srv/.venv/bin:/usr/lib/postgresql/17/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=5 \
+HEALTHCHECK --interval=120s --timeout=10s --start-period=120s --retries=5 \
   CMD ["python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
 ARG BUILD_VERSION=dev BUILD_ARCH=amd64
 LABEL io.hass.version="$BUILD_VERSION" io.hass.type="app" io.hass.arch="$BUILD_ARCH"

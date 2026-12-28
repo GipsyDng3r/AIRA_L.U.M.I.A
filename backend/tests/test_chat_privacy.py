@@ -65,7 +65,7 @@ async def test_incognito_leaves_no_trace(registry, alice, upstream, capfd):
     assert event(events, "done")["id"] is None
     assert SECRET in json.dumps(upstream.chats[-1][1])
     # Une demande sans conservation est transmise au fournisseur.
-    assert upstream.chats[-1][1]["provider"] == {"data_collection": "deny", "zdr": True}
+    assert {"data_collection": "deny", "zdr": True}.items() <= upstream.chats[-1][1]["provider"].items()
     assert SECRET not in await everything_stored()
     redis = get_redis()
     for key in await redis.keys("*"):

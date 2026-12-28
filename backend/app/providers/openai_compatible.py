@@ -24,6 +24,7 @@ from app.providers.base import (
     ProviderError,
     StreamEvent,
     TextDelta,
+    Thinking,
     ToolCall,
     Usage,
     parse_arguments,
@@ -118,6 +119,8 @@ class OpenAICompatible(Provider):
                 delta = choice.get("delta") or {}
                 if text := _text(delta.get("content")):
                     yield TextDelta(text)
+                elif any(delta.get(k) for k in WORKING):
+                    yield Thinking()
                 reasoning += delta.get("reasoning_details") or []
                 for tc in delta.get("tool_calls") or []:
                     slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
@@ -214,7 +217,12 @@ class Found:
     cost: Decimal | None
 
 
+# Ces champs prouvent que le modèle travaille, même sans texte à afficher.
+WORKING = ("reasoning", "reasoning_content", "reasoning_details", "tool_calls", "content")
 REFUSED_IMAGE = re.compile(r"moderat|safety|content.polic|flagged|sensitive|prohibited|nsfw", re.I)
+
+
+LIGHTWEIGHT = ("none", "minimal", "low")
 
 
 class OpenRouterProvider(OpenAICompatible):
@@ -227,8 +235,9 @@ class OpenRouterProvider(OpenAICompatible):
             body["provider"] = {"data_collection": "deny", "zdr": True}
         if req.effort:
             body["reasoning"] = {"effort": req.effort}
-            # Simple préférence : aucun hébergeur n'est écarté, les plus lents passent en dernier.
-            body.setdefault("provider", {})["preferred_max_latency"] = {"p90": 3}
+        # Un même modèle peut commencer à répondre en 0,5 s chez un hébergeur et en 17 s chez un autre. Simple préférence :
+        # aucun n'est écarté, les plus lents passent en dernier.
+        body.setdefault("provider", {}).update(preferred_max_latency={"p90": 3}, preferred_min_throughput={"p50": 50})
         return body
 
     async def list_models(self) -> list[ModelInfo]:
@@ -332,6 +341,10 @@ class OpenRouterProvider(OpenAICompatible):
         coding = bench.get("coding_agent_index") or bench.get("coding_index")
         efforts = (raw.get("reasoning") or {}).get("supported_efforts") or []
         # Beaucoup de modèles réfléchissent longuement par défaut : on note le réglage le plus léger qui reste sérieux.
+        thinking = raw.get("reasoning") or {}
+        always = thinking.get("mandatory") or thinking.get("default_enabled")
+        if always and thinking.get("default_effort") not in LIGHTWEIGHT:
+            caps.add("thinks")
         if light := next((e for e in ("low", "none") if e in efforts), None):
             caps.add(f"effort_{light}")
         top = raw.get("top_provider") or {}
@@ -364,6 +377,10 @@ class OneMinProvider(OpenAICompatible):
     MAX_CHARS, MAX_MESSAGES = 100_000, 200
     NO_JSON = re.compile(r"kimi|minimax", re.I)
     EFFORT = re.compile(r"gpt-[56]", re.I)  # les autres éditeurs refusent ce réglage
+    # Modèles que 1minAI fait déjà peu ou pas réfléchir. Les autres suivent le réglage de leur éditeur, souvent long.
+    BRISK = re.compile(
+        r"qwen|deepseek|mistral-large-4|mistral-5-(flash|nano)|glm-5\.3-flash|kimi-k3\.1-pro|minimax-m4|muse", re.I
+    )
 
     @classmethod
     def restrict(cls, m: ModelInfo) -> None:
@@ -373,6 +390,10 @@ class OneMinProvider(OpenAICompatible):
             m.capabilities.discard("tools")
         if cls.NO_JSON.search(m.model_id):
             m.capabilities.discard("json")
+        if not cls.EFFORT.search(m.model_id):
+            m.capabilities -= {"effort_low", "effort_none"}
+        if cls.BRISK.search(m.model_id):
+            m.capabilities.discard("thinks")
         m.modalities = {"text"}
         m.context_window = min(m.context_window or 30_000, 30_000)  # 100 000 caractères
         m.max_output = min(m.max_output or 32_768, 16_384 if "gpt-4o" in m.model_id else 32_768)

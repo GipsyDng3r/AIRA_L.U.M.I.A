@@ -31,8 +31,10 @@ Crée une clé dans ton compte sur https://app.1min.ai/, puis enregistre-la dans
 
 Crée une clé sur https://console.mistral.ai/api-keys, puis enregistre-la dans *Modèles IA* (ou `MISTRAL_API_KEY`).
 
+- **Crédit** : une clé d'un compte gratuit est refusée tant que le compte n'a pas de crédit prépayé (erreur 402, constatée le 28 décembre 2026). Aira met alors ce fournisseur de côté pendant trois heures. Après avoir ajouté du crédit, actualise le registre dans *Modèles IA* pour qu'il soit réessayé tout de suite.
+
 - **Questions simples** : questions courantes, météo, traductions et textes courts passent d'abord par Mistral, sinon par ta clé OpenAI. Le réglage « Questions simples » de *Modèles IA* impose l'un des deux ou coupe cette priorité. Le reste suit l'ordre habituel, et un autre fournisseur prend le relais en cas de panne ou de débit limité.
-- **Données** : Mistral [peut utiliser les échanges pour s'entraîner](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), offre gratuite comprise. Pour refuser, ouvre https://admin.mistral.ai, menu *Privacy*, et désactive *Anonymous improvement data*. Aira n'utilise jamais Mistral en incognito.
+- **Données** : Mistral [peut utiliser les échanges pour s'entraîner](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models). Pour refuser, ouvre https://admin.mistral.ai, menu *Privacy*, et désactive *Anonymous improvement data*. Aira n'utilise jamais Mistral en incognito.
 - **OpenAI** : il faut une clé d'API avec du crédit. Un abonnement ChatGPT n'en fournit pas.
 
 Écrit d'après [sa documentation](https://docs.mistral.ai/api/endpoint/chat) et testé avec un service simulé, pas encore avec un vrai compte.

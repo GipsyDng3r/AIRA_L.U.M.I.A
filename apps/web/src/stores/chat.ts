@@ -15,6 +15,8 @@ export interface Live {
   /** Une image est en cours de création. */
   painting: boolean;
   searching: string;
+  /** Le modèle réfléchit avant d'écrire. */
+  thinking: boolean;
   controller: AbortController;
   accepted: boolean;
 }
@@ -117,7 +119,7 @@ export const useChat = create<ChatState>((set, get) => {
   async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta; files: Attachment[] } | null> {
     const controller = new AbortController();
     set({
-      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], painting: false, searching: "", controller, accepted: false } },
+      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], painting: false, searching: "", thinking: false, controller, accepted: false } },
       failures: { ...get().failures, [id]: undefined },
     });
     let text = "";
@@ -134,7 +136,9 @@ export const useChat = create<ChatState>((set, get) => {
         patchLive(id, { searching: (data as { query: string }).query });
       } else if (event === "delta") {
         text += (data as { text: string }).text;
-        patchLive(id, { text, painting: false, searching: "" });
+        patchLive(id, { text, painting: false, searching: "", thinking: false });
+      } else if (event === "thinking") {
+        patchLive(id, { thinking: true });
       } else if (event === "routing") patchLive(id, { routing: data as Routing });
       else if (event === "memory")
         patchLive(id, { notes: [...notes, t("{n} souvenir(s) consulté(s)", { n: (data as { count: number }).count })] });
@@ -147,7 +151,7 @@ export const useChat = create<ChatState>((set, get) => {
       else if (event === "escalation") {
         const e = data as { reason: string; from: string; routing: Routing; text?: string };
         text = e.text ?? "";
-        patchLive(id, { text, routing: e.routing, notes: [...notes, t("{model} remplacé : {reason}", { model: e.from, reason: e.reason })] });
+        patchLive(id, { text, thinking: false, routing: e.routing, notes: [...notes, t("{model} remplacé : {reason}", { model: e.from, reason: e.reason })] });
       } else if (event === "message") {
         patchLive(id, { accepted: true });
         void queryClient.invalidateQueries({ queryKey: ["conversations"] });

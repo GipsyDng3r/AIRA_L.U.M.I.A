@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import re
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
@@ -25,7 +26,7 @@ from app.documents.service import content_path, read_document, remove_files, sea
 from app.memory.service import context_memories
 from app.models import Conversation, Document, Message, Mission, User
 from app.privacy.policy import rules
-from app.providers.base import ChatMessage, Image, TextDelta
+from app.providers.base import ChatMessage, Image, TextDelta, Thinking
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
@@ -215,6 +216,8 @@ def _translate(ev: llm.Event) -> SseEvent | None:
         return "routing", ev.decision.public()
     if isinstance(ev, TextDelta):
         return "delta", {"text": ev.text}
+    if isinstance(ev, Thinking):
+        return "thinking", {}
     if isinstance(ev, llm.Escalated):
         return "escalation", {"reason": ev.reason, "from": ev.failed.name, "routing": ev.decision.public()}
     return None
@@ -230,13 +233,22 @@ class Reply:
     cost: llm.CallCost | None = None
     attempts: list[dict[str, Any]] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)  # pages et services Web consultés
+    started: float = field(default_factory=time.monotonic)
+    prepared_ms: int = 0  # mémoire, documents, historique
+    first_ms: int | None = None  # premier mot affiché
+    tools_ms: int = 0
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
+
+    def elapsed(self) -> int:
+        return int((time.monotonic() - self.started) * 1000)
 
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
             "routing": last.decision.public(), **(self.cost or last.cost).public(), "attempts": self.attempts,
             "finish_reason": last.finish_reason, "suggestion": last.suggestion,
             "web_sources": self.sources,
+            "timing": {"prepare_ms": self.prepared_ms, "first_ms": self.first_ms, "tools_ms": self.tools_ms,
+                       "total_ms": self.elapsed()},
         }  # fmt: skip
 
 
@@ -343,6 +355,7 @@ async def _converse(
         analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
     optional = not (wanted or drawing or lookup or on_pc) or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    reply.prepared_ms = reply.elapsed()
     lookups = 0
     rounds = PC_ROUNDS if on_pc else MAX_ROUNDS
     for turn in range(rounds):
@@ -362,6 +375,8 @@ async def _converse(
                         reply.text += "\n\n"
                         yield "delta", {"text": "\n\n"}
                     reply.text += ev.text
+                    if reply.first_ms is None:
+                        reply.first_ms = reply.elapsed()
                 elif isinstance(ev, llm.Escalated):
                     reply.text, reply.routing = before, ev.decision.public()
                 elif isinstance(ev, llm.Routed):
@@ -377,6 +392,7 @@ async def _converse(
             return
         messages.append(ChatMessage("assistant", result.text, tool_calls=result.tool_calls, extra=result.extra))
         for call in result.tool_calls:
+            called = time.monotonic()
             if spec := offered.get(call.name):
                 if call.name == "image_create":
                     yield "painting", {}
@@ -411,6 +427,7 @@ async def _converse(
                     raise reply.blocked
             else:
                 output = "ACTION REFUSÉE : cet outil n'existe pas ou ne t'est pas accessible."
+            reply.tools_ms += int((time.monotonic() - called) * 1000)
             messages.append(ChatMessage("tool", output, tool_call_id=call.id, tool_name=call.name))
         for name, data, source in outbox[sent:]:
             shown = await keep(name, data, source)
@@ -420,6 +437,7 @@ async def _converse(
 
 async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn) -> AsyncIterator[SseEvent]:
     """Conversation persistante (modes Mémoire et 100 % local)."""
+    reply = Reply()
     async with session_maker()() as db:
         conv = await db.get_one(Conversation, conversation_id)
         docs = await _attach(db, user.id, conv, body.document_ids)
@@ -471,9 +489,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
-        prefer_fast=conv.operating_mode == "chat",
+        prefer_fast=True,
     )  # fmt: skip
-    reply = Reply()
 
     async def keep(name: str, data: bytes, source: str) -> dict[str, Any]:
         async with session_maker()() as db:
@@ -495,6 +512,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             async for ev in events:
                 if isinstance(ev, llm.Result):
                     info = {**meta, **reply.info(ev)}
+                    log.info("reponse", model=ev.decision.model.id, appels=len(reply.attempts), **info["timing"])
                     # Protégé : une déconnexion au dernier instant ne perd pas la réponse.
                     saved = await asyncio.shield(spawn(_save(conv.id, reply.text, "complete", info, reply.files)))
                     await _after_reply(user, conv.id)
@@ -711,7 +729,7 @@ async def stream_incognito(user: User, body: IncognitoIn) -> AsyncIterator[SseEv
     analysis = classify(body.content, context_tokens=context_tokens, image_count=len(pictures), document_count=len(texts))
     ctx = llm.CallContext(
         user_id=user.id, privacy="incognito", strategy=Strategy(body.strategy), forced_model=body.forced_model,
-        confirm_over_budget=body.confirm_over_budget, prefer_fast=body.operating_mode == "chat",
+        confirm_over_budget=body.confirm_over_budget, prefer_fast=True,
     )  # fmt: skip
     reply = Reply()
 

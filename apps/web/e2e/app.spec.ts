@@ -161,8 +161,15 @@ test("conversation : streaming, modèle et coût affichés, conservée après re
   await ask("Écris une fonction Python qui met au carré");
   await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toBeVisible();
   await expect(page.getByRole("button", { name: /0,0012.*confirmé/ })).toBeVisible();
-  await page.getByRole("button", { name: /confirmé/ }).click();
+  // Barre d'état d'un téléphone : le panneau ne doit pas passer dessous.
+  await page.evaluate(() => document.documentElement.style.setProperty("--safe-area-inset-top", "48px"));
+  await page.setViewportSize({ width: 400, height: 640 });
+  await page.getByRole("button", { name: /confirmé.* s$/ }).click();
   await expect(page.getByText("Pourquoi ce modèle")).toBeVisible();
+  await expect(page.getByText("Premier mot")).toBeVisible();
+  await expect.poll(async () => (await page.getByRole("dialog").boundingBox())!.y).toBeGreaterThanOrEqual(56);
+  await shot(page, "04-chat-telephone");
+  await page.setViewportSize({ width: 1360, height: 860 });
   await shot(page, "04-chat");
   await page.keyboard.press("Escape");
   await page.reload();

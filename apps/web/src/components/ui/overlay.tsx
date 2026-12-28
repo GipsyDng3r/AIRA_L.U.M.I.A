@@ -107,19 +107,31 @@ export const MenuItem = ({ className, danger, ...props }: ComponentProps<typeof 
   />
 );
 
+/** Marge autour d'un panneau flottant, barre d'état et barre de navigation du téléphone comprises. */
+function safePadding() {
+  const style = getComputedStyle(document.documentElement);
+  const inset = (side: "top" | "bottom") => parseFloat(style.getPropertyValue(`scroll-padding-${side}`)) || 0;
+  return { top: 8 + inset("top"), bottom: 8 + inset("bottom"), left: 8, right: 8 };
+}
+
+/** Monté seulement à l'ouverture : les marges sont donc mesurées au bon moment. */
+const FloatingPanel = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <RadixPopover.Content
+    align="start"
+    sideOffset={8}
+    collisionPadding={safePadding()}
+    className={cn(floating, "max-h-[min(70dvh,var(--radix-popover-content-available-height))] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto", className)}
+  >
+    {children}
+  </RadixPopover.Content>
+);
+
 export function Popover({ trigger, children, className, open, onOpenChange }: { trigger: ReactNode; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   return (
     <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content
-          align="start"
-          sideOffset={8}
-          collisionPadding={8}
-          className={cn(floating, "max-h-[min(70dvh,var(--radix-popover-content-available-height))] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto", className)}
-        >
-          {children}
-        </RadixPopover.Content>
+        <FloatingPanel className={className}>{children}</FloatingPanel>
       </RadixPopover.Portal>
     </RadixPopover.Root>
   );

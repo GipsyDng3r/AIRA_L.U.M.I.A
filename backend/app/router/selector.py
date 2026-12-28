@@ -30,6 +30,8 @@ WEIGHTS = {
 }
 
 
+SLOW_MS = 8000  # au-delà, un fournisseur préféré perd sa priorité dans une conversation
+
 # 1minAI conserve les échanges, et Mistral ne l'évite que sur dossier accepté pour tout le compte : incompatible avec
 # le mode incognito.
 RETAINING = {"onemin", "mistral"}
@@ -80,6 +82,13 @@ class Decision:
 
 def task_quality(m: ModelInfo, a: Analysis) -> float:
     return m.coding_quality if a.needs_code and m.coding_quality else m.quality
+
+
+def delay(m: ModelInfo) -> int | None:
+    """Attente avant le premier mot, en millisecondes : constatée, sinon présumée longue si le modèle réfléchit d'office."""
+    if m.latency_ms is None and "thinks" in m.capabilities and not {"effort_low", "effort_none"} & m.capabilities:
+        return 12_000
+    return m.latency_ms
 
 
 def rejection(m: ModelInfo, a: Analysis, c: Constraints) -> str | None:
@@ -138,7 +147,12 @@ def select(
         # Un modèle distant gratuit réutilise souvent les données : il reste disponible, mais sur choix explicite.
         and (m.is_local or not (m.priced and not m.input_price and not m.output_price))
     ]
-    chosen = [m for m in pool if c.simple and m.provider == c.simple]
+    hurried = c.prefer_fast and strategy != Strategy.QUALITY
+
+    def prompt_enough(m: ModelInfo) -> bool:
+        return not hurried or (delay(m) or 0) <= SLOW_MS
+
+    chosen = [m for m in pool if c.simple and m.provider == c.simple and prompt_enough(m)]
     # Sans évaluation publique, un modèle distant peut être spécialisé (extraction, modération…) : on ne le choisit
     # seul que faute de mieux. Il reste disponible sur choix explicite.
     if any(not m.is_local and m.quality_source == "benchmark" for m in pool):
@@ -165,7 +179,7 @@ def select(
     elif c.prefer and any(m.provider != c.prefer for m in pool):
         # Ses crédits d'abord, sauf si aucun de ses modèles n'est au niveau de la demande.
         target = min(need, max(task_quality(m, analysis) for m in pool)) - 0.05
-        able = [m for m in pool if m.provider == c.prefer and task_quality(m, analysis) >= target]
+        able = [m for m in pool if m.provider == c.prefer and task_quality(m, analysis) >= target and prompt_enough(m)]
         preferred = bool(able)
         pool = able or pool
     costs = {
@@ -177,13 +191,14 @@ def select(
     # Une question simple ne justifie pas le modèle le plus cher du fournisseur choisi.
     w_fit, w_cost, w_speed, w_quality = WEIGHTS[Strategy.BALANCED if chosen else strategy]
     if c.prefer_fast:
-        w_speed += 0.25
+        w_speed += 0.05 if strategy == Strategy.QUALITY else 0.25
 
     def score(m: ModelInfo) -> float:
         q = task_quality(m, analysis)
         fit = 1.0 if q >= need else max(0.0, 1 - 2.2 * (need - q) / need)
         cheap = 1.0 if high == low else 1 - (logs[m.id] - low) / (high - low)
-        speed = 0.5 if m.latency_ms is None else 1 / (1 + m.latency_ms / 2500)
+        wait = delay(m)
+        speed = 0.5 if wait is None else 1 / (1 + wait / 2500)
         bonus = 0.04 if analysis.needs_reasoning and "reasoning" in m.capabilities else 0
         bonus += 0.02 if analysis.needs_json and "json" in m.capabilities else 0
         return w_fit * fit + w_cost * cheap + w_speed * speed + w_quality * q + bonus

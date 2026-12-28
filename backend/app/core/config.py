@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
 
     environment: Literal["development", "test", "production"] = "development"
-    app_version: str = "0.7.0"
+    app_version: str = "0.8.0"
     log_level: str = "INFO"
 
     # Secrets serveur

@@ -1,5 +1,5 @@
 name: AIRA Server
-version: "0.7.0"
+version: "0.8.0"
 slug: oria_server
 description: Le serveur d'Aira, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
 url: https://github.com/GipsyDng3r/ORIA

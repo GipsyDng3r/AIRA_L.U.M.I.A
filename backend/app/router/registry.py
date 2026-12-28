@@ -64,7 +64,7 @@ def finalize(models: list[ModelInfo], catalog: list[ModelInfo]) -> list[ModelInf
                 m.input_price, m.output_price = found.input_price, found.output_price
                 m.price_source = "catalogue_openrouter"
                 m.capabilities = m.capabilities or set(found.capabilities)
-                m.capabilities |= {c for c in found.capabilities if c.startswith("effort_")}
+                m.capabilities |= {c for c in found.capabilities if c.startswith("effort_") or c == "thinks"}
                 m.modalities |= found.modalities
                 m.context_window = m.context_window or found.context_window
                 m.max_output = m.max_output or found.max_output

@@ -13,6 +13,7 @@ from app.providers.base import (
     ProviderError,
     StreamEvent,
     TextDelta,
+    Thinking,
     ToolCall,
     Usage,
     parse_arguments,
@@ -140,6 +141,7 @@ class AnthropicProvider(Provider):
                     partial[ev["index"]] += d["partial_json"]
                 elif d["type"] == "thinking_delta":
                     b["thinking"] = b.get("thinking", "") + d["thinking"]
+                    yield Thinking()
                 elif d["type"] == "signature_delta":
                     b["signature"] = d["signature"]
             elif kind == "message_delta":

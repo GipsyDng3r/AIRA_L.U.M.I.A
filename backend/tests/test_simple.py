@@ -1,12 +1,17 @@
 """Questions simples : fournisseur réservé (Mistral ou OpenAI) et réflexion allégée."""
 
+import asyncio
+import uuid
+
 import pytest
 from pydantic import SecretStr
 
 from app.database.session import session_maker
-from app.providers.base import ChatMessage, ChatRequest, ToolCall, ToolDefinition
-from app.providers.openai_compatible import MistralProvider, OpenAIProvider, OpenRouterProvider, _text
+from app.providers.base import ChatMessage, ChatRequest, ModelInfo, TextDelta, ToolCall, ToolDefinition
+from app.providers.openai_compatible import MistralProvider, OneMinProvider, OpenAIProvider, OpenRouterProvider, _text
+from app.router.classifier import classify
 from app.router.registry import refresh_registry
+from app.router.selector import delay
 from app.services import llm
 from tests.conftest import event
 from tests.test_registry_providers import entries
@@ -84,4 +89,75 @@ def test_effort_is_sent_the_way_each_provider_expects():
     router = OpenRouterProvider("https://x", "k", None)  # type: ignore[arg-type]
     body = router.payload(request("a/b"))
     assert body["reasoning"] == {"effort": "low"} and "preferred_max_latency" in body["provider"]
-    assert not {"reasoning", "provider"} & set(router.payload(request("a/b", None)))
+    body = router.payload(request("a/b", None))
+    assert "reasoning" not in body and body["provider"]["preferred_min_throughput"]
+
+
+class Silent(OpenRouterProvider):
+    """Accepte la demande, puis ne dit plus rien."""
+
+    async def stream_chat(self, req):
+        await asyncio.sleep(30)
+        yield TextDelta("trop tard")
+
+
+async def test_a_silent_model_hands_over(alice, registry, monkeypatch):
+    real, calls = llm.get_providers, []
+
+    async def providers(db):
+        found = await real(db)
+        calls.append(1)
+        return {**found, "openrouter": Silent("https://x", "k", None)} if len(calls) == 1 else found
+
+    monkeypatch.setattr(llm, "get_providers", providers)
+    monkeypatch.setattr(llm, "LIGHT_PATIENCE", 0.1)
+    monkeypatch.setattr(llm, "PATIENCE", 0.1)
+    monkeypatch.setattr(llm, "_observed", {})
+    c = await alice.conversation()
+    events = await alice.say(c["id"], "Bonjour")
+    meta = event(events, "done")["meta"]
+    assert event(events, "escalation")["reason"] == "Le modèle tardait trop à répondre."
+    slow, good = meta["attempts"]
+    assert slow["model"] != good["model"] and slow["wait_ms"] is None and good["wait_ms"] is not None
+    assert meta["timing"]["first_ms"] <= meta["timing"]["total_ms"]
+    # Le modèle muet est retenu comme lent, l'autre avec son délai réel.
+    assert llm._observed[slow["model"]] >= 100 and good["model"] in llm._observed
+
+
+async def test_an_empty_account_is_set_aside_until_the_registry_is_refreshed(mistral, alice, upstream):
+    c = await alice.conversation()
+    upstream.queue(Reply(status=402), "Relais.")
+    assert provider(await alice.say(c["id"], "Bonjour")) != "mistral"
+    seen = len(upstream.chats)
+    assert len(event(await alice.say(c["id"], "Bonjour"), "done")["meta"]["attempts"]) == 1
+    assert upstream.chats[seen][0] != HOST
+    await alice.post("/api/v1/models/refresh")
+    assert provider(await alice.say(c["id"], "Bonjour")) == "mistral"
+
+
+async def test_a_slow_favourite_loses_its_priority(mistral, alice, monkeypatch):
+    names = {"mistral:mistral-5-nano": 20_000} | {i: 20_000 for i in await entries() if i.startswith("onemin:")}
+    monkeypatch.setattr(llm, "_observed", names)
+    c = await alice.conversation()
+    assert provider(await alice.say(c["id"], "Bonjour")) == "openrouter"
+
+
+async def test_forced_reflection_is_presumed_slow():
+    thinker = {"id": "x/t", "reasoning": {"mandatory": True, "default_effort": "max", "supported_efforts": ["max", "low"]},
+               "pricing": {"prompt": "0.1", "completion": "0.1"}}  # fmt: skip
+    m = OpenRouterProvider("https://x", "k", None).parse_model(thinker)  # type: ignore[arg-type]
+    assert m and "thinks" in m.capabilities and delay(m) is None
+    OneMinProvider.restrict(m)  # 1minAI ne transmet pas le réglage de réflexion à ce modèle
+    assert delay(m) == 12_000
+    m.latency_ms = 900
+    assert delay(m) == 900
+
+
+async def test_patience_leaves_files_and_forced_models_alone(alice):
+    info = ModelInfo("openrouter", "a", "a")
+    fast = llm.CallContext(uuid.uuid4(), prefer_fast=True)
+    assert llm._patience(fast, info, classify("Bonjour"), 0, 8192, True)
+    assert llm._patience(fast, info, classify("Bonjour"), 0, 16_000, True) is None
+    assert llm._patience(fast, info, classify("Bonjour"), llm.MAX_ESCALATIONS, 8192, True) is None
+    chosen = llm.CallContext(uuid.uuid4(), prefer_fast=True, forced_model="openrouter:a")
+    assert llm._patience(chosen, info, classify("Bonjour"), 0, 8192, True) is None

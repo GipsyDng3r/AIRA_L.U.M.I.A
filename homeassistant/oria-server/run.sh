@@ -62,8 +62,10 @@ if [ ! -f /data/postgres/PG_VERSION ]; then
   find /data/postgres -mindepth 1 -delete
   as postgres initdb -D /data/postgres --auth-local=peer --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8 >/dev/null
 fi
+# synchronous_commit=off : sur un disque lent, chaque écriture retarderait la réponse. Une coupure de courant peut faire
+# perdre la dernière seconde, sans abîmer la base.
 service postgres postgres -D /data/postgres -c listen_addresses=127.0.0.1 -c unix_socket_directories=/run/postgresql \
-  -c shared_buffers=64MB -c max_connections=50 -c log_min_messages=warning &
+  -c synchronous_commit=off -c shared_buffers=64MB -c max_connections=50 -c log_min_messages=warning &
 pids[base]=$!
 for _ in $(seq 60); do as postgres pg_isready -q -h /run/postgresql && break; sleep 1; done
 as postgres psql -qX -v ON_ERROR_STOP=1 -v password="$DATABASE_PASSWORD" -h /run/postgresql postgres <<'SQL'

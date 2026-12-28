@@ -63,6 +63,11 @@ class TextDelta:
 
 
 @dataclass(slots=True)
+class Thinking:
+    """Le modèle travaille sans encore écrire : réflexion, ou outil en préparation. Le contenu n'est pas transmis."""
+
+
+@dataclass(slots=True)
 class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
@@ -76,7 +81,7 @@ class Completed:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-StreamEvent = TextDelta | Usage | Completed
+StreamEvent = TextDelta | Thinking | Usage | Completed
 
 
 @dataclass(slots=True)
@@ -119,7 +124,7 @@ class ModelInfo:
         return self.input_price * input_tokens + self.output_price * output_tokens
 
 
-ErrorKind = Literal["auth", "rate_limit", "context", "refusal", "unavailable", "bad_request", "credits"]
+ErrorKind = Literal["auth", "rate_limit", "context", "refusal", "unavailable", "bad_request", "credits", "slow"]
 
 
 class ProviderError(Exception):
@@ -138,7 +143,8 @@ class ProviderError(Exception):
             "refusal": "Le modèle a refusé de répondre.",
             "unavailable": "Le fournisseur est injoignable ou indisponible.",
             "bad_request": "Le fournisseur a rejeté la requête.",
-            "credits": "Le crédit du compte fournisseur est insuffisant.",
+            "slow": "Le modèle tardait trop à répondre.",
+            "credits": "Ce compte n'a plus de crédit, ou aucune offre n'y est activée.",
         }[self.kind]
 
 

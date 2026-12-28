@@ -118,7 +118,7 @@ function Providers({ admin }: { admin: boolean }) {
       )}
       {providers.data?.some((p) => (p.name === "mistral" || p.name === "openai") && p.configured) && (
         <div className="py-3">
-          <Field label={t("Questions simples")} hint={t("Questions courantes, météo, traductions et textes courts. Si ce fournisseur ne répond pas, un autre prend le relais. Mistral peut utiliser tes échanges pour s'entraîner, sauf si tu le désactives dans son espace d'administration, menu Privacy. Il ne sert jamais en mode incognito.")}>
+          <Field label={t("Questions simples")} hint={t("Questions courantes, météo, traductions et textes courts. Si ce fournisseur ne répond pas, un autre prend le relais. L'API de Mistral et celle d'OpenAI demandent un crédit prépayé : leur offre gratuite ne suffit pas. Après avoir ajouté du crédit, actualise le registre. Mistral peut utiliser tes échanges pour s'entraîner, sauf si tu le désactives dans son espace d'administration, menu Privacy. Il ne sert jamais en mode incognito.")}>
             <Select value={user!.settings.simple_provider} disabled={simple.isPending} onChange={(e) => simple.mutate(e.target.value as UserSettings["simple_provider"])}>
               <option value="auto">{t("Automatique : Mistral, sinon OpenAI")}</option>
               <option value="mistral">Mistral</option>

@@ -44,7 +44,9 @@ export interface MessageMeta {
   cost_status?: CostStatus;
   input_tokens?: number;
   output_tokens?: number;
-  attempts?: { model: string; reason: string | null; cost_usd: number | null }[];
+  attempts?: { model: string; reason: string | null; cost_usd: number | null; wait_ms?: number | null; ms?: number }[];
+  /** Temps mesurés par le serveur, depuis la réception de la question. */
+  timing?: { prepare_ms: number; first_ms: number | null; tools_ms: number; total_ms: number };
   finish_reason?: string;
   suggestion?: { id: string; name: string } | null;
   memories?: string[];

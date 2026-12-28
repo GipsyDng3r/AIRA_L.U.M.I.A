@@ -19,6 +19,9 @@ export const plural = (n: number, one: string, other: string) =>
 const usd = (digits: number) =>
   new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits });
 
+/** Durée courte : 850 donne « 0,9 s ». */
+export const seconds = (ms: number) => t("{n} s", { n: new Intl.NumberFormat(locale, { maximumFractionDigits: ms < 10_000 ? 1 : 0 }).format(ms / 1000) });
+
 export function money(value: number | null | undefined): string {
   if (value == null) return t("coût inconnu");
   if (value > 0 && value < 0.0001) return "< 0,0001 $US";

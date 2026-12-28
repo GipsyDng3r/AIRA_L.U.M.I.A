@@ -49,7 +49,7 @@ from app.schemas.api import (
     PermissionIn,
     RouteIn,
 )  # fmt: skip
-from app.services import images
+from app.services import images, llm
 from app.tools import weather
 from app.tools.base import DEFAULT_POLICY, user_policies
 from app.tools.mcp import all_tools, discover
@@ -150,6 +150,7 @@ async def image_models(_: CurrentUser) -> list[dict[str, Any]]:
 
 @router.post("/models/refresh", tags=["modèles"])
 async def refresh_models(_: AdminUser, db: Db) -> dict[str, Any]:
+    llm.retry_credits()
     return await refresh_registry(db)
 
 
@@ -202,6 +203,7 @@ async def set_credential(name: str, body: CredentialIn, admin: AdminUser, db: Db
     )
     db.add(AuditLog(user_id=admin.id, action="cle_fournisseur_enregistree", target=name, data={}))
     await db.commit()
+    llm.retry_credits()
 
 
 @router.delete("/providers/{name}/credential", status_code=204, tags=["modèles"])

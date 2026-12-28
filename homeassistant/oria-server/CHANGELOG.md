@@ -1,5 +1,13 @@
 # Versions
 
+## 0.8.0
+
+- Réponses plus rapides : dans une conversation, les modèles qui répondent vite sont maintenant vraiment favorisés. Ce réglage existait, mais ne s'appliquait pas par défaut.
+- Un modèle qui reste muet trop longtemps est remplacé par un autre, et Aira retient lesquels sont lents. 1minAI garde la priorité tant que ses modèles répondent vite.
+- Le temps réel s'affiche sous chaque réponse. Le détail distingue le premier mot, la préparation par ton serveur et les recherches.
+- Un fournisseur sans crédit, comme Mistral avec un compte gratuit, est mis de côté au lieu de ralentir les questions suivantes.
+- Moins d'attente sur un disque lent : la base n'attend plus l'écriture physique à chaque étape. Une coupure de courant peut faire perdre la dernière seconde.
+
 ## 0.7.0
 
 - Avec le compagnon Windows, Aira peut chercher, lire, écrire, déplacer et mettre à la corbeille des fichiers de ton PC. Elle reste dans les dossiers que tu autorises, et chaque modification demande ton accord sur le PC.

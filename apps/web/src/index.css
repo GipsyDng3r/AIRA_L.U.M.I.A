@@ -8,6 +8,8 @@
 :root {
   --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* Lisible en pixels par le code, contrairement aux variables ci-dessus. */
+  scroll-padding-block: var(--safe-top) var(--safe-bottom);
   color-scheme: light;
   --background: #f5f4fd;
   --surface: #ffffffd9;

@@ -6,7 +6,7 @@ import { Face, type Mood } from "@/components/Oria";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/display";
 import { Dialog, Popover } from "@/components/ui/overlay";
-import { money, number, t, time } from "@/i18n";
+import { money, number, t, time, seconds } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAct } from "@/lib/hooks";
 import { providerLabels } from "@/lib/labels";
@@ -128,6 +128,7 @@ const site = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
   const sources = meta.document_sources ?? [];
   const web = webSources(meta);
+  const time = meta.timing;
   return (
     <div className="space-y-3 p-2 text-[13px]">
       <dl>
@@ -136,6 +137,14 @@ function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
         <Row label={t("Demande reconnue")}>{routing.task_label}</Row>
         <Row label={t("Coût")}>{costText(meta.cost_usd, meta.cost_status)}</Row>
         {meta.input_tokens != null && <Row label={t("Tokens")}>{t("{a} lus, {b} écrits", { a: number(meta.input_tokens), b: number(meta.output_tokens ?? 0) })}</Row>}
+        {time && (
+          <>
+            <Row label={t("Premier mot")}>{time.first_ms == null ? t("aucun texte") : seconds(time.first_ms)}</Row>
+            <Row label={t("Réponse complète")}>{seconds(time.total_ms)}</Row>
+            <Row label={t("Dont préparation par ton serveur")}>{seconds(time.prepare_ms)}</Row>
+            {time.tools_ms > 0 && <Row label={t("Dont recherche et outils")}>{seconds(time.tools_ms)}</Row>}
+          </>
+        )}
         {!!meta.memories?.length && <Row label={t("Souvenirs utilisés")}><Link to="/memoire" className="text-secondary underline">{meta.memories.length}</Link></Row>}
       </dl>
       <div>
@@ -146,7 +155,7 @@ function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
         <div>
           <h3 className="mb-1 font-medium">{t("Tentatives")}</h3>
           <ul className="space-y-0.5 text-muted">
-            {meta.attempts!.map((a, i) => <li key={i}>{a.model} : {a.reason ?? t("réponse retenue")} ({money(a.cost_usd)})</li>)}
+            {meta.attempts!.map((a, i) => <li key={i}>{a.model} : {a.reason ?? t("réponse retenue")} ({money(a.cost_usd)}{a.ms != null && `, ${seconds(a.ms)}`})</li>)}
           </ul>
         </div>
       )}
@@ -205,7 +214,7 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
         {m.content && <CopyButton text={() => m.content} />}
         {onRetry && <IconButton label={t("Refaire la réponse")} onClick={onRetry}><RotateCcw /></IconButton>}
         {routing && (
-          <Popover trigger={<button type="button" className="inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-left hover:bg-raised hover:text-foreground"><Info className="size-3.5 shrink-0" aria-hidden /><span>{routing.model_name}, {costText(m.meta.cost_usd, m.meta.cost_status)}</span></button>}>
+          <Popover trigger={<button type="button" className="inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-left hover:bg-raised hover:text-foreground"><Info className="size-3.5 shrink-0" aria-hidden /><span>{routing.model_name}, {costText(m.meta.cost_usd, m.meta.cost_status)}{m.meta.timing && `, ${seconds(m.meta.timing.total_ms)}`}</span></button>}>
             <Details meta={m.meta} routing={routing} />
           </Popover>
         )}
@@ -237,7 +246,7 @@ export function LiveView({ live }: { live: Live }) {
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
           <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />
-          {live.searching ? t("Aira cherche : {x}", { x: live.searching }) : live.routing ? t("{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
+          {live.searching ? t("Aira cherche : {x}", { x: live.searching }) : live.routing ? t(live.thinking && !live.text ? "{model} réfléchit" : "{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
         </span>
         {live.notes.map((n, i) => <span key={i}>{n}</span>)}
         {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}

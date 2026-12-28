@@ -27,6 +27,7 @@ from app.providers.base import (
     ModelInfo,
     ProviderError,
     TextDelta,
+    Thinking,
     ToolCall,
     ToolDefinition,
     Usage,
@@ -39,7 +40,7 @@ from app.router.selector import Constraints, Decision, Strategy, select
 
 MIN_OUTPUT = 256
 SIMPLE = 0.35  # complexité au plus : question courante, traduction, actualité, court texte
-LIGHT = 0.5  # en dessous, une longue réflexion ferait surtout attendre
+LIGHT = 0.6  # code courant compris : en dessous, une longue réflexion ferait surtout attendre
 SIMPLE_PROVIDERS = ("mistral", "openai")  # ordre du choix automatique
 
 
@@ -109,7 +110,7 @@ class Result:
     suggestion: dict[str, str] | None = None
 
 
-Event = Routed | TextDelta | Escalated | Result
+Event = Routed | TextDelta | Thinking | Escalated | Result
 
 
 class CallFailed(OriaError):
@@ -118,7 +119,40 @@ class CallFailed(OriaError):
 
 # Fournisseurs sans crédit : écartés un moment du choix automatique, plutôt que réessayés à chaque message.
 _exhausted: dict[str, float] = {}
-CREDIT_RETRY_SECONDS = 1800
+CREDIT_RETRY_SECONDS = 3 * 3600
+
+
+def retry_credits() -> None:
+    """L'utilisateur vient de changer une clé ou d'actualiser ses modèles : chaque fournisseur mérite un nouvel essai."""
+    _exhausted.clear()
+
+
+# Secondes de silence acceptées : question simple, demande plus lourde, stratégie « Qualité maximale ».
+LIGHT_PATIENCE, PATIENCE, QUALITY_PATIENCE = 10.0, 25.0, 45.0
+
+
+# Délai avant le premier mot réellement constaté, par modèle, en millisecondes. Il complète tout de suite la médiane que
+# le registre ne recalcule que toutes les six heures.
+_observed: dict[str, int] = {}
+
+
+def _observe(model: str, ms: int) -> None:
+    _observed[model] = int((_observed[model] + ms) / 2) if model in _observed else ms
+
+
+def _patience(
+    ctx: CallContext, model: ModelInfo, analysis: Analysis, attempt: int, max_tokens: int, light: bool
+) -> float | None:
+    """Secondes de silence complet acceptées avant de passer le relais, ou None pour attendre sans limite."""
+    if (
+        ctx.kind != "chat" or not ctx.prefer_fast or ctx.mission_id or ctx.forced_model or model.is_local
+        or attempt == MAX_ESCALATIONS or max_tokens > 8192  # un fichier peut n'arriver qu'une fois entièrement écrit
+    ):  # fmt: skip
+        return None
+    if ctx.strategy == Strategy.QUALITY:
+        return QUALITY_PATIENCE
+    # Un long contexte se lit moins vite.
+    return (LIGHT_PATIENCE if light else PATIENCE) + analysis.input_tokens / 4000
 
 
 def _simple(ctx: CallContext, analysis: Analysis) -> bool:
@@ -141,16 +175,19 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
         models = await load_models(db)
         state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
         user = await db.get(User, ctx.user_id)
+    for m in models:
+        m.latency_ms = _observed.get(m.id, m.latency_ms)
+    # Avant le choix du fournisseur des questions simples : sans crédit chez Mistral, OpenAI doit prendre sa place.
+    now = time.monotonic()
+    empty = {p for p, since in _exhausted.items() if now - since < CREDIT_RETRY_SECONDS}
+    if empty and not ctx.forced_model:
+        models = [m for m in models if m.provider not in empty] or models
     if user and user.settings.get("prefer_onemin", True):
         constraints.prefer = "onemin"
     if _simple(ctx, analysis) and not constraints.no_retention:
         wanted = user.settings.get("simple_provider", "auto") if user else "auto"
         names = SIMPLE_PROVIDERS if wanted == "auto" else (wanted,)
         constraints.simple = next((n for n in names if any(m.provider == n for m in models)), None)
-    now = time.monotonic()
-    empty = {p for p, since in _exhausted.items() if now - since < CREDIT_RETRY_SECONDS}
-    if empty and not ctx.forced_model:
-        models = [m for m in models if m.provider not in empty] or models
     if state.remaining is not None and not ctx.confirm_over_budget:
         constraints.max_cost = state.remaining
         if state.exhausted and rules(ctx.privacy).external_models:
@@ -254,6 +291,7 @@ async def run(
         prefer_fast=ctx.prefer_fast,
         no_retention=policy.no_retention,
     )
+    clock = time.monotonic()
     decision, models = await _plan(ctx, analysis, constraints)
     yield Routed(decision)
 
@@ -266,19 +304,37 @@ async def run(
             provider = (await get_providers(db)).get(model.provider)
         text, usage, done = "", None, None
         error: ProviderError | None = None
-        started, first_token = time.monotonic(), None
+        started, first_token, heard, first_text = time.monotonic(), None, False, None
         settled = False
         try:
             if provider is None:
                 raise ProviderError(model.provider, "auth")
             usable = tools if tools and "tools" in model.capabilities else []
-            request = ChatRequest(model.model_id, messages, usable, allowed, json_mode, policy.no_retention,
-                                  _effort(model, analysis, ctx.strategy))
+            effort = _effort(model, analysis, ctx.strategy)
+            request = ChatRequest(model.model_id, messages, usable, allowed, json_mode, policy.no_retention, effort)
+            patience = _patience(ctx, model, analysis, attempt, max_tokens, effort is not None)
             async with aclosing(provider.stream_chat(request)) as stream:  # type: ignore[type-var]
-                async for ev in stream:
+                while True:
+                    try:
+                        async with asyncio.timeout(None if heard else patience):
+                            ev = await anext(stream)
+                    except StopAsyncIteration:
+                        break
+                    except TimeoutError:
+                        _observed[model.id] = int((patience or 0) * 1000)
+                        constraints.prefer = None  # un autre modèle du même fournisseur risque d'être aussi lent
+                        raise ProviderError(model.provider, "slow") from None
+                    if isinstance(ev, Thinking):
+                        if not heard:
+                            yield ev
+                        heard = True
+                        continue
+                    heard = True
                     if first_token is None:
                         first_token = int((time.monotonic() - started) * 1000)
                     if isinstance(ev, TextDelta):
+                        if first_text is None:
+                            first_text = first_token
                         text += ev.text
                         yield ev
                     elif isinstance(ev, Usage):
@@ -304,12 +360,20 @@ async def run(
             if not settled:
                 cost = await _settle(
                     ctx, analysis, record, model, usage=usage, success=error is None, latency_ms=first_token,
-                    produced_chars=len(text), billable=error is None or bool(text),
+                    produced_chars=len(text), billable=error is None or bool(text) or error.kind == "slow",
                 )  # fmt: skip
 
         done = done or Completed("error")
         reason = error.user_message if error else assess(text, done.finish_reason, analysis)
-        attempts.append({"model": model.id, "reason": reason, **cost.public()})
+        if reason is None and first_text is not None:
+            _observe(model.id, first_text)
+        now = time.monotonic()
+        # Du choix du modèle à sa dernière lettre : `wait_ms` s'arrête au premier mot.
+        waited = None if first_text is None else int((started - clock) * 1000) + first_text
+        attempts.append(
+            {"model": model.id, "reason": reason, "wait_ms": waited, "ms": int((now - clock) * 1000), **cost.public()}
+        )
+        clock = now
         if reason is None:
             alt = decision.alternative
             suggestion = {"id": alt.id, "name": alt.name} if alt and done.finish_reason == "length" else None
