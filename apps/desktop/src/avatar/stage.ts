@@ -25,6 +25,15 @@ const FACE = 560;
 /** Calques, du fond vers l'avant. */
 const [BACK, WINGS, BODY, FRONT] = [0, 1, 2, 3];
 
+/** Les deux anneaux : centre, demi-axes et inclinaison. */
+const RINGS = [
+  { c: [512, 650], r: [497, 112], a: 0.75 },
+  { c: [517, 608], r: [428, 99], a: -0.53 },
+] as const;
+const f1 = (n: number) => n.toFixed(2);
+const oval = ({ c, r, a }: (typeof RINGS)[number], k: number) =>
+  `vec2(${c.map(f1).join()}), vec2(${f1(r[0])}, ${f1(r[1])} + sin(t * ${f1(0.5 - k * 0.07)}) * 12.), ${f1(a)} + sin(t * ${f1(0.37 + k * 0.04)}) * .035`;
+
 const vertex = `
 attribute vec2 p; varying vec2 uv;
 uniform mediump int part; uniform float t, wave, talk, arm, flap, flip, slide, lean; uniform vec2 look;
@@ -87,6 +96,7 @@ vec4 ring(vec2 p, vec2 c, vec2 r, float a, vec3 from, vec3 to, float way) {
   if (front != (part == ${FRONT})) return vec4(0.);
   float f = length(q / r);
   float d = abs(f * (f - 1.) / length(q / (r * r)));
+  if (d > 90.) return vec4(0.);
   float near = clamp(q.y / r.y, -1., 1.); // -1 au plus loin, 1 au plus près
   float size = 1. + near * .3;
   float at = atan(q.y / r.y, q.x / r.x) / 6.2832;
@@ -107,15 +117,16 @@ vec4 ring(vec2 p, vec2 c, vec2 r, float a, vec3 from, vec3 to, float way) {
 void main() {
   if (part == ${BACK} || part == ${FRONT}) {
     vec2 p = uv * vec2(${W}., ${H}.);
-    vec4 one = ring(p, vec2(512., 650.), vec2(497., 112. + sin(t * .5) * 12.), .75 + sin(t * .37) * .035, vec3(.3, .62, 1.), vec3(.72, .32, 1.), 1.);
-    vec4 two = ring(p, vec2(517., 608.), vec2(428., 99. + sin(t * .43 + 2.) * 12.), -.53 + sin(t * .41 + 1.) * .035, vec3(.36, .7, 1.), vec3(.95, .42, .92), -1.);
+    vec4 one = ring(p, ${oval(RINGS[0], 0)}, vec3(.3, .62, 1.), vec3(.72, .32, 1.), 1.);
+    vec4 two = ring(p, ${oval(RINGS[1], 1)}, vec3(.36, .7, 1.), vec3(.95, .42, .92), -1.);
     gl_FragColor = one + two * (1. - one.a);
     return;
   }
   vec4 c = texture2D(layer, uv);
   if (part == ${BODY}) {
     // Des bras croisés au coucou : seuls les bras diffèrent d'un dessin à l'autre.
-    c = mix(c, texture2D(greeting, uv), smoothstep(.36, .56, arm));
+    float open = smoothstep(.36, .56, arm);
+    if (open > 0.) c = mix(c, texture2D(greeting, uv), open);
     // Cadrage de la tête : HEAD dans infrastructure/illustrations/expressions.py, reporté dans tenues/origine.webp.
     vec2 h = (uv * vec2(${W}., ${H}.) - vec2(383.6, 126.8)) / 296.4;
     if (h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) { vec4 f = texture2D(face, h); c = vec4(f.rgb * c.a + c.rgb * (1. - f.a), c.a); }
@@ -168,7 +179,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const [wings, ...faces] = await Promise.all([ailes, ...layers].map(load));
   const picture = new Map(layers.map((src, i) => [src, faces[i]!]));
 
-  const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
+  const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true });
   if (!gl) throw new Error("WebGL indisponible");
   // Carte graphique réinitialisée (veille, pilote mis à jour) : on repart d'une page neuve.
   canvas.addEventListener("webglcontextlost", () => window.setTimeout(() => location.reload(), 1000));
@@ -191,27 +202,62 @@ export async function createStage(canvas: HTMLCanvasElement) {
   // Grille de 52 x 78 cases.
   const [cols, rows] = [52, 78];
   const points: number[] = [];
-  const index: number[] = [];
   for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) points.push((x / cols) * W, (y / rows) * H);
-  for (let y = 0; y < rows; y++)
-    for (let x = 0; x < cols; x++) {
-      const a = y * (cols + 1) + x;
-      index.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1);
-    }
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(index), gl.STATIC_DRAW);
+  /** Triangles des seules cases utiles d'un calque : le vide autour d'elle ne coûte rien à dessiner. */
+  const mesh = (useful: (x: number, y: number) => boolean) => {
+    const index: number[] = [];
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        if (!useful(x, y)) continue;
+        const a = y * (cols + 1) + x;
+        index.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1);
+      }
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(index), gl.STATIC_DRAW);
+    return { buffer, count: index.length };
+  };
+  /** Cases où l'un des dessins n'est pas vide, voisines comprises. */
+  const drawn = (...images: HTMLImageElement[]) => {
+    const tiny = Object.assign(document.createElement("canvas"), { width: cols * 4, height: rows * 4 });
+    const brush = tiny.getContext("2d", { willReadFrequently: true })!;
+    for (const image of images) brush.drawImage(image, 0, 0, tiny.width, tiny.height);
+    const { data } = brush.getImageData(0, 0, tiny.width, tiny.height);
+    return mesh((x, y) => {
+      for (let v = Math.max(0, y * 4 - 1); v < Math.min(tiny.height, y * 4 + 5); v++)
+        for (let h = Math.max(0, x * 4 - 1); h < Math.min(tiny.width, x * 4 + 5); h++) if (data[(v * tiny.width + h) * 4 + 3]) return true;
+      return false;
+    });
+  };
+  /** Cases que les anneaux et leur lueur peuvent toucher, d'un côté ou de l'autre. */
+  const ringed = (front: boolean) =>
+    mesh((x, y) =>
+      RINGS.some(({ c, r, a }) => {
+        const [px, py] = [((x + 0.5) / cols) * W - c[0], ((y + 0.5) / rows) * H - c[1]];
+        const [qx, qy] = [px * Math.cos(a) + py * Math.sin(a), py * Math.cos(a) - px * Math.sin(a)];
+        if (front ? qy < -50 : qy > 50) return false;
+        const inside = (grow: number) => (qx / (r[0] + grow)) ** 2 + (qy / (r[1] + grow)) ** 2 < 1;
+        return inside(95) && !inside(-85);
+      }),
+    );
+  const meshes = [ringed(false), drawn(wings!), mesh(() => false), ringed(true)];
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  /** Avec ses réductions : les traits fins restent nets quand elle est affichée en petit. */
+  const fill = (source: TexImageSource) => {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
   const texture = (unit: number, name: string, source?: TexImageSource) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]] as const)
+    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]] as const)
       gl.texParameteri(gl.TEXTURE_2D, k, v);
-    if (source) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    if (source) fill(source);
     if (name) gl.uniform1i(at(name), unit);
   };
   const face = Object.assign(document.createElement("canvas"), { width: FACE, height: FACE });
@@ -236,8 +282,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
     if (worn !== outfit) return; // changée entre-temps
     for (const [unit, image] of [[0, body], [3, greeting]] as const) {
       gl!.activeTexture(gl!.TEXTURE0 + unit);
-      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image);
+      fill(image);
     }
+    gl!.deleteBuffer(meshes[BODY]!.buffer);
+    meshes[BODY] = drawn(body, greeting);
     smallPen.clearRect(0, 0, small.width, small.height);
     for (const image of [wings!, body]) smallPen.drawImage(image, 0, 0, small.width, small.height);
     alpha = smallPen.getImageData(0, 0, small.width, small.height).data;
@@ -274,7 +322,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
         pen.clearRect(0, 0, FACE, FACE);
         for (const src of sources) pen.drawImage(picture.get(src)!, 0, 0, FACE, FACE);
         gl.activeTexture(gl.TEXTURE2);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, face);
+        fill(face);
       }
       const ratio = window.devicePixelRatio;
       const [w, h] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
@@ -289,7 +337,8 @@ export async function createStage(canvas: HTMLCanvasElement) {
       for (const [part, unit] of [[BACK, 0], [WINGS, 1], [BODY, 0], [FRONT, 0]] as const) {
         gl.uniform1i(u.part!, part);
         gl.uniform1i(u.layer!, unit);
-        gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshes[part]!.buffer);
+        gl.drawElements(gl.TRIANGLES, meshes[part]!.count, gl.UNSIGNED_SHORT, 0);
       }
     },
   };

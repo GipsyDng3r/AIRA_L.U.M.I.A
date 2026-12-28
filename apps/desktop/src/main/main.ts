@@ -118,6 +118,9 @@ function ready(): void {
     }
   });
 
+  // Le programme a changé de nom : Windows lançait encore l'ancien au démarrage.
+  if (app.isPackaged && companion.state.settings.autostart && !app.getLoginItemSettings().openAtLogin) app.setLoginItemSettings({ openAtLogin: true });
+
   const icon = nativeImage.createFromPath(join(__dirname, "ui", "icon.png"));
   tray = new Tray(icon.resize({ width: 32, height: 32, quality: "best" }));
   tray.setToolTip("Aira");

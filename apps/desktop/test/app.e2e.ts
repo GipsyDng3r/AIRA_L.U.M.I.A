@@ -310,8 +310,8 @@ it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () =
 }, 60_000);
 
 it("change de tenue avec la météo", async () => {
-  /** Clarté moyenne d'un carré du buste : pull blanc, ou haut noir. */
-  const chest = async (name: string) => {
+  /** Rouge moyen d'un carré à la hanche : pull blanc, robe noire ou paréo bleu. */
+  const hip = async (name: string) => {
     const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
     return avatar.evaluate(async (src) => {
       const img = new Image();
@@ -319,19 +319,19 @@ it("change de tenue avec la météo", async () => {
       await img.decode();
       const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
       pen.drawImage(img, 0, 0);
-      const { data } = pen.getImageData(img.width * 0.58, img.height * 0.5, 12, 12);
-      return data.reduce((sum, v, i) => (i % 4 === 1 ? sum + v : sum), 0) / 144;
+      const { data } = pen.getImageData(img.width * 0.585, img.height * 0.505, 12, 12);
+      return data.reduce((sum, v, i) => (i % 4 === 0 ? sum + v : sum), 0) / 144;
     }, `data:image/png;base64,${png.toString("base64")}`);
   };
   await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
-  await expect.poll(() => chest("tenue-robe"), { timeout: 6000 }).toBeLessThan(100);
+  await expect.poll(() => hip("tenue-robe"), { timeout: 6000 }).toBeLessThan(75);
   await chat.getByLabel("Ma ville").fill("Toulouse");
   await chat.getByLabel("Ma ville").press("Enter");
   await chat.getByText("Toulouse, France : 8 °C").waitFor();
-  await expect.poll(() => chest("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(200);
+  await expect.poll(() => hip("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(165);
   await chat.getByLabel("Tenue d'Aira").selectOption("Plage");
-  await expect.poll(() => chest("tenue-plage"), { timeout: 6000 }).toBeLessThan(195);
-  expect(await chest("tenue-plage")).toBeGreaterThan(120);
+  await expect.poll(() => hip("tenue-plage"), { timeout: 6000 }).toBeLessThan(150);
+  expect(await hip("tenue-plage")).toBeGreaterThan(80);
   await chat.getByLabel("Tenue d'Aira").selectOption("Selon la météo");
 }, 30_000);
 
