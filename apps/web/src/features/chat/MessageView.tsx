@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Brush, Download, FileArchive, FileCode, FileSpreadsheet, FileText, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AppWindow, Brush, Play, ChevronDown, Download, FoldVertical, FileArchive, FileCode, FileSpreadsheet, FileText, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Face, type Mood } from "@/components/Oria";
 import { Button, IconButton } from "@/components/ui/button";
@@ -14,7 +14,9 @@ import type { Attachment, CostStatus, Message, MessageMeta, Routing } from "@/li
 import { fromBase64, saveFile } from "@/lib/platform";
 import type { Live } from "@/stores/chat";
 import { bytes, cn } from "@/lib/utils";
+import { fileUrl } from "./files";
 import { CopyButton, Markdown } from "./Markdown";
+import { isPage, PreviewContext } from "./preview";
 
 export function costText(cost: number | null | undefined, status: CostStatus | undefined): string {
   if (status === "local") return t("gratuit, modèle local");
@@ -50,14 +52,22 @@ export const FileChip = ({ name, children }: { name: string; children?: React.Re
 );
 
 const fileIcons: Record<string, typeof FileText> = { xlsx: FileSpreadsheet, csv: FileSpreadsheet, pptx: Presentation, zip: FileArchive, code: FileCode };
-const fileUrl = (f: Attachment) =>
-  f.mission_id ? `/missions/${f.mission_id}/files/${f.path!.split("/").map(encodeURIComponent).join("/")}` : `/documents/${f.id}/file`;
 
 /** Fichier créé par ORIA. Sur Android, le toucher ouvre le menu de partage : enregistrer, ouvrir, envoyer. */
 function CreatedFile({ file }: { file: Attachment }) {
   const open = useAct(async () => saveFile(file.name, file.data_b64 ? fromBase64(file.data_b64) : await api.blob(fileUrl(file))), []);
+  const preview = useContext(PreviewContext);
   const ext = file.name.split(".").pop()!.toLowerCase();
   const Icon = fileIcons[ext] ?? fileIcons[file.kind] ?? FileText;
+  if (preview && isPage(file.name))
+    return (
+      <div className="panel flex w-full max-w-sm items-center gap-3.5 rounded-xl p-3">
+        <span className="fill grid size-11 shrink-0 place-items-center rounded-lg"><AppWindow className="size-5" aria-hidden /></span>
+        <span className="min-w-0 flex-1 truncate font-medium">{file.name}</span>
+        <IconButton label={t("Télécharger {name}", { name: file.name })} disabled={open.isPending} onClick={() => open.mutate(undefined)}><Download /></IconButton>
+        <Button size="sm" aria-label={t("Voir {name}", { name: file.name })} onClick={() => preview.open(file.name)}><Play aria-hidden />{t("Voir")}</Button>
+      </div>
+    );
   return (
     <button type="button" disabled={open.isPending} onClick={() => open.mutate(undefined)} aria-label={t("Télécharger {name}", { name: file.name })} className="panel flex w-full max-w-sm items-center gap-3.5 rounded-xl p-3 text-left transition-colors hover:border-primary disabled:opacity-60">
       <span className="fill grid size-11 shrink-0 place-items-center rounded-lg"><Icon className="size-5" aria-hidden /></span>
@@ -194,6 +204,21 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
     </Spoken>
   );
 }
+
+/** Limite entre ce qu'ORIA retient sous forme de résumé et ce qu'elle relit mot pour mot. */
+export const SummaryMark = ({ text }: { text: string }) => (
+  <details className="group text-[13px] text-muted">
+    <summary className="flex list-none items-center gap-3 before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border [&::-webkit-details-marker]:hidden">
+      <span className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-surface px-3.5 hover:text-foreground">
+        <FoldVertical className="size-3.5 text-primary" aria-hidden />{t("Conversation résumée")}<ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />
+      </span>
+    </summary>
+    <div className="panel mt-3 rounded-2xl p-4">
+      <p className="mb-3">{t("Pour la suite, ORIA s'appuie sur ce résumé des messages ci-dessus. Tes messages restent dans l'historique.")}</p>
+      <div className="text-foreground"><Markdown>{text}</Markdown></div>
+    </div>
+  </details>
+);
 
 export function LiveView({ live }: { live: Live }) {
   return (

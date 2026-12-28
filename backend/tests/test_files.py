@@ -135,6 +135,20 @@ async def test_file_is_attached_downloadable_and_editable(registry, alice, bob, 
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
 
 
+async def test_page_is_reread_whole_and_only_in_its_last_version(registry, alice, upstream):
+    c = await alice.conversation()
+    body = "\n\n".join(f"<p>ligne {i}</p>" for i in range(2000))
+    upstream.queue(create("jeu.html", f"<h1>UN</h1>{body}"), Reply("Voilà."))
+    events = await alice.say(c["id"], "Montre-moi un POC de jeu")
+    assert "building" in [e for e, _ in events] and event(events, "file")["name"] == "jeu.html"
+    upstream.queue(create("jeu.html", f"<h1>DEUX</h1>{body}"), Reply("Voilà."))
+    await alice.say(c["id"], "Change le titre")
+    assert body in upstream.chats[-2][1]["messages"][0]["content"]
+    await alice.say(c["id"], "Merci")
+    system = upstream.chats[-1][1]["messages"][0]["content"]
+    assert "<h1>DEUX</h1>" in system and "<h1>UN</h1>" not in system
+
+
 async def test_imported_documents_are_not_downloadable(alice):
     d = (await alice.post("/api/v1/documents", content=b"bonjour", headers={"X-File-Name": "a.txt"})).json()
     assert d["stored"] is False

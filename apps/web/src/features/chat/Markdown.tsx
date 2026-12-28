@@ -1,11 +1,12 @@
-import { Check, Copy } from "lucide-react";
-import { memo, useRef, useState, type ComponentProps } from "react";
+import { Check, Copy, Play } from "lucide-react";
+import { memo, useContext, useRef, useState, type ComponentProps } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { IconButton } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { toastError } from "@/stores/ui";
+import { PreviewContext } from "./preview";
 
 export function CopyButton({ text }: { text: () => string }) {
   const [done, setDone] = useState(false);
@@ -23,12 +24,16 @@ export function CopyButton({ text }: { text: () => string }) {
 
 function CodeBlock({ children }: ComponentProps<"pre">) {
   const ref = useRef<HTMLPreElement>(null);
+  const preview = useContext(PreviewContext);
   const language = (children as { props?: { className?: string } } | undefined)?.props?.className?.match(/language-(\S+)/)?.[1];
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-raised/60">
       <div className="flex items-center justify-between border-b border-border pl-4 text-xs text-muted">
         {language ?? t("texte")}
-        <CopyButton text={() => ref.current?.innerText ?? ""} />
+        <span className="flex">
+          {preview && /^(html|svg|xml)$/.test(language ?? "") && <IconButton label={t("Voir le résultat")} onClick={() => preview.openBlock(ref.current?.innerText ?? "")}><Play /></IconButton>}
+          <CopyButton text={() => ref.current?.innerText ?? ""} />
+        </span>
       </div>
       <pre ref={ref}>{children}</pre>
     </div>

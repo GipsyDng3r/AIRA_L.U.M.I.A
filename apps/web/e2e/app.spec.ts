@@ -17,9 +17,10 @@ let page: Page;
 const errors: string[] = [];
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
-  page.on("pageerror", (e) => errors.push(e.message));
+  // Le prototype de test provoque exprès une erreur et des accès interdits : ils prouvent l'isolement de l'aperçu.
+  page.on("pageerror", (e) => !e.message.startsWith("fonctionInconnue") && errors.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error" && /Content Security Policy|Warning:/.test(m.text())) errors.push(m.text());
+    if (m.type() === "error" && /Content Security Policy|Warning:/.test(m.text()) && !/apercu\.html$/.test(m.location().url) && !m.text().includes("/api/v1/health")) errors.push(m.text());
   });
 });
 test.afterAll(() => page.close());
@@ -100,6 +101,51 @@ test("image dessinée par ORIA : affichée, agrandie, enregistrée et conservée
   await page.keyboard.press("Escape");
 });
 
+test("prototype : affiché dans un aperçu isolé, modifié, erreurs signalées", async ({ browser }) => {
+  await go("Nouvelle conversation");
+  await ask("Fais-moi un POC de compteur");
+  const panel = page.getByRole("complementary", { name: "Aperçu" });
+  const app = page.frameLocator("iframe");
+  await app.getByRole("button", { name: "0 clic" }).click();
+  await expect(app.getByRole("button", { name: "1 clic" })).toBeVisible();
+  // Le code écrit par un modèle ne doit atteindre ni la session, ni la page, ni le réseau.
+  await expect(app.locator("#i")).toHaveText("session ferme, page ferme, serveur ferme, image ferme");
+  await expect(page.getByText("Voilà ton prototype")).toBeVisible();
+  await shot(page, "05-apercu");
+  await panel.getByRole("tab", { name: "Code" }).click();
+  await expect(panel.getByText("<h1>Compteur</h1>")).toBeVisible();
+  await panel.getByRole("tab", { name: "Aperçu" }).click();
+
+  await ask("Passe le fond en vert");
+  await expect(panel.getByLabel("Version")).toHaveValue(/.+/);
+  await expect(app.locator("body")).toHaveCSS("background-color", "rgb(15, 122, 74)");
+  await expect(panel.getByRole("alert")).toContainText("fonctionInconnue");
+  await expect(panel.getByRole("button", { name: "Corriger" })).toBeEnabled();
+  await shot(page, "05-apercu-version-2");
+  await panel.getByLabel("Version").selectOption({ label: "Version 1" });
+  await expect(app.locator("body")).toHaveCSS("background-color", "rgb(74, 43, 194)");
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+
+  // Hors d'un cadre isolé, la page d'aperçu n'exécute rien.
+  const other = await browser.newPage();
+  await other.goto(new URL("/apercu.html", page.url()).href);
+  await other.evaluate(() => window.postMessage({ html: "<b>intrus</b>" }, "*"));
+  await other.waitForTimeout(200);
+  await expect(other.getByText("intrus")).toHaveCount(0);
+  await other.close();
+
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForTimeout(300);
+  await shot(page, "05-apercu-telephone");
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: "Voir compteur.html" }).last().click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Fermer l'aperçu" }).click();
+  await shot(page, "05-apercu-carte");
+  await page.setViewportSize({ width: 1360, height: 860 });
+});
+
 test("conversation : streaming, modèle et coût affichés, conservée après rechargement", async () => {
   await go("Nouvelle conversation");
   await ask("Écris une fonction Python qui met au carré");
@@ -111,6 +157,20 @@ test("conversation : streaming, modèle et coût affichés, conservée après re
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toBeVisible();
+});
+
+test("longue conversation : le début est résumé et le résumé se consulte", async () => {
+  await go("Nouvelle conversation");
+  await ask(`Règles de mon jeu de cartes : ${"chaque joueur pioche une carte puis en défausse une. ".repeat(1500)}`);
+  await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toHaveCount(1);
+  await ask("Et ensuite ?");
+  await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toHaveCount(2);
+  await ask("Quel papier choisir ?");
+  await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toHaveCount(3);
+  await page.getByText("Conversation résumée").click();
+  await expect(page.getByText("un jeu de cartes, 54 cartes")).toBeVisible();
+  await page.getByText("Conversation résumée").scrollIntoViewIfNeeded();
+  await shot(page, "05-resume");
 });
 
 test("panne du fournisseur : message clair, sans perte de la question", async () => {

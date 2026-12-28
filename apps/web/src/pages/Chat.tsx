@@ -1,14 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { Face, Scene, useGreeting } from "@/components/Oria";
 import { MenuButton } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Loading, Meter, Notice } from "@/components/ui/display";
 import { Confirm } from "@/components/ui/overlay";
 import { Composer } from "@/features/chat/Composer";
-import { FileChip, LiveView, MessageView } from "@/features/chat/MessageView";
+import { FileChip, LiveView, MessageView, SummaryMark } from "@/features/chat/MessageView";
+import { Preview } from "@/features/chat/Preview";
+import { BLOCK, pages, PreviewContext } from "@/features/chat/preview";
 import { ModelPicker, ModePicker, PrivacyPicker, useModels } from "@/features/chat/pickers";
 import { ConversationMenu } from "@/features/ConversationMenu";
 import { MissionCard } from "@/features/MissionCard";
@@ -62,6 +64,8 @@ export function Chat() {
   const all: Message[] = isIncognito ? incognito.messages : (c?.messages ?? []);
   // L'échec en cours est présenté une seule fois, dans l'avis qui propose quoi faire.
   const messages = failure && all.at(-1)?.status === "error" && !all.at(-1)?.content ? all.slice(0, -1) : all;
+  const summarized = c?.summary && c.summary_until ? Date.parse(c.summary_until) : null;
+  const recentFrom = summarized === null ? -1 : messages.findIndex((m) => Date.parse(m.created_at) > summarized);
   const active = id ? (missions.data ?? []).filter((m) => m.conversation_id === id && !isFinal(m.status)) : [];
   const working = (missions.data ?? []).filter((m) => m.status === "running");
 
@@ -145,6 +149,30 @@ export function Chat() {
     return () => observer.disconnect();
   }, []);
 
+  // L'aperçu est dans l'adresse : le bouton retour du téléphone le referme.
+  const [params, setParams] = useSearchParams();
+  const shown = params.get("apercu");
+  const [block, setBlock] = useState("");
+  const show = useCallback((name: string) => setParams({ apercu: name }, { replace: shown !== null }), [setParams, shown]);
+  const hide = useCallback(() => setParams({}, { replace: true }), [setParams]);
+  const preview = useMemo(() => ({
+    open: show,
+    openBlock: (source: string) => {
+      setBlock(source);
+      show(BLOCK);
+    },
+  }), [show]);
+  const drafts = pages([...messages.filter((m) => m.role === "assistant").flatMap((m) => m.attachments), ...(live?.files ?? [])]);
+  const versions = drafts.filter((f) => f.name === shown);
+  // Sur un grand écran, une page tout juste créée s'affiche d'elle-même à côté de la conversation.
+  const fresh = pages(live?.files ?? []).at(-1);
+  const opened = useRef<string>(undefined);
+  useEffect(() => {
+    if (!fresh || opened.current === fresh.id) return;
+    opened.current = fresh.id;
+    if (window.matchMedia("(min-width: 64rem)").matches) show(fresh.name);
+  }, [fresh, show]);
+
   const state = chat.budget ?? budget.data?.state;
   const tightest = state?.scopes.filter((x) => x.scope === "monthly" || x.scope === "daily" || id).toSorted((a, b) => b.percent - a.percent)[0];
   const memoryOn = config.privacy !== "incognito" && s.use_memory;
@@ -166,7 +194,9 @@ export function Chat() {
     );
 
   return (
-    <div className={cn("flex h-full flex-col", home && "dark text-foreground")}>
+    <PreviewContext value={preview}>
+    <div className="flex h-full">
+    <div className={cn("flex h-full min-w-0 flex-1 flex-col", home && "dark text-foreground")}>
       {home && <Scene mood={greeting.mood} talking={greeting.talking} />}
       <header className="flex min-h-16 items-center gap-2 px-3 sm:px-5">
         <MenuButton />
@@ -223,7 +253,10 @@ export function Chat() {
             </div>
           )}
           {messages.map((m, i) => (
-            <MessageView key={m.id} message={m} onRetry={i === messages.length - 1 && m.role === "assistant" && !live && !m.meta.mission_id ? () => void chat.retry(key) : undefined} />
+            <Fragment key={m.id}>
+            {i > 0 && i === recentFrom && <SummaryMark text={c!.summary!} />}
+            <MessageView message={m} onRetry={i === messages.length - 1 && m.role === "assistant" && !live && !m.meta.mission_id ? () => void chat.retry(key) : undefined} />
+            </Fragment>
           ))}
           {live && <LiveView live={live} />}
           {active.map((m) => <MissionCard key={m.id} mission={m} />)}
@@ -275,5 +308,18 @@ export function Chat() {
         </div>
       </div>
     </div>
+    {(versions.length > 0 || (shown === BLOCK && block)) && (
+      <Preview
+        key={`${key}${shown}`}
+        name={shown === BLOCK ? "extrait.html" : shown!}
+        versions={versions}
+        block={shown === BLOCK ? block : undefined}
+        busy={!!live}
+        onFix={(message) => void send(shown === BLOCK ? t("Corrige cette erreur dans le code : {message}", { message }) : t("Corrige cette erreur dans {name} : {message}", { name: shown!, message }), [])}
+        onClose={hide}
+      />
+    )}
+    </div>
+    </PreviewContext>
   );
 }

@@ -136,6 +136,8 @@ async def get_conversation(conversation_id: uuid.UUID, user: CurrentUser, db: Db
     docs = select(Document).where(Document.conversation_id == c.id).order_by(Document.created_at)
     return {
         **ser.conversation(c),
+        "summary": c.summary,
+        "summary_until": c.summary_until,
         "messages": [ser.message(m) for m in (await db.execute(q)).scalars()],
         "documents": [ser.document(d) for d in (await db.execute(docs)).scalars()],
         "spent_usd": float(await spent(db, user.id, conversation_id=c.id)),

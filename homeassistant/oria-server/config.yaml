@@ -1,5 +1,5 @@
 name: ORIA Server
-version: "0.3.0"
+version: "0.4.0"
 slug: oria_server
 description: Le serveur d'ORIA, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
 url: https://github.com/GipsyDng3r/NexusAI

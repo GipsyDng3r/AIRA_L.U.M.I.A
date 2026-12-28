@@ -35,6 +35,8 @@ PLAN = {
     ]
 }  # fmt: skip
 
+PAGE = (Path(__file__).parent / "prototype.html").read_text(encoding="utf-8")
+
 app = FastAPI()
 
 
@@ -66,6 +68,8 @@ async def draw() -> dict[str, Any]:
 
 def reply(body: dict[str, Any]) -> Reply:
     system, last = str(body["messages"][0]["content"]), body["messages"][-1]
+    if "Tu tiens le résumé" in system:
+        return Reply("**Projet** : un jeu de cartes, 54 cartes, livraison en mars.\n\n**En cours** : choisir le papier.")
     if "agent planificateur" in system:
         return Reply(json.dumps(PLAN))
     if "agent vérificateur" in system:
@@ -84,6 +88,15 @@ def reply(body: dict[str, Any]) -> Reply:
         return Reply("", tools=[("image_create", drawing)])
     if last["role"] == "tool" and last["content"].startswith("Image «"):
         return Reply("Voici ta magicienne, entourée de ses deux anneaux.")
+    if "POC" in str(last["content"]):
+        page = PAGE.replace("COULEUR", "#4a2bc2").replace("SUITE", "")
+        return Reply("", tools=[("file_create", {"name": "compteur.html", "content": page})])
+    if str(last["content"]).startswith("Passe le fond en vert"):
+        assert "Compteur</h1>" in system, "la page à modifier doit être relue en entier"
+        page = PAGE.replace("COULEUR", "#0f7a4a").replace("SUITE", "\nfonctionInconnue();")
+        return Reply("", tools=[("file_create", {"name": "compteur.html", "content": page})])
+    if last["role"] == "tool" and last["content"].startswith("compteur.html"):
+        return Reply("Voilà ton prototype. Touche le bouton pour compter.")
     if "PANNE" in str(last["content"]):
         return Reply(status=500)
     return Reply(ANSWER)

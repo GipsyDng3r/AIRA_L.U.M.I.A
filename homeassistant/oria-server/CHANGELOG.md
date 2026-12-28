@@ -1,5 +1,11 @@
 # Versions
 
+## 0.4.0
+
+- Pages, jeux et prototypes : ORIA crée un fichier complet, que l'application affiche dans un aperçu isolé, et le relit en entier pour le modifier.
+- Le début d'une conversation est résumé selon la taille des échanges, et plus seulement selon le nombre de messages. Les longs messages sont lus en entier.
+- « Conversation résumée » s'affiche à l'endroit concerné, avec le résumé à consulter.
+
 ## 0.3.0
 
 - ORIA dessine et retouche des images dans la conversation, avec la clé OpenRouter. Le prix est vérifié avant chaque image et compte dans le budget.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Page d'accueil des aperçus. Elle n'accepte un contenu que dans un cadre isolé, sans origine : le code affiché, écrit
+     par un modèle, n'atteint ni la session, ni les données, ni le réseau, hors quelques bibliothèques publiques. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://esm.sh https://cdn.tailwindcss.com; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src data: https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:; connect-src data: blob:; worker-src blob:; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Aperçu</title>
+<script>
+(() => {
+  if (parent === window || self.origin !== "null") return;
+  // Sur un très ancien composant Android, le pont vers le téléphone serait visible d'ici : rien n'est alors affiché.
+  if ("androidBridge" in window) return parent.postMessage({ oria: "bloque" }, "*");
+  addEventListener("message", (e) => {
+    if (e.source !== parent || typeof e.data?.html !== "string") return;
+    const { html } = e.data;
+    document.open();
+    document.write(html);
+    document.close();
+  });
+  parent.postMessage({ oria: "pret" }, "*");
+})();
+</script>
+</head>
+<body></body>
+</html>

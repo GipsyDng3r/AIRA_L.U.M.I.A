@@ -10,6 +10,10 @@ Sous la zone de texte, trois réglages valent pour la conversation :
 
 Sous chaque réponse, le nom du modèle et son coût ouvrent le détail : raisons du choix, tentatives, souvenirs et sources utilisés. Tu peux joindre des fichiers, les déposer ou les coller.
 
+Quand une conversation devient longue, ORIA en résume le début et garde les derniers échanges mot pour mot. Le repère « Conversation résumée » montre l'endroit ; touche-le pour lire ce qu'elle a retenu. Tes messages restent dans l'historique. En incognito, rien n'est résumé : au-delà d'environ 24 000 tokens, le début de la session sort de son contexte.
+
+Demande un prototype, un jeu ou une page (« Fais-moi un POC de… ») : ORIA crée un fichier `.html` et le montre dans un aperçu, à côté de la conversation sur ordinateur et en plein écran sur téléphone avec « Voir ». Demande une modification et l'aperçu suit ; le menu « Version » revient en arrière. Si la page contient une erreur, « Corriger » la transmet à ORIA. L'aperçu fonctionne sans réseau, hors quelques bibliothèques publiques : pour l'utiliser vraiment, télécharge le fichier. Rien de ce qu'il enregistre n'est gardé après sa fermeture.
+
 ORIA dessine : écris « Dessine… » ou « Génère une image de… ». Touche l'image pour l'agrandir, puis « Enregistrer » pour la garder. Demande ensuite une retouche (« fais-lui des cheveux roses »), ou joins ta propre image à modifier. Chaque image est payante, souvent quelques centimes au plus, et son coût s'affiche sous la réponse.
 
 ORIA crée aussi des fichiers : demande un PDF, un document Word, un tableau Excel, une présentation PowerPoint, un zip ou un fichier de code. Un bouton le télécharge, et sur Android ouvre le menu de partage pour l'enregistrer. Tu peux ensuite lui demander de le modifier.

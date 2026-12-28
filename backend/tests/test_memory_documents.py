@@ -140,6 +140,51 @@ async def test_summary_condenses_old_messages(registry, alice, upstream):
     assert len((await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"]) == 22
 
 
+async def test_long_messages_are_summarized_before_leaving_the_context(registry, alice, upstream):
+    from uuid import UUID
+
+    from app.core.redis import QUEUE, get_redis
+    from app.services.chat import summarize
+
+    c = await alice.conversation()
+    url = f"/api/v1/conversations/{c['id']}"
+    await alice.say(c["id"], "Mon code est PERVENCHE. " + "blabla " * 5000 + " Et ma ville est ANNECY.")
+    assert await get_redis().llen(QUEUE) == 0
+    upstream.queue(Reply(" ".join(f"point {i}" for i in range(1700))))
+    await alice.say(c["id"], "Développe")
+    assert json.loads(await get_redis().lindex(QUEUE, 0))["type"] == "summarize"
+
+    # Le résumé lit le long message jusqu'au bout.
+    upstream.requests.clear()
+    upstream.queue("Code PERVENCHE, ville ANNECY.")
+    assert await summarize(UUID(c["id"]))
+    read = json.dumps(upstream.chats)
+    assert "PERVENCHE" in read and "ANNECY" in read
+    detail = (await alice.get(url)).json()
+    assert detail["summary"] == "Code PERVENCHE, ville ANNECY."
+    assert detail["messages"][1]["created_at"] == detail["summary_until"]
+    # Rien de neuf à résumer : aucun appel payant.
+    upstream.requests.clear()
+    assert not await summarize(UUID(c["id"])) and not upstream.chats
+
+    # Contexte dépassé avant que la tâche de fond n'ait tourné : le résumé passe avant la réponse.
+    await alice.say(c["id"], "mots " * 14000)
+    upstream.queue("Première partie", "RÉSUMÉ À JOUR", "Réponse")
+    events = await alice.say(c["id"], "autre " * 5000)
+    assert "summarizing" in [e for e, _ in events] and events[-1][0] == "done"
+    sent = upstream.chats[-1][1]["messages"]
+    assert "RÉSUMÉ À JOUR" in sent[0]["content"] and sent[1]["role"] == "user"
+
+
+async def test_failed_summary_does_not_block_the_answer(registry, alice, upstream):
+    c = await alice.conversation()
+    await alice.say(c["id"], "mots " * 14000)
+    await alice.say(c["id"], "Suite")
+    upstream.queue(*[Reply(status=500)] * 3)
+    events = await alice.say(c["id"], "autre " * 5000)
+    assert "summarizing" in [e for e, _ in events] and events[-1][0] == "done"
+
+
 # --- Documents ---------------------------------------------------------------------------------------
 
 

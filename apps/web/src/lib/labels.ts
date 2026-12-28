@@ -35,6 +35,7 @@ export const agentLabels: Record<string, string> = {
   verificateur: t("Vérificateur"),
   utilisateur: t("Toi"),
   assistant: t("Conversation"),
+  resume: t("Résumé des conversations"),
 };
 export const missionStatus: Record<MissionStatus, { label: string; tone: Tone }> = {
   queued: { label: t("En file d'attente"), tone: "neutral" },
