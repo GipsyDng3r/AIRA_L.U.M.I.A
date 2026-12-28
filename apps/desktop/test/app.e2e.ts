@@ -358,7 +358,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
   const act = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
     const from = server.device.answers.length;
     server.device.calls = [[tool, args]];
-    await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Écris dans le Bloc-notes"));
+    await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Écris dans le Bloc-notes"));
     if (click) {
       await card.waitFor({ timeout: 40_000 });
       if (tool === "pc_type") await chat.screenshot({ path: join(shots, "saisie.png"), omitBackground: true });
