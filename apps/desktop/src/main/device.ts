@@ -1,9 +1,10 @@
-/** Demandes d'Aira sur le PC, fichiers, applications et saisie : contrôle, accord affiché, journal et coupure. */
+/** Demandes d'Aira sur le PC, fichiers, applications, saisie et objets 3D : contrôle, accord affiché, journal et coupure. */
 import { app, dialog, shell, type BrowserWindow } from "electron";
-import { basename, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import type { Demand, Folder, JournalEntry } from "../shared/types";
 import { checkFolder, list, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
 import { store, stored } from "./store";
+import { buildObject, checkDesign, measures, objectName, prepare, recall, saveObject, showInSlicer } from "./objects";
 import { cleanText, findApp, findWindow, launchApp, typeInto } from "./windows";
 
 export interface DeviceAnswer {
@@ -98,6 +99,9 @@ export function removeFolder(name: string): void {
   log("Dossier retiré", name);
 }
 
+/** Dossier de Documents où vont les objets 3D. Aira ne peut pas en choisir un autre. */
+const OBJECTS = "Aira 3D";
+
 // --- Demandes du serveur -----------------------------------------------------
 
 const field = (args: Record<string, unknown>, name: string, max = 1000): string => {
@@ -107,8 +111,8 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie" }[tool];
-  const subject = String(args.path ?? args.query ?? args.folder ?? args.app ?? args.window ?? "").slice(0, 300);
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
+  const subject = String(args.path ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
     if (!host.enabled()) throw new Refused("L'utilisateur a coupé l'accès à son PC.");
@@ -164,6 +168,40 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       await typeInto(pane, text);
       log(label, pane.title);
       return { text: `Texte saisi dans « ${pane.title} ». La touche Entrée n'a pas été pressée : l'utilisateur envoie ou enregistre lui-même.` };
+    }
+    if (tool === "pc_3d_read") {
+      const text = await recall(typeof args.name === "string" ? args.name : "");
+      open();
+      log(label, subject || "Liste");
+      return { text };
+    }
+    if (tool === "pc_3d_create") {
+      const design = checkDesign(args);
+      const { report, picture } = await buildObject(design, signal);
+      open();
+      const facts = `${measures(report)}, ${String(report.volume).replace(".", ",")} cm³.${report.pieces > 1 ? ` Attention : ${report.pieces} morceaux séparés.` : ""}${report.closed ? "" : " Attention : la surface n'est pas fermée, l'impression peut échouer."}`;
+      // Refuser l'enregistrement n'efface pas le brouillon : « plus grand » repart de lui.
+      if (!(await ask({ kind: "object", path: design.name, picture, detail: `${facts} Les fichiers STL et Blender iront dans Documents, dossier ${OBJECTS}.` }, signal)))
+        throw new Refused(`L'utilisateur a vu l'aperçu (${facts}) et n'a pas enregistré l'objet. Demande-lui ce qu'il faut changer.`);
+      open();
+      const name = await saveObject(design.name, join(app.getPath("documents"), OBJECTS));
+      log(label, `${OBJECTS}/${name}.stl`);
+      return { text: `Objet enregistré dans Documents/${OBJECTS} : ${name}.stl et ${name}.blend. ${facts}` };
+    }
+    if (tool === "pc_3d_print") {
+      const word = (key: string) => (typeof args[key] === "string" ? args[key].slice(0, 120) : "");
+      return await prepare(objectName(args.name), { filament: word("filament"), quality: word("quality"), printer: word("printer") }, signal, async (p) => {
+        open();
+        const facts = `Durée estimée : ${p.time}. Filament : ${p.grams} g.`;
+        const detail = `${facts} Imprimante : ${p.machine}. Filament : ${p.filament}. Qualité : ${p.process}. OrcaSlicer s'ouvrira avec l'objet : c'est toi qui lances l'impression.`;
+        if (!(await ask({ kind: "print", path: objectName(args.name), detail }, signal))) throw new Refused("L'utilisateur a refusé.");
+        open();
+        const folder = join(app.getPath("documents"), OBJECTS);
+        const name = await p.save(folder);
+        await showInSlicer(join(folder, `${name}.3mf`));
+        log(label, `${OBJECTS}/${name}.3mf`);
+        return { text: `OrcaSlicer s'ouvre avec ${name}.3mf, réglé avec les profils « ${p.machine} », « ${p.filament} » et « ${p.process} ». ${facts} Le G-code est aussi dans Documents/${OBJECTS}. Rien n'est lancé : l'utilisateur vérifie l'aperçu, découpe et imprime lui-même depuis OrcaSlicer.` };
+      });
     }
     const trash = (path: string) => shell.trashItem(path);
     const change: Change = tool === "pc_write" ? await planWrite(open(), field(args, "path"), field(args, "content", 200_000), trash)

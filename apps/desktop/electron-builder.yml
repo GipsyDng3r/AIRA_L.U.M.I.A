@@ -5,6 +5,7 @@ files: [dist/**, package.json, "!**/*.{md,map,d.ts}"]
 extraResources:
   - { from: voice, to: voice }
   - { from: windows, to: windows }
+  - { from: blender, to: blender }
   - { from: NOTICE.txt, to: NOTICE.txt }
 # Un module natif ne se charge pas depuis une archive.
 asarUnpack: ["node_modules/sherpa-onnx*/**"]

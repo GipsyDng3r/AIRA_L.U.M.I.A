@@ -6,6 +6,7 @@ import { isHush } from "../shared/wake";
 import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { addFolder, clearJournal, cut, removeFolder, settle, setupDevice } from "./device";
+import { setupObjects } from "./objects";
 import { setupWindows } from "./windows";
 import { clean, store, stored } from "./store";
 
@@ -74,6 +75,7 @@ function ready(): void {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
   });
   setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows", "pc.ps1"));
+  setupObjects(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "blender", "objet.py"), join(app.getPath("userData"), "objets"));
   setupDevice({
     changed: (patch) => companion.update(patch),
     asked: () => {

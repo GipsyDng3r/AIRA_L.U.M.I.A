@@ -88,11 +88,13 @@ export interface JournalEntry {
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete" | "launch" | "type";
+  kind: "access" | "write" | "move" | "delete" | "launch" | "type" | "object" | "print";
   path: string;
   to?: string;
   before?: string;
   after?: string;
+  /** Aperçu d'un objet 3D, en data:image/png. */
+  picture?: string;
   detail: string;
 }
 export interface Ear {

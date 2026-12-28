@@ -211,6 +211,9 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_launch") return `Je cherche l'application « ${String(args.app ?? "").slice(0, 80)} »`;
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
+  if (tool === "pc_3d_create") return `Je modélise « ${String(args.name ?? "").slice(0, 80)} » dans Blender`;
+  if (tool === "pc_3d_read") return "Je reprends mes objets 3D";
+  if (tool === "pc_3d_print") return `Je prépare l'impression de « ${String(args.name ?? "").slice(0, 80)} »`;
   return "J'attends ton accord";
 }
 

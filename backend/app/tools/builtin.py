@@ -426,6 +426,38 @@ def pc_tool(
     )
 
 
+def numbers(count: int, description: str) -> dict[str, Any]:
+    return {"type": "array", "items": {"type": "number"}, "minItems": count, "maxItems": count, "description": description}
+
+
+# Une forme d'un objet 3D. Le compagnon contrôle les mesures et explique au modèle ce qu'il doit corriger.
+PART = schema(
+    ["shape"],
+    shape={"type": "string", "enum": ["box", "cylinder", "sphere", "torus", "extrude", "lathe", "text"],
+           "description": "box : size. cylinder : radius, height, radius_top pour un cône, sides pour un prisme. "
+                          "sphere : size, trois diamètres. torus : radius, tube. extrude : contour points [x, y] "
+                          "monté sur height. lathe : profil points [rayon, z] tourné autour de l'axe z. "
+                          "text : text, letter, height"},
+    op={"type": "string", "enum": ["add", "cut", "keep"],
+        "description": "add ajoute, cut creuse ce qui précède, keep ne garde que la partie commune"},
+    at=numbers(3, "Centre de la forme [x, y, z]. Pour extrude et lathe, origine des points. z monte, l'avant est vers -y"),
+    rotate=numbers(3, "Angles en degrés autour de x, y puis z, autour de at"),
+    size=numbers(3, "Largeur x, profondeur y, hauteur z"),
+    radius={"type": "number"}, radius_top={"type": "number"}, tube={"type": "number", "description": "Rayon du boudin"},
+    height={"type": "number", "description": "Hauteur selon z, ou épaisseur d'un texte"},
+    sides={"type": "integer", "description": "6 pour un hexagone"},
+    round={"type": "number", "description": "Arrondi des arêtes (box, cylinder, extrude)"},
+    points={"type": "array", "maxItems": 400, "items": {"type": "array", "items": {"type": "number"}}},
+    text={"type": "string", "maxLength": 60},
+    letter={"type": "number", "description": "Hauteur des majuscules. Le texte est à plat, lisible du dessus : rotate "
+                                             "[90, 0, 0] le met sur une face avant"},
+    repeat={"type": "object", "additionalProperties": False, "description": "Copies régulières",
+            "properties": {"count": {"type": "integer", "description": "Nombre total"},
+                           "step": numbers(3, "Décalage entre deux copies"),
+                           "turn": {"type": "number", "description": "Degrés autour de l'axe z, entre deux copies"}}},
+)  # fmt: skip
+
+
 PC_TOOLS: dict[str, ToolSpec] = {
     t.name: t
     for t in [
@@ -485,6 +517,31 @@ PC_TOOLS: dict[str, ToolSpec] = {
                            "Mot du titre de la fenêtre ou nom de l'application, sinon la dernière fenêtre utilisée"}),
             "pc:saisir",
             "Jamais dans un terminal ni un champ de mot de passe. Ton accord est demandé sur le PC à chaque fois.",
+        ),
+        pc_tool(
+            "pc_3d_create", "PC : objet 3D dans Blender",
+            "Construit un objet 3D imprimable dans Blender, montre son aperçu à l'utilisateur et l'enregistre en STL s'il "
+            "accepte. Les formes s'assemblent dans l'ordre de parts, en millimètres.",
+            schema(["name", "parts"], name=string("Nom court de l'objet. Le même nom remplace le brouillon précédent", 60),
+                   parts={"type": "array", "minItems": 1, "maxItems": 80, "items": PART},
+                   soften={"type": "number", "minimum": 0, "maximum": 10,
+                           "description": "Fond les formes entre elles, pour un personnage ou un animal : 1 à 4. Sinon 0"}),
+            "pc:objets", "Blender n'exécute aucun code écrit par le modèle. Rien n'est enregistré sans ton accord.",
+        ),
+        pc_tool(
+            "pc_3d_read", "PC : objets 3D déjà faits",
+            "Relit la description d'un objet déjà fait, pour le modifier avec pc_3d_create. Sans nom, liste les objets.",
+            schema([], name={"type": "string", "maxLength": 60}), "pc:objets", "Seulement les objets faits par Aira.",
+        ),
+        pc_tool(
+            "pc_3d_print", "PC : préparation d'une impression 3D",
+            "Prépare l'impression d'un objet déjà fait, avec les profils OrcaSlicer de l'utilisateur, donne la durée et le "
+            "filament nécessaires, puis ouvre OrcaSlicer. L'utilisateur lance lui-même l'impression.",
+            schema(["name"], name=string("Nom de l'objet", 60),
+                   filament={"type": "string", "maxLength": 120, "description": "Matière ou profil : PLA, PETG, TPU…"},
+                   quality={"type": "string", "maxLength": 120, "description": "Profil de qualité, s'il est précisé"},
+                   printer={"type": "string", "maxLength": 120, "description": "Profil d'imprimante, si plusieurs"}),
+            "pc:objets", "Ton accord est demandé sur le PC. L'impression ne démarre jamais seule.",
         ),
     ]
 }

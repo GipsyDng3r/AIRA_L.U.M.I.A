@@ -19,6 +19,9 @@ let chat: Page;
 // Un nom accentué, comme peut l'être celui d'un compte Windows.
 const data = mkdtempSync(join(tmpdir(), "oria-zoé-"));
 
+/** Réglages d'OrcaSlicer, à la place de ceux du compte. */
+const orca = mkdtempSync(join(tmpdir(), "oria-orca-"));
+
 /** Ce que le faux micro entend : la voix d'Aira fait la question, puis se tait. Chromium veut un chemin sans accent. */
 const question = join(mkdtempSync(join(tmpdir(), "oria-micro-")), "question.wav");
 function record() {
@@ -48,7 +51,7 @@ async function launch() {
   const mic = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${question}%noloop`];
   app = await _electron.launch({
     ...(exe ? { executablePath: exe, args: mic } : { args: [".", ...mic, ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
-    env: { ...(process.env as Record<string, string>), ORIA_DATA: data, ORIA_COUCOU: "10000" },
+    env: { ...(process.env as Record<string, string>), ORIA_DATA: data, ORIA_ORCA_DATA: orca, ORIA_COUCOU: "10000" },
   });
   const find = async (name: string) => {
     for (;;) {
@@ -349,6 +352,66 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
     rmSync(folder, { recursive: true, force: true });
   }
 }, 60_000);
+
+/** Demande un vrai Blender et un vrai OrcaSlicer. ORIA_3D donne le dossier d'OrcaSlicer, dont viennent les profils de base. */
+it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son impression", async () => {
+  const documents = mkdtempSync(join(tmpdir(), "oria-3d-"));
+  const usual = await app.evaluate(({ app }) => app.getPath("documents"));
+  await app.evaluate(({ app }, path) => app.setPath("documents", path), documents);
+  cpSync(join(process.env.ORIA_3D!, "resources", "profiles"), join(orca, "system"), { recursive: true });
+  const profile = (kind: string, name: string, inherits: string, more = {}) => {
+    mkdirSync(join(orca, "user", "default", kind), { recursive: true });
+    writeFileSync(join(orca, "user", "default", kind, `${name}.json`), JSON.stringify({ name, inherits, from: "User", version: "2.3.2.75", ...more }));
+  };
+  profile("machine", "Ender - Zoé", "Creality Ender-3 V2 0.4 nozzle", { printer_settings_id: "Ender - Zoé" });
+  profile("process", "PLA fin - Zoé", "0.12mm Fine @Creality Ender3V2", { print_settings_id: "PLA fin - Zoé", layer_height: "0.16" });
+  profile("process", "PETG - Zoé", "0.12mm Fine @Creality Ender3V2", { print_settings_id: "PETG - Zoé" });
+  profile("filament", "PLA - Zoé", "Generic PLA @Creality", { filament_settings_id: ["PLA - Zoé"], filament_flow_ratio: ["0.85"] });
+  const card = chat.getByRole("alertdialog");
+  const act = async (tool: string, args: Record<string, unknown>, click?: string, shot?: string) => {
+    const from = server.device.answers.length;
+    server.device.calls = [[tool, args]];
+    // Sans attendre : l'appel ne revient qu'à la fin de la réponse, donc après la carte.
+    await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Fais-moi un marteau en 3D"));
+    if (click) {
+      await card.waitFor({ timeout: 120_000 });
+      if (shot) await chat.screenshot({ path: join(shots, shot), omitBackground: true });
+      await card.getByRole("button", { name: click }).click();
+    }
+    await expect.poll(() => server.device.answers.length, { timeout: 60_000 }).toBe(from + 1);
+    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+    const { text, error } = server.device.answers.at(-1)!;
+    return error ?? text;
+  };
+  const hammer = { name: "Marteau", parts: [
+    { shape: "box", size: [80, 45, 45], at: [0, 0, 100], round: 5 }, { shape: "cylinder", radius: 9, height: 90, at: [0, 0, 40] },
+    { shape: "torus", radius: 9, tube: 2, at: [0, 0, 10], repeat: { count: 5, step: [0, 0, 14] } },
+    { shape: "text", op: "cut", text: "AIRA", letter: 14, height: 4, at: [0, -22.5, 100], rotate: [90, 0, 0] },
+  ] };
+  try {
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    expect(await act("pc_3d_create", { name: "Marteau", parts: [{ shape: "box" }] })).toContain("Forme 1 : size");
+    expect(await act("pc_3d_create", hammer, "Refuser")).toContain("n'a pas enregistré");
+    expect(existsSync(join(documents, "Aira 3D"))).toBe(false);
+    expect(await act("pc_3d_create", hammer, "Enregistrer", "objet.png")).toContain("80 × 45 × 127,5 mm");
+    const made = readFileSync(join(documents, "Aira 3D", "Marteau.stl"));
+    expect(made.readUInt32LE(80)).toBeGreaterThan(1000);
+    expect(existsSync(join(documents, "Aira 3D", "Marteau.blend"))).toBe(true);
+    expect(JSON.parse((await act("pc_3d_read", { name: "marteau" }))!)).toMatchObject({ name: "Marteau", soften: 0 });
+
+    expect(await act("pc_3d_print", { name: "Marteau", filament: "TPU" })).toContain("PLA - Zoé");
+    expect(await act("pc_3d_print", { name: "Marteau", filament: "PLA" }, "Ouvrir OrcaSlicer", "impression.png")).toContain("PLA fin - Zoé");
+    const gcode = readFileSync(join(documents, "Aira 3D", "Marteau.gcode"), "utf8");
+    expect(gcode).toMatch(/; layer_height = 0\.16\r?\n/);
+    expect(gcode).toMatch(/; filament_flow_ratio = 0\.85\r?\n/);
+    expect(existsSync(join(documents, "Aira 3D", "Marteau.3mf"))).toBe(true);
+  } finally {
+    if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep 2; Get-Process orca-slicer -ErrorAction SilentlyContinue | Stop-Process -Force"]);
+    await app.evaluate(({ app }, path) => app.setPath("documents", path), usual);
+    rmSync(documents, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
+}, 280_000);
 
 it.runIf(process.platform === "win32")("lance une application et saisit du texte, jamais un mot de passe", async () => {
   const folder = mkdtempSync(join(tmpdir(), "oria-saisie-"));
