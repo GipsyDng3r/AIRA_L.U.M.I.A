@@ -118,3 +118,10 @@ textarea::placeholder, input::placeholder { color: #a9a8c6b0; }
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .92em; }
 .prose th, .prose td { border: 1px solid var(--border); padding: .3em .6em; text-align: left; }
 .prose blockquote { border-left: 2px solid var(--border); padding-left: 1em; color: var(--muted); }
+.demand { border-color: var(--warn); }
+.demand code { overflow-wrap: anywhere; }
+.demand pre { max-height: 190px; }
+.demand summary, .journal summary { cursor: pointer; font-size: 13px; }
+.line > .folder { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.journal > div { display: grid; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; }
+.journal > button { margin-top: 10px; }

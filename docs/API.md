@@ -41,6 +41,8 @@ curl -s https://api.exemple.fr/api/v1/auth/login \
 | `done` | Métadonnées, coût, état du budget |
 | `error` | Même forme que les erreurs ci-dessus |
 
+Avec `device: {"folders": ["Documents"]}`, une application installée sur un PC se dit prête à ouvrir ses fichiers. L'événement `device` (`id`, `tool`, `args`) lui demande alors une action ; elle répond par `POST /device/{id}` avec `text`, `name` et `data_b64`, ou `error`, dans les 10 minutes. `GET /health` annonce cette possibilité par `device` dans `features`.
+
 `GET /missions/{id}/events` envoie `event`, `mission` puis `end`. Après une coupure, reprendre avec `?after=<dernier id>`.
 
 ## Fichiers
@@ -89,6 +91,7 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `DELETE` | `/api/v1/conversations/{conversation_id}` |  |
 | `GET` | `/api/v1/conversations/{conversation_id}/export` |  |
 | `POST` | `/api/v1/conversations/{conversation_id}/messages` |  |
+| `POST` | `/api/v1/device/{request_id}` | Le compagnon Windows répond à un événement `device` de la conversation en cours. |
 
 ### Coûts
 

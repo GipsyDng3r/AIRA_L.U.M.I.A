@@ -23,10 +23,12 @@ export interface Settings {
   /** Tenue imposée, ou « auto » pour suivre la météo de `city`. */
   outfit: "auto" | Outfit;
   city: string;
+  /** ORIA peut demander des fichiers de ce PC. Coupé, tout est refusé. */
+  files: boolean;
 }
 export const defaults: Settings = {
   size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 1, speed: 1.05, readAll: false,
-  notifications: true, hello: true, autostart: false, listen: false, outfit: "auto", city: "",
+  notifications: true, hello: true, autostart: false, listen: false, outfit: "auto", city: "", files: true,
 };
 export const VOICES = [
   { id: 1, label: "Vive et enjouée" },
@@ -72,6 +74,27 @@ export interface Failure {
   code: string;
   message: string;
 }
+/** Dossier que l'utilisateur a autorisé. ORIA n'en connaît que le nom. */
+export interface Folder {
+  name: string;
+  path: string;
+}
+export interface JournalEntry {
+  at: string;
+  action: string;
+  path: string;
+  ok: boolean;
+}
+/** Action sur le PC qui attend un accord. */
+export interface Demand {
+  id: string;
+  kind: "access" | "write" | "move" | "delete";
+  path: string;
+  to?: string;
+  before?: string;
+  after?: string;
+  detail: string;
+}
 export interface Ear {
   status: "off" | "download" | "start" | "on" | "error";
   /** Téléchargement, en pourcentage. */
@@ -103,6 +126,11 @@ export interface State {
   shortcutFailed: boolean;
   voiceError: string;
   ear: Ear;
+  folders: Folder[];
+  journal: JournalEntry[];
+  demand: Demand | null;
+  /** Le serveur sait demander des fichiers. */
+  deviceReady: boolean;
   /** Météo de la ville choisie, ou pourquoi elle manque. */
   weather: string;
   view: View;
@@ -140,6 +168,10 @@ export interface Calls {
   download: (file: Attachment) => void;
   picture: (id: string) => string;
   decide: (id: string, approve: boolean) => void;
+  settle: (id: string, accepted: boolean) => void;
+  addFolder: () => void;
+  removeFolder: (name: string) => void;
+  clearJournal: () => void;
   settings: (patch: Partial<Settings>) => void;
   view: (view: View) => void;
   openSite: (path: string) => void;

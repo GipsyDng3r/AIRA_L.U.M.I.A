@@ -2,7 +2,7 @@ import { ArrowUp, Download, FileText, LoaderCircle, Paperclip, Square, X } from 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Attachment, ChatMessage, State } from "../shared/types";
+import type { Attachment, ChatMessage, Demand, State } from "../shared/types";
 import { Icon, oria, useAction } from "./App";
 
 /** Le HTML d'une réponse n'est jamais interprété, et une image distante devient un lien : elle pourrait servir de traceur. */
@@ -61,6 +61,37 @@ const Message = memo(function Message({ m }: { m: ChatMessage }) {
   );
 });
 
+const asks = { access: "ORIA voudrait ouvrir un dossier", write: "ORIA voudrait écrire un fichier", move: "ORIA voudrait déplacer un élément", delete: "ORIA voudrait supprimer un élément" };
+
+/** Rien ne change sur le PC sans ce clic. Le contenu entier est affiché : c'est lui qu'on autorise. */
+function Permission({ demand: d }: { demand: Demand }) {
+  const [sent, setSent] = useState(false);
+  // La carte apparaît parfois sous la souris : un clic déjà parti ne doit pas valoir accord.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 700);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const settle = (accepted: boolean) => {
+    setSent(true);
+    void oria.call("settle", d.id, accepted);
+  };
+  return (
+    <div className="card demand" role="alertdialog" aria-label={asks[d.kind]}>
+      <b>{asks[d.kind]}</b>
+      <code>{d.path}</code>
+      {d.to && <><small>vers</small><code>{d.to}</code></>}
+      {d.detail && <small>{d.detail}</small>}
+      {d.before !== undefined && <details><summary>Contenu actuel</summary><pre>{d.before}</pre></details>}
+      {d.after !== undefined && <><small>{d.before === undefined ? "Contenu" : "Nouveau contenu"}</small><pre>{d.after || "(vide)"}</pre></>}
+      <div className="buttons">
+        <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : "Autoriser"}</button>
+        <button disabled={sent} onClick={() => settle(false)}>Refuser</button>
+      </div>
+    </div>
+  );
+}
+
 export function Chat({ state }: { state: State }) {
   const { messages, live, failure, pending, uploading } = state;
   const [text, setText] = useState("");
@@ -73,7 +104,7 @@ export function Chat({ state }: { state: State }) {
 
   useLayoutEffect(() => {
     if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages, live, failure]);
+  }, [messages, live, failure, state.demand]);
   useEffect(() => {
     const focus = () => input.current?.focus();
     focus();
@@ -108,7 +139,8 @@ export function Chat({ state }: { state: State }) {
           </div>
         )}
         {messages.map((m) => <Message key={m.id} m={m} />)}
-        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">Je cherche{state.searching && ` « ${state.searching} »`}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="ORIA réfléchit"><i /><i /><i /></span>}</article>}
+        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="ORIA réfléchit"><i /><i /><i /></span>}</article>}
+        {state.demand && <Permission key={state.demand.id} demand={state.demand} />}
         {failure && (
           <div className="failure" role="alert">
             <p>{failure.message}</p>

@@ -23,12 +23,14 @@ from app.schemas.api import (
     ConversationImportIn,
     ConversationIn,
     ConversationPatch,
+    DeviceAnswerIn,
     IncognitoIn,
     MessageIn,
     ProjectIn,
 )  # fmt: skip
 from app.services.chat import stream_incognito, stream_message
 from app.services.sse import sse_response
+from app.tools.device import answer_request
 
 router = APIRouter()
 
@@ -194,6 +196,12 @@ async def export_conversation(conversation_id: uuid.UUID, user: CurrentUser, db:
 async def send_message(conversation_id: uuid.UUID, body: MessageIn, user: CurrentUser, db: Db) -> StreamingResponse:
     await owned(db, Conversation, user.id, conversation_id, "Conversation")
     return sse_response(stream_message(user, conversation_id, body))
+
+
+@router.post("/device/{request_id}", status_code=204, tags=["conversations"])
+async def device_answer(request_id: str, body: DeviceAnswerIn, user: CurrentUser) -> None:
+    """Le compagnon Windows répond à un événement `device` de la conversation en cours."""
+    answer_request(user.id, request_id, body)
 
 
 @router.post("/conversations/{conversation_id}/extract-memories", tags=["mémoire"])

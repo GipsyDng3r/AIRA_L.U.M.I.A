@@ -5,7 +5,8 @@ import { basename, join } from "node:path";
 import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
 import { outfitFor, type Weather } from "../shared/weather";
-import { api, ApiError, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
+import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
+import { handle } from "./device";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
 
@@ -19,13 +20,16 @@ interface Host {
 interface Conversation {
   id: string;
   title: string;
+  context?: string;
   messages: ChatMessage[];
 }
 
 /** Consigne de la conversation du compagnon, visible et modifiable depuis le site. */
 const CONTEXT =
   "Tu réponds depuis le compagnon Windows : tes réponses sont lues à voix haute et s'affichent dans une petite bulle. " +
-  "Fais court et naturel, comme à l'oral, sauf si on te demande des détails. Tu ne peux pas agir sur le PC.";
+  "Fais court et naturel, comme à l'oral, sauf si on te demande des détails.";
+/** Fin de la consigne des premières versions, devenue fausse. */
+const OUTDATED = " Tu ne peux pas agir sur le PC.";
 const MAX_FILE = 25 * 1024 * 1024;
 const statusLabel: Record<MissionStatus, string> = {
   queued: "En file d'attente", running: "En cours", awaiting_plan: "Plan à valider", awaiting_approval: "Action à valider",
@@ -41,7 +45,8 @@ let creating: Promise<string> | null = null;
 export const state: State = {
   phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
-  voiceError: "", ear: { status: "off", progress: 0, message: "" }, weather: "", view: "chat", version: app.getVersion(),
+  voiceError: "", ear: { status: "off", progress: 0, message: "" },
+  folders: [...stored().folders], journal: [...stored().journal], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
 };
 
 let scheduled: NodeJS.Timeout | null = null;
@@ -92,6 +97,7 @@ async function enter(found: User): Promise<void> {
   update({ phase: "ready", name: found.display_name, prefersIncognito: found.settings.default_privacy === "incognito", failure: null });
   host.avatar({ type: "wave" });
   void dress();
+  void hasFeature("device").then((deviceReady) => update({ deviceReady }));
   await Promise.allSettled([reload(), watch()]);
 }
 
@@ -113,6 +119,7 @@ async function reload(): Promise<void> {
   if (!conversation) return;
   try {
     const c = await api.get<Conversation>(`/conversations/${conversation}`);
+    if (c.context?.endsWith(OUTDATED)) await api.patch(`/conversations/${c.id}`, { context: c.context.slice(0, -OUTDATED.length) });
     if (stored().conversation === c.id) update({ title: c.title, messages: c.messages.slice(-60) });
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
@@ -195,6 +202,15 @@ export function stop(): void {
   host.avatar({ type: "mood", mood: "calme" });
 }
 
+/** Ce qu'elle fait sur le PC, en quelques mots. */
+function doing(tool: string, args: Record<string, unknown>): string {
+  const name = String(args.path ?? args.folder ?? "").split("/").at(-1)!.slice(0, 80);
+  if (tool === "pc_search") return `Je cherche « ${String(args.query ?? "").slice(0, 80)} » sur ton PC`;
+  if (tool === "pc_list") return `Je regarde dans « ${name} »`;
+  if (tool === "pc_read") return `Je lis « ${name} »`;
+  return "J'attends ton accord";
+}
+
 async function answer(body: Record<string, unknown>): Promise<void> {
   const mine = (controller = new AbortController());
   const reader = new Reader(state.settings.readAll);
@@ -206,8 +222,15 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   const read = (final: boolean) => {
     if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
   };
+  const device = async (request: { id: string; tool: string; args: Record<string, unknown> }) => {
+    const answer = await handle(request.tool, request.args, mine.signal);
+    await api.tell(`/device/${encodeURIComponent(request.id)}`, answer).catch(() => {}); // la réponse a pu s'arrêter entre-temps
+  };
   try {
     const id = await ensureConversation();
+    // Le serveur a pu être mis à jour depuis le lancement.
+    if (state.settings.files && !state.deviceReady) update({ deviceReady: await hasFeature("device") });
+    if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name) } };
     let finished = false;
     for await (const { event, data } of api.stream(`/conversations/${id}/messages`, body, mine.signal)) {
       if (event === "message") {
@@ -224,7 +247,13 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       } else if (event === "search") {
         host.avatar({ type: "mood", mood: "pense" });
         host.avatar({ type: "spin", on: true });
-        update({ searching: String((data as { query?: unknown }).query ?? "").slice(0, 200) });
+        update({ searching: `Je cherche « ${String((data as { query?: unknown }).query ?? "").slice(0, 200)} »` });
+      } else if (event === "device") {
+        const request = data as Parameters<typeof device>[0];
+        host.avatar({ type: "mood", mood: "pense" });
+        host.avatar({ type: "spin", on: true });
+        update({ searching: doing(request.tool, request.args) });
+        void device(request);
       } else if (event === "escalation") {
         // La réponse déjà commencée est abandonnée, ce qui en a été lu aussi.
         text = (data as { text?: string }).text ?? "";

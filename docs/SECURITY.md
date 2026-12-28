@@ -16,6 +16,7 @@ Le site et l'APK ne contiennent aucun secret. Le jeton de renouvellement est dan
 
 - **Accès** : toutes les routes privées exigent un jeton, et chaque donnée est filtrée par propriétaire. Limites de débit par compte et par adresse. Inscriptions fermées après le premier compte.
 - **Outils des agents** : chaque agent a une liste d'outils. Une action à risque élevé exige une validation, liée aux paramètres exacts et utilisable une seule fois. Le modèle ne peut pas contourner ce contrôle, qui est dans le code du serveur.
+- **Fichiers du PC** : le serveur ne peut que demander. Le compagnon Windows vérifie sur le PC les dossiers autorisés, bloque les fichiers sensibles et affiche l'accord avant toute modification. Le texte lu part au modèle choisi, sauf en mode 100 % local. Rien n'en est gardé sur le serveur hors de la réponse. Voir [Compagnon Windows](WINDOWS.md).
 - **Contenu trompeur** : les pages, documents et réponses d'outils sont présentés au modèle comme des données. Cela réduit le risque d'injection sans le supprimer, d'où les validations.
 - **Terminal** : conteneur séparé, sans réseau, sans accès à la base ni aux secrets, utilisateur non privilégié, tout est effacé entre deux exécutions.
 - **Internet en conversation** : le contenu trouvé est balisé comme non fiable. Aira ne peut lire que les adresses écrites par l'utilisateur ou issues d'une recherche : une adresse forgée, qui pourrait emporter des données, est refusée. Cinq consultations au plus par réponse.

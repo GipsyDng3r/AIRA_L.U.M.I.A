@@ -97,12 +97,28 @@ class ConversationPatch(In):
     archived: bool | None = None
 
 
+class DeviceIn(In):
+    """Compagnon Windows prêt à ouvrir des fichiers. Seul le nom des dossiers autorisés est donné, pas leur emplacement."""
+
+    folders: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=50)
+
+
+class DeviceAnswerIn(In):
+    """Réponse du compagnon à une demande : un texte, un fichier à lire, ou un refus."""
+
+    text: str = Field("", max_length=100_000)
+    error: str = Field("", max_length=1000)
+    name: str = Field("", max_length=255)
+    data_b64: str | None = Field(None, max_length=14_000_000)
+
+
 class MessageIn(In):
     content: Prompt
     document_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     # Reprend la dernière question (nouvel essai) au lieu d'en ajouter une.
     retry: bool = False
     confirm_over_budget: bool = False
+    device: DeviceIn | None = None
 
 
 class ImageIn(In):

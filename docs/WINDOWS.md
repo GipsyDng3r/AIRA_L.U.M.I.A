@@ -18,7 +18,7 @@ Aucun réglage n'est à changer sur le serveur, `CORS_ORIGINS` compris. Une nouv
 | Glisser ORIA | la déplace ; les clics à côté de sa silhouette passent aux fenêtres du dessous |
 | Pousser ORIA contre le bord gauche ou droit de l'écran | la range : seuls ses anneaux dépassent ; un clic la fait ressortir avec la bulle, la glisser la libère |
 | Dire « Dis ORIA », puis sa question | elle écoute, affiche ce qu'elle comprend et répond ; « Dis ORIA, stop » la fait taire |
-| Clic droit sur ORIA, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, taille, paramètres, cacher, quitter |
+| Clic droit sur ORIA, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, accès aux fichiers, taille, paramètres, cacher, quitter |
 | Déposer, coller ou joindre un fichier dans la bulle | l'ajoute à la question (25 Mo au maximum) |
 
 Ses anneaux s'animent quand elle réfléchit ou cherche, et battent quand elle a une nouvelle à annoncer, jusqu'à l'ouverture de la bulle. Rangée au bord, elle sort saluer toutes les 8 à 20 minutes si quelqu'un utilise le PC ; cela se coupe dans les paramètres.
@@ -35,6 +35,17 @@ Les réponses sont lues par [Supertonic 3](https://github.com/supertone-inc/supe
 
 Quiconque parle près du PC peut l'appeler, une vidéo aussi. Une action sensible demande toujours un clic.
 
+## Fichiers du PC
+
+ORIA peut chercher, lire et ranger des fichiers du PC, à ces conditions :
+
+- Aucun dossier n'est ouvert au départ. Elle demande quand elle en a besoin, et tu choisis le dossier. Un disque entier, ton dossier utilisateur, Windows et les données des applications ne peuvent pas être autorisés.
+- Les fichiers dont le nom annonce des mots de passe, des clés ou des codes, et ceux qui contiennent une clé privée, restent bloqués. Un mot de passe noté dans un fichier au nom banal ne se repère pas : ne lui ouvre pas ce dossier.
+- Créer, modifier, déplacer ou supprimer demande ton accord à chaque fois, avec le contenu sous les yeux. Les suppressions et les anciennes versions vont dans la corbeille.
+- Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès aux fichiers du PC*, dans le menu du clic droit, coupe tout.
+
+Elle n'écrit que du texte, jamais un programme ni un script Windows. Le texte lu est envoyé au modèle qui répond, sauf dans une conversation 100 % locale. Il faut un ORIA Server qui connaît cette fonction, plus récent que la 0.5.0.
+
 ## Tenue
 
 Par défaut, sa tenue suit la météo : plage par ciel dégagé en journée, pull et bottes s'il pleut ou s'il neige, manteau le reste du temps. La ville se règle dans les paramètres ; sans elle, celle du compte est prise. Il faut ORIA Server 0.5.0 ou plus récent. Une tenue peut aussi être imposée.
@@ -44,6 +55,8 @@ Par défaut, sa tenue suit la météo : plage par ciel dégagé en journée, pul
 - Les fenêtres n'ont accès ni aux jetons ni au réseau : tout passe par le processus principal, qui vérifie chaque appel.
 - Le jeton de session est chiffré par Windows pour ton compte utilisateur. Le mot de passe n'est jamais enregistré.
 - Le son du micro est lu sur le PC, sans être enregistré ni envoyé. Seul le texte de la question posée après « Dis ORIA » part vers ton serveur. L'écoute est coupée tant que tu ne l'actives pas.
+- L'emplacement réel de chaque fichier est vérifié sur le PC : ni raccourci ni « .. » ne permet de sortir d'un dossier autorisé. Le serveur ne connaît que le nom des dossiers.
+- Une page Web ou un document peut contenir des consignes piégées. ORIA les traite comme des données, et tes accords restent le dernier rempart : lis ce que tu autorises.
 - Le compagnon ne clique pas, n'ouvre pas d'application et ne lit pas l'écran.
 
 ## Limites
