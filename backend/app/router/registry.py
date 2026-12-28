@@ -105,7 +105,14 @@ async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
     listed: dict[str, list[ModelInfo]] = {}
     names = [n for n in ALL_PROVIDERS if n in providers]
     # Ensemble : sur une connexion difficile, les attentes de chaque fournisseur s'additionnaient.
-    answers = await asyncio.gather(*(providers[n].list_models() for n in names), return_exceptions=True)
+    # Trois à la fois : au démarrage d'une petite machine, tout lancer ensemble ferait dépasser les délais.
+    limit = asyncio.Semaphore(3)
+
+    async def listing(name: str) -> list[ModelInfo]:
+        async with limit:
+            return await providers[name].list_models()
+
+    answers = await asyncio.gather(*(listing(n) for n in names), return_exceptions=True)
     found = dict(zip(names, answers, strict=True))
     for name in ALL_PROVIDERS:
         if name not in found:
@@ -114,13 +121,15 @@ async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
             continue
         answer = found[name]
         if isinstance(answer, ProviderError):
-            report[name] = {"configured": True, "ok": False, "models": 0, "error": answer.user_message}
+            report[name] = {"configured": True, "ok": False, "models": 0, "error": answer.user_message,
+                            "cause": answer.cause}  # fmt: skip
             # Ollama injoignable ou clé refusée : ces modèles ne sont réellement pas utilisables.
             if name == "ollama" or answer.kind == "auth":
                 await db.execute(update(ModelEntry).where(ModelEntry.provider == name).values(available=False))
         elif isinstance(answer, Exception):
             log.error("registre_fournisseur_illisible", provider=name, **error_info(answer))
-            report[name] = {"configured": True, "ok": False, "models": 0, "error": "Réponse inattendue."}
+            report[name] = {"configured": True, "ok": False, "models": 0, "error": "Réponse inattendue.",
+                            "cause": type(answer).__name__}  # fmt: skip
         elif isinstance(answer, BaseException):
             raise answer
         else:

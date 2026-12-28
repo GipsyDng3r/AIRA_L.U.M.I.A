@@ -141,6 +141,12 @@ class ProviderError(Exception):
         self.provider, self.kind, self.status = provider, kind, status
 
     @property
+    def cause(self) -> str:
+        """Pour le journal : code HTTP ou type de l'erreur réseau, sans rien du contenu échangé."""
+        inner = self.__cause__
+        return " ".join(filter(None, [self.kind, str(self.status or ""), type(inner).__name__ if inner else ""]))
+
+    @property
     def user_message(self) -> str:
         return {
             "auth": "La clé API de ce fournisseur est absente ou refusée.",
@@ -181,6 +187,12 @@ def parse_arguments(raw: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {"__arguments_invalides__": True}
 
 
+HOSTS = {
+    "onemin": "api.1min.ai", "openrouter": "openrouter.ai", "mistral": "api.mistral.ai", "openai": "api.openai.com",
+    "anthropic": "api.anthropic.com", "gemini": "generativelanguage.googleapis.com",
+}  # fmt: skip
+
+
 class ConnectionTimer:
     """Signale dans le journal une connexion lente, en séparant la résolution du nom, le réseau et le chiffrement."""
 
@@ -206,7 +218,7 @@ class ConnectionTimer:
 
     async def _names(self) -> None:
         """Une panne de résolution en IPv6 seulement est une cause fréquente d'attente fixe de 5 ou 10 secondes."""
-        host = {"onemin": "api.1min.ai", "openrouter": "openrouter.ai", "mistral": "api.mistral.ai"}.get(self.provider)
+        host = HOSTS.get(self.provider)
         if host is None:
             return
         report: dict[str, str] = {}
@@ -244,7 +256,8 @@ class Provider(ABC):
 
     async def _get(self, path: str, **params: Any) -> dict[str, Any]:
         try:
-            r = await self.client.get(self.base_url + path, params=params, headers=self.headers(), timeout=30)
+            r = await self.client.get(self.base_url + path, params=params, headers=self.headers(), timeout=30,
+                                      extensions={"trace": ConnectionTimer(self.name)})  # fmt: skip
         except httpx.HTTPError as exc:
             raise ProviderError(self.name, "unavailable") from exc
         raise_for_status(self.name, r.status_code, r.text)

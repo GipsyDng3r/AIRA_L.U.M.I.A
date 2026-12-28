@@ -388,7 +388,7 @@ async def run(
             return
 
         log.warning("modele_insuffisant", model=model.id, attempt=attempt, kind=error.kind if error else "qualite",
-                    **({"http": error.status, "cause": type(error.__cause__).__name__} if error else {}),
+                    **({"cause": error.cause} if error else {}),
                     ms=attempts[-1]["ms"])  # fmt: skip
         constraints.max_cost = await _remaining(ctx)
         nxt = escalate(models, model, analysis, ctx.strategy, constraints, error) if attempt < MAX_ESCALATIONS else None

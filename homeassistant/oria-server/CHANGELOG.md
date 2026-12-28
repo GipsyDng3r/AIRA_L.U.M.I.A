@@ -1,5 +1,10 @@
 # Versions
 
+## 0.8.2
+
+- Si la liste des modèles ne peut pas être lue, au démarrage par exemple, Aira réessaie après une minute puis de plus en plus rarement. Avant, elle attendait six heures.
+- Le journal indique pourquoi un fournisseur n'a pas répondu à cette lecture.
+
 ## 0.8.1
 
 - Quand 1minAI tombe en panne, Aira passe tout de suite à un autre fournisseur, puis laisse 1minAI de côté cinq minutes. Avant, elle essayait jusqu'à trois de ses modèles de suite, avec une dizaine de secondes perdues à chaque fois.

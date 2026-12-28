@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
+from app import worker
 from app.database.session import session_maker
 from app.models import ModelEntry, ProviderCredential
 from app.providers.anthropic import AnthropicProvider
@@ -160,3 +161,18 @@ async def test_refused_openrouter_key_is_reported_although_the_catalog_is_public
         report = await refresh_registry(db)
         assert not report["openrouter"]["ok"] and "refusée" in report["openrouter"]["error"]
         assert not await load_models(db)
+
+
+async def test_a_failed_start_is_retried_soon(upstream, monkeypatch, capfd):
+    monkeypatch.setattr(worker, "_refreshed", False)
+    monkeypatch.setattr(worker, "_failures", 0)
+    monkeypatch.setattr(worker, "_retry_at", 0.0)
+    upstream.down = {"openrouter.ai", "127.0.0.1"}
+    await worker.refresh_if_stale()
+    assert "ConnectError" in capfd.readouterr().out and not worker._refreshed
+    upstream.down = {"127.0.0.1"}
+    await worker.refresh_if_stale()  # trop tôt
+    assert not worker._refreshed
+    monkeypatch.setattr(worker, "_retry_at", 0.0)
+    await worker.refresh_if_stale()
+    assert worker._refreshed and "openrouter:moyen/polyvalent" in await entries()

@@ -6,6 +6,7 @@ PostgreSQL fait foi. Redis ne sert qu'à réveiller le worker plus vite.
 import asyncio
 import json
 import signal
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -66,17 +67,25 @@ async def consume(name: int) -> None:
 
 
 _refreshed = False
+_failures = 0
+_retry_at = 0.0
 
 
 async def refresh_if_stale() -> None:
     """Au démarrage aussi : une mise à jour d'Aira peut lire dans le catalogue ce que l'ancienne version ignorait."""
-    global _refreshed
+    global _refreshed, _failures, _retry_at
     async with session_maker()() as db:
         age = await registry_age_minutes(db)
+        if time.monotonic() < _retry_at:
+            return
         if not _refreshed or age is None or age >= get_settings().registry_refresh_minutes:
             report = await refresh_registry(db)
-            _refreshed = True
-            log.info("registre_actualise", models={k: v["models"] for k, v in report.items()})
+            causes = {k: v["cause"] for k, v in report.items() if v.get("cause")}
+            # Une clé refusée ou un Ollama éteint ne se répare pas en insistant ; une panne réseau, souvent.
+            missing = [k for k, c in causes.items() if k != "ollama" and not c.startswith("auth")]
+            _refreshed, _failures = not missing, _failures + 1 if missing else 0
+            _retry_at = time.monotonic() + min(60 * 2 ** (_failures - 1), 3600) if missing else 0.0
+            log.info("registre_actualise", models={k: v["models"] for k, v in report.items()}, causes=causes)
 
 
 async def housekeeping() -> None:
@@ -101,7 +110,7 @@ async def main() -> None:
     configure_logging(s.log_level)
     log.info("worker_demarre", concurrency=s.worker_concurrency)
     tasks = [asyncio.create_task(consume(i)) for i in range(s.worker_concurrency)]
-    tasks += [asyncio.create_task(every(300, refresh_if_stale)), asyncio.create_task(every(3600, housekeeping))]
+    tasks += [asyncio.create_task(every(60, refresh_if_stale)), asyncio.create_task(every(3600, housekeeping))]
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
