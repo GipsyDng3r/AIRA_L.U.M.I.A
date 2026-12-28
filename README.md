@@ -1,8 +1,8 @@
-<p align="center"><img src="docs/images/oria.webp" alt="ORIA, une magicienne aux cheveux indigo entourée de deux anneaux de lumière" width="360"></p>
+<p align="center"><img src="docs/images/oria.webp" alt="Aira, une magicienne aux cheveux indigo entourée de deux anneaux de lumière" width="360"></p>
 
-# ORIA
+# AIRA L.U.M.I.A
 
-ORIA (« Open Router IA ») est une assistante personnelle : plusieurs modèles, des agents qui travaillent seuls sous ton contrôle, une mémoire que tu peux lire et effacer. Site web, application Android et serveur t'appartiennent.
+Aira est une assistante personnelle : plusieurs modèles, des agents qui travaillent seuls sous ton contrôle, une mémoire que tu peux lire et effacer. Site web, application Android et serveur t'appartiennent.
 
 - **Un routeur** choisit le modèle selon la demande, ta stratégie et ton budget, puis explique son choix et son coût.
 - **Trois modes de confidentialité** : mémoire, incognito, 100 % local.
@@ -29,11 +29,11 @@ Le site et l'application ne contiennent ni clé ni donnée : ils demandent l'adr
 | Je veux… | Guide |
 |---|---|
 | l'essayer sur mon ordinateur | [Installation](docs/INSTALLATION.md) |
-| installer ORIA Server dans Home Assistant | [Home Assistant](homeassistant/oria-server/DOCS.md) |
-| installer ORIA Server chez moi (NAS, VM) | [NAS ou machine Linux](docs/NAS.md) |
+| installer Aira Server dans Home Assistant | [Home Assistant](homeassistant/oria-server/DOCS.md) |
+| installer Aira Server chez moi (NAS, VM) | [NAS ou machine Linux](docs/NAS.md) |
 | l'installer sur un VPS | [Déploiement](docs/DEPLOYMENT.md) |
 | l'application Android | [Android](docs/ANDROID.md) |
-| ORIA sur mon bureau Windows | [Compagnon Windows](docs/WINDOWS.md) |
+| Aira sur mon bureau Windows | [Compagnon Windows](docs/WINDOWS.md) |
 | ajouter ma clé OpenRouter | [Fournisseurs](docs/PROVIDERS.md) |
 | apprendre à m'en servir | [Guide d'utilisation](docs/USER_GUIDE.md) |
 | comprendre le code | [Architecture](docs/ARCHITECTURE.md), [API](docs/API.md) |

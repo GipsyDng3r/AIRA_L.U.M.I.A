@@ -1,6 +1,6 @@
-# ORIA Server chez toi
+# Aira Server chez toi
 
-Pour une VM Linux sur un NAS, ou toute machine Linux qui reste allumée. ORIA Server garde ta clé OpenRouter, tes conversations et ta mémoire. L'application ORIA s'y connecte par [Tailscale](https://tailscale.com), un réseau privé entre tes appareils : ni nom de domaine, ni port à ouvrir sur la box.
+Pour une VM Linux sur un NAS, ou toute machine Linux qui reste allumée. Aira Server garde ta clé OpenRouter, tes conversations et ta mémoire. L'application Aira s'y connecte par [Tailscale](https://tailscale.com), un réseau privé entre tes appareils : ni nom de domaine, ni port à ouvrir sur la box.
 
 **Il faut** : un système 64 bits (Debian ou Ubuntu de préférence), 2 Go de mémoire (4 Go conseillés), au moins 6 Go libres et un accès `sudo`.
 
@@ -15,7 +15,7 @@ sudo tailscale up
 
 La dernière commande affiche un lien : ouvre-le et connecte-toi. Si Docker ou Tailscale est déjà installé, saute sa ligne.
 
-## 2. ORIA Server
+## 2. Aira Server
 
 ```bash
 git clone https://github.com/GipsyDng3r/ORIA.git oria
@@ -30,7 +30,7 @@ Le nom de la machine figure alors dans le registre public des certificats. Chois
 ## 3. Le téléphone
 
 1. Installe Tailscale, connecte-toi avec le même compte et active-le.
-2. Ouvre ORIA et saisis l'adresse affichée par le script.
+2. Ouvre Aira et saisis l'adresse affichée par le script.
 3. Crée ton compte. Le premier est administrateur et les inscriptions se ferment ensuite.
 4. Dans « Modèles IA », ajoute ta clé OpenRouter. Voir [Fournisseurs](PROVIDERS.md).
 

@@ -14,7 +14,7 @@ function Frame({ title, text, mood, children }: { title: string; text?: string; 
     <main className="h-full overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,0.8fr)]">
       <div className="relative h-[44vh] min-h-64 overflow-hidden rounded-b-3xl bg-[#14123a] lg:m-3 lg:h-auto lg:rounded-3xl">
         <img src={heroine} alt="" className="absolute inset-0 size-full scale-125 object-cover blur-2xl" />
-        <div role="img" aria-label={t("ORIA, une jeune magicienne aux cheveux indigo, tend la main")} className="oria-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
+        <div role="img" aria-label={t("Aira, une jeune magicienne aux cheveux indigo, tend la main")} className="oria-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
           <Figure mood={mood} className="size-full" />
         </div>
         <Kana className="absolute top-[calc(var(--safe-top)+1rem)] right-4 h-24 text-white/85 drop-shadow-lg lg:top-8 lg:right-8 lg:h-56" />
@@ -62,9 +62,9 @@ export function Server() {
     await start();
   });
   return (
-    <Frame title={t("Connecter ORIA Server")} text={t("L'interface ne contient aucune donnée ni clé. Elle parle à ORIA Server, que tu installes chez toi ou sur un serveur loué.")}>
+    <Frame title={t("Connecter Aira Server")} text={t("L'interface ne contient aucune donnée ni clé. Elle parle à Aira Server, que tu installes chez toi ou sur un serveur loué.")}>
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
-        <Field label={t("Adresse d'ORIA Server")} hint={t("L'installateur affiche cette adresse à la fin. Elle commence par https://")}>
+        <Field label={t("Adresse d'Aira Server")} hint={t("L'installateur affiche cette adresse à la fin. Elle commence par https://")}>
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.exemple.fr" inputMode="url" autoCapitalize="none" autoCorrect="off" required autoFocus />
         </Field>
         {error && <Notice tone="danger">{error}</Notice>}

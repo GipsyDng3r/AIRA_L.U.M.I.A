@@ -21,7 +21,7 @@ def image_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
 
 
 def file_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
-    """Contenu d'un fichier créé par ORIA. Les fichiers importés, eux, ne sont pas conservés."""
+    """Contenu d'un fichier créé par Aira. Les fichiers importés, eux, ne sont pas conservés."""
     return get_settings().data_dir / "files" / str(user_id) / str(document_id)
 
 
@@ -65,7 +65,7 @@ async def store_generated(
     db: AsyncSession, user_id: uuid.UUID, conversation_id: uuid.UUID, name: str, data: bytes, source: str,
     *, local_only: bool,
 ) -> Document:  # fmt: skip
-    """Conserve un fichier créé par ORIA. Son texte source est indexé, pour qu'elle puisse le modifier ensuite."""
+    """Conserve un fichier créé par Aira. Son texte source est indexé, pour qu'elle puisse le modifier ensuite."""
     try:
         kind = file_kind(name)
     except UnsupportedDocument:

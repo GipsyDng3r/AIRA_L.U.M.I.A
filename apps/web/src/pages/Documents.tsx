@@ -128,7 +128,7 @@ export default function Documents() {
                 </li>
               ))}
             </ul>
-          ) : <Empty title={t("Aucun document")}>{t("Les fichiers joints à une conversation et ceux créés par ORIA apparaissent aussi ici.")}</Empty>}
+          ) : <Empty title={t("Aucun document")}>{t("Les fichiers joints à une conversation et ceux créés par Aira apparaissent aussi ici.")}</Empty>}
         </Load>
       )}
       {reading && <Reader {...reading} onClose={() => setReading(null)} />}

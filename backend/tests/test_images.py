@@ -1,4 +1,4 @@
-"""Images créées par ORIA : affichage, retouche, coût, budget et confidentialité."""
+"""Images créées par Aira : affichage, retouche, coût, budget et confidentialité."""
 
 import base64
 import json

@@ -14,7 +14,7 @@ import { prepare } from "./preview";
 
 type Signal = { oria: "pret" } | { oria: "bloque" } | { oria: "erreur"; message: string };
 
-/** Le cadre isolé. Il n'a pas l'origine d'ORIA : ni session, ni stockage, ni requête vers le serveur. */
+/** Le cadre isolé. Il n'a pas l'origine d'Aira : ni session, ni stockage, ni requête vers le serveur. */
 function Frame({ name, source, onError }: { name: string; source: string; onError: (message: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const sent = useRef(false);

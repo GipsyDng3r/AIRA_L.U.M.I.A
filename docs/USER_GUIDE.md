@@ -10,15 +10,15 @@ Sous la zone de texte, trois réglages valent pour la conversation :
 
 Sous chaque réponse, le nom du modèle et son coût ouvrent le détail : raisons du choix, tentatives, souvenirs et sources utilisés. Tu peux joindre des fichiers, les déposer ou les coller.
 
-Quand une conversation devient longue, ORIA en résume le début et garde les derniers échanges mot pour mot. Le repère « Conversation résumée » montre l'endroit ; touche-le pour lire ce qu'elle a retenu. Tes messages restent dans l'historique. En incognito, rien n'est résumé : au-delà d'environ 24 000 tokens, le début de la session sort de son contexte.
+Quand une conversation devient longue, Aira en résume le début et garde les derniers échanges mot pour mot. Le repère « Conversation résumée » montre l'endroit ; touche-le pour lire ce qu'elle a retenu. Tes messages restent dans l'historique. En incognito, rien n'est résumé : au-delà d'environ 24 000 tokens, le début de la session sort de son contexte.
 
-Demande un prototype, un jeu ou une page (« Fais-moi un POC de… ») : ORIA crée un fichier `.html` et le montre dans un aperçu, à côté de la conversation sur ordinateur et en plein écran sur téléphone avec « Voir ». Demande une modification et l'aperçu suit ; le menu « Version » revient en arrière. Si la page contient une erreur, « Corriger » la transmet à ORIA. L'aperçu fonctionne sans réseau, hors quelques bibliothèques publiques : pour l'utiliser vraiment, télécharge le fichier. Rien de ce qu'il enregistre n'est gardé après sa fermeture.
+Demande un prototype, un jeu ou une page (« Fais-moi un POC de… ») : Aira crée un fichier `.html` et le montre dans un aperçu, à côté de la conversation sur ordinateur et en plein écran sur téléphone avec « Voir ». Demande une modification et l'aperçu suit ; le menu « Version » revient en arrière. Si la page contient une erreur, « Corriger » la transmet à Aira. L'aperçu fonctionne sans réseau, hors quelques bibliothèques publiques : pour l'utiliser vraiment, télécharge le fichier. Rien de ce qu'il enregistre n'est gardé après sa fermeture.
 
-ORIA a accès à Internet : demande « Quel temps fait-il ? », « Quelles sont les news du jour ? » ou « Résume https://… ». Elle affiche ce qu'elle cherche, puis ses sources sous la réponse. Indique ta ville dans *Paramètres*, ou dis-la-lui une fois. La météo est gratuite ; une recherche Web coûte environ un centime de crédit OpenRouter. Les modes incognito et 100 % local restent sans Internet. Pour couper un de ces accès, ouvre *Outils et intégrations*.
+Aira a accès à Internet : demande « Quel temps fait-il ? », « Quelles sont les news du jour ? » ou « Résume https://… ». Elle affiche ce qu'elle cherche, puis ses sources sous la réponse. Indique ta ville dans *Paramètres*, ou dis-la-lui une fois. La météo est gratuite ; une recherche Web coûte environ un centime de crédit OpenRouter. Les modes incognito et 100 % local restent sans Internet. Pour couper un de ces accès, ouvre *Outils et intégrations*.
 
-ORIA dessine : écris « Dessine… » ou « Génère une image de… ». Touche l'image pour l'agrandir, puis « Enregistrer » pour la garder. Demande ensuite une retouche (« fais-lui des cheveux roses »), ou joins ta propre image à modifier. Chaque image est payante, souvent quelques centimes au plus, et son coût s'affiche sous la réponse.
+Aira dessine : écris « Dessine… » ou « Génère une image de… ». Touche l'image pour l'agrandir, puis « Enregistrer » pour la garder. Demande ensuite une retouche (« fais-lui des cheveux roses »), ou joins ta propre image à modifier. Chaque image est payante, souvent quelques centimes au plus, et son coût s'affiche sous la réponse.
 
-ORIA crée aussi des fichiers : demande un PDF, un document Word, un tableau Excel, une présentation PowerPoint, un zip ou un fichier de code. Un bouton le télécharge, et sur Android ouvre le menu de partage pour l'enregistrer. Tu peux ensuite lui demander de le modifier.
+Aira crée aussi des fichiers : demande un PDF, un document Word, un tableau Excel, une présentation PowerPoint, un zip ou un fichier de code. Un bouton le télécharge, et sur Android ouvre le menu de partage pour l'enregistrer. Tu peux ensuite lui demander de le modifier.
 
 ## Choisir la confidentialité
 
@@ -33,7 +33,7 @@ En incognito, le fournisseur reçoit quand même ton texte et applique ses propr
 
 ## Lancer une mission
 
-Décris le résultat attendu, pas les étapes. ORIA propose un plan que tu valides, puis les agents travaillent sur le serveur, même application fermée. Tu peux suspendre, reprendre ou arrêter à tout moment, et fixer un budget, une durée et un nombre d'étapes.
+Décris le résultat attendu, pas les étapes. Aira propose un plan que tu valides, puis les agents travaillent sur le serveur, même application fermée. Tu peux suspendre, reprendre ou arrêter à tout moment, et fixer un budget, une durée et un nombre d'étapes.
 
 Une action à risque élevé (e-mail, suppression, publication) s'arrête toujours pour te montrer exactement ce qui va être fait. Ton accord vaut pour cette action précise, une seule fois.
 
@@ -41,7 +41,7 @@ Le rapport indique pour chaque tâche si elle a été vérifiée, non vérifiée
 
 ## Gérer la mémoire
 
-Après une conversation, ORIA propose des souvenirs dans « À valider ». Rien n'est retenu sans toi, sauf si tu choisis « Retenir automatiquement » dans les paramètres. Un souvenir **sensible** n'est pas envoyé à un modèle externe, sauf si tu l'autorises.
+Après une conversation, Aira propose des souvenirs dans « À valider ». Rien n'est retenu sans toi, sauf si tu choisis « Retenir automatiquement » dans les paramètres. Un souvenir **sensible** n'est pas envoyé à un modèle externe, sauf si tu l'autorises.
 
 ## Maîtriser les dépenses
 

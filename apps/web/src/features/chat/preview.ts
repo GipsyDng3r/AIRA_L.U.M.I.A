@@ -12,7 +12,7 @@ export const PreviewContext = createContext<{ open: (name: string) => void; open
 
 /**
  * Exécuté avant la page. Dans un cadre isolé, le stockage du navigateur et alert() sont interdits : des équivalents en
- * mémoire évitent qu'un prototype ordinaire ne s'arrête. Les erreurs remontent à ORIA, qui propose de les corriger.
+ * mémoire évitent qu'un prototype ordinaire ne s'arrête. Les erreurs remontent à Aira, qui propose de les corriger.
  */
 const PRELUDE = `<script>(()=>{
 const send=(m)=>parent.postMessage({oria:"erreur",message:String(m).slice(0,400)},"*");

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Démarre tous les services d'ORIA Server. Si l'un s'arrête, tout s'arrête et Home Assistant peut relancer l'ensemble.
+# Démarre tous les services d'Aira Server. Si l'un s'arrête, tout s'arrête et Home Assistant peut relancer l'ensemble.
 set -Eeuo pipefail
 
-say() { printf '[ORIA] %s\n' "$1"; }
+say() { printf '[Aira] %s\n' "$1"; }
 as() { local user=$1; shift; setpriv --reuid "$user" --regid "$user" --init-groups --no-new-privs --inh-caps=-all "$@"; }
 # À lancer avec « & » : exec fait de $! le processus lui-même, qui reçoit alors directement les signaux.
 service() { local user=$1; shift; exec setpriv --reuid "$user" --regid "$user" --init-groups --no-new-privs --inh-caps=-all "$@"; }
@@ -105,7 +105,7 @@ pids[tailscale]=$!
 connect() {
   local name error
   for _ in $(seq 30); do [ -S /run/tailscale/tailscaled.sock ] && break; sleep 1; done
-  say "Connexion à Tailscale. Si un lien s'affiche ci-dessous, ouvre-le pour autoriser ORIA Server."
+  say "Connexion à Tailscale. Si un lien s'affiche ci-dessous, ouvre-le pour autoriser Aira Server."
   if [ -n "$auth_key" ]; then
     (umask 077; printf '%s' "$auth_key" >/run/tailscale/key; chown tailscale /run/tailscale/key)
     ts up --hostname="$hostname" --accept-dns=false --auth-key=file:/run/tailscale/key || { rm -f /run/tailscale/key; return 1; }
@@ -122,7 +122,7 @@ connect() {
     say "Vérifie que « MagicDNS » et « HTTPS Certificates » sont activés sur https://login.tailscale.com/admin/dns. Nouvel essai dans 5 minutes."
     sleep 300
   done
-  say "Tout est prêt. Adresse à saisir dans ORIA : https://$name"
+  say "Tout est prêt. Adresse à saisir dans Aira : https://$name"
 }
 (
   trap - EXIT TERM INT

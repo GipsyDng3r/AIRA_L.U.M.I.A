@@ -2,7 +2,7 @@
 
 Deux parties indépendantes : le serveur, sur un VPS, et le site, sur GitHub Pages. Commence par le serveur.
 
-Pour un NAS ou une machine Linux chez toi, sans nom de domaine, suis plutôt [ORIA Server chez toi](NAS.md).
+Pour un NAS ou une machine Linux chez toi, sans nom de domaine, suis plutôt [Aira Server chez toi](NAS.md).
 
 ## 1. Le serveur
 

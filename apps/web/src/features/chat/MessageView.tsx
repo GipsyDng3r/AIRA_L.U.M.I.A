@@ -53,7 +53,7 @@ export const FileChip = ({ name, children }: { name: string; children?: React.Re
 
 const fileIcons: Record<string, typeof FileText> = { xlsx: FileSpreadsheet, csv: FileSpreadsheet, pptx: Presentation, zip: FileArchive, code: FileCode };
 
-/** Fichier créé par ORIA. Sur Android, le toucher ouvre le menu de partage : enregistrer, ouvrir, envoyer. */
+/** Fichier créé par Aira. Sur Android, le toucher ouvre le menu de partage : enregistrer, ouvrir, envoyer. */
 function CreatedFile({ file }: { file: Attachment }) {
   const open = useAct(async () => saveFile(file.name, file.data_b64 ? fromBase64(file.data_b64) : await api.blob(fileUrl(file))), []);
   const preview = useContext(PreviewContext);
@@ -80,7 +80,7 @@ function CreatedFile({ file }: { file: Attachment }) {
   );
 }
 
-/** Image créée par ORIA : la toucher l'agrandit. */
+/** Image créée par Aira : la toucher l'agrandit. */
 function CreatedImage({ file }: { file: Attachment }) {
   const [open, setOpen] = useState(false);
   const url = useImage(file);
@@ -102,7 +102,7 @@ function CreatedImage({ file }: { file: Attachment }) {
 }
 const Painting = () => (
   <div role="status" className="oria-canvas grid aspect-square w-64 max-w-full place-items-center rounded-2xl border border-border text-sm text-muted">
-    <span className="flex items-center gap-2"><Brush className="size-4 text-primary" aria-hidden />{t("ORIA dessine…")}</span>
+    <span className="flex items-center gap-2"><Brush className="size-4 text-primary" aria-hidden />{t("Aira dessine…")}</span>
   </div>
 );
 const CreatedFiles = ({ files, painting }: { files: Attachment[]; painting?: boolean }) =>
@@ -166,7 +166,7 @@ function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
   );
 }
 
-/** Une prise de parole d'ORIA. Sur téléphone, son portrait passe au-dessus pour laisser toute la largeur au texte. */
+/** Une prise de parole d'Aira. Sur téléphone, son portrait passe au-dessus pour laisser toute la largeur au texte. */
 export const Spoken = ({ mood, talking, className, children, ...props }: { mood: Mood; talking?: boolean } & React.ComponentProps<"article">) => (
   <article className={cn("gap-3.5 sm:flex", className)} {...props}>
     <Face mood={mood} talking={talking} className="mb-2" />
@@ -216,7 +216,7 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
   );
 }
 
-/** Limite entre ce qu'ORIA retient sous forme de résumé et ce qu'elle relit mot pour mot. */
+/** Limite entre ce qu'Aira retient sous forme de résumé et ce qu'elle relit mot pour mot. */
 export const SummaryMark = ({ text }: { text: string }) => (
   <details className="group text-[13px] text-muted">
     <summary className="flex list-none items-center gap-3 before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border [&::-webkit-details-marker]:hidden">
@@ -225,7 +225,7 @@ export const SummaryMark = ({ text }: { text: string }) => (
       </span>
     </summary>
     <div className="panel mt-3 rounded-2xl p-4">
-      <p className="mb-3">{t("Pour la suite, ORIA s'appuie sur ce résumé des messages ci-dessus. Tes messages restent dans l'historique.")}</p>
+      <p className="mb-3">{t("Pour la suite, Aira s'appuie sur ce résumé des messages ci-dessus. Tes messages restent dans l'historique.")}</p>
       <div className="text-foreground"><Markdown>{text}</Markdown></div>
     </div>
   </details>
@@ -237,7 +237,7 @@ export function LiveView({ live }: { live: Live }) {
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
           <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />
-          {live.searching ? t("ORIA cherche : {x}", { x: live.searching }) : live.routing ? t("{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
+          {live.searching ? t("Aira cherche : {x}", { x: live.searching }) : live.routing ? t("{model} répond", { model: live.routing.model_name }) : t("Analyse de la demande")}
         </span>
         {live.notes.map((n, i) => <span key={i}>{n}</span>)}
         {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}

@@ -54,7 +54,7 @@ export function Notice({ tone = "neutral", children, action, className }: { tone
   );
 }
 
-/** Rien à afficher : ORIA le dit elle-même, dans une case. */
+/** Rien à afficher : Aira le dit elle-même, dans une case. */
 export function Empty({ title, mood = "calme", children, action }: { title: string; mood?: Mood; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="panel flex flex-col gap-5 rounded-2xl px-6 py-8 text-center sm:flex-row sm:items-center sm:gap-7 sm:text-left">

@@ -1,4 +1,4 @@
-# ORIA Server en un seul conteneur, pour Home Assistant : PostgreSQL, Redis, serveur, worker et Tailscale.
+# Aira Server en un seul conteneur, pour Home Assistant : PostgreSQL, Redis, serveur, worker et Tailscale.
 # Sans le code local, l'image se construit avec le code du dépôt GitHub.
 FROM python:3.13-slim-trixie AS download
 ADD https://github.com/GipsyDng3r/ORIA/archive/refs/heads/main.tar.gz /source.tar.gz

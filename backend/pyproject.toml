@@ -1,7 +1,7 @@
 [project]
 name = "oria-backend"
-version = "0.5.0"
-description = "ORIA — backend FastAPI"
+version = "0.6.0"
+description = "Aira — backend FastAPI"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.130",

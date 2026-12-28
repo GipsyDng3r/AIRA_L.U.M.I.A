@@ -18,7 +18,7 @@ Le site et l'APK ne contiennent aucun secret. Le jeton de renouvellement est dan
 - **Outils des agents** : chaque agent a une liste d'outils. Une action à risque élevé exige une validation, liée aux paramètres exacts et utilisable une seule fois. Le modèle ne peut pas contourner ce contrôle, qui est dans le code du serveur.
 - **Contenu trompeur** : les pages, documents et réponses d'outils sont présentés au modèle comme des données. Cela réduit le risque d'injection sans le supprimer, d'où les validations.
 - **Terminal** : conteneur séparé, sans réseau, sans accès à la base ni aux secrets, utilisateur non privilégié, tout est effacé entre deux exécutions.
-- **Internet en conversation** : le contenu trouvé est balisé comme non fiable. ORIA ne peut lire que les adresses écrites par l'utilisateur ou issues d'une recherche : une adresse forgée, qui pourrait emporter des données, est refusée. Cinq consultations au plus par réponse.
+- **Internet en conversation** : le contenu trouvé est balisé comme non fiable. Aira ne peut lire que les adresses écrites par l'utilisateur ou issues d'une recherche : une adresse forgée, qui pourrait emporter des données, est refusée. Cinq consultations au plus par réponse.
 - **Réseau** : les adresses privées sont refusées pour les pages Web et les serveurs MCP, sauf celles listées dans `MCP_ALLOWED_PRIVATE_HOSTS`.
 - **Conteneurs** : système de fichiers en lecture seule, aucune capacité superflue. Base et Redis sans accès à Internet.
 

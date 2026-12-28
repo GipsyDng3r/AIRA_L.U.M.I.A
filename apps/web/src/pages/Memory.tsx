@@ -53,7 +53,7 @@ export default function Memory() {
   const proposed = useGet<{ items: MemoryT[] }>(["memories", "proposed-count"], "/memories?status=proposed");
   const patch = useAct(({ id, ...body }: Partial<MemoryT> & { id: string }) => api.patch(`/memories/${id}`, body), ["memories"]);
   const remove = useAct((id: string) => api.delete(`/memories/${id}`), ["memories"]);
-  const exportAll = useAct(async () => saveJson("oria-memoire.json", await api.get("/memories/export")), []);
+  const exportAll = useAct(async () => saveJson("aira-memoire.json", await api.get("/memories/export")), []);
   const importAll = useAct(async (file: File) => {
     let memories: unknown;
     try {
@@ -61,14 +61,14 @@ export default function Memory() {
     } catch {
       memories = null;
     }
-    if (!Array.isArray(memories)) throw new Error(t("Ce fichier n'est pas un export de mémoire ORIA."));
+    if (!Array.isArray(memories)) throw new Error(t("Ce fichier n'est pas un export de mémoire Aira."));
     const r = await api.post<{ imported: number; skipped: number }>("/memories/import", { memories });
     useUi.getState().toast(t("{a} souvenirs importés, {b} déjà connus.", { a: r.imported, b: r.skipped }), "good");
   }, ["memories"]);
   const waiting = proposed.data?.items.length ?? 0;
 
   return (
-    <Page title={t("Mémoire")} description={t("Ce qu'ORIA sait de toi. Tu peux tout lire, corriger et effacer.")} action={
+    <Page title={t("Mémoire")} description={t("Ce qu'Aira sait de toi. Tu peux tout lire, corriger et effacer.")} action={
       <>
         <input ref={picker} type="file" accept="application/json,.json" hidden onChange={(e) => {
           if (e.target.files?.[0]) importAll.mutate(e.target.files[0]);
@@ -122,7 +122,7 @@ export default function Memory() {
               </ul>
             ) : (
               <Empty mood={query ? "pense" : view === "proposed" ? "joie" : "calme"} title={query ? t("Aucun résultat") : view === "proposed" ? t("Rien à valider") : view === "archived" ? t("Aucune archive") : t("Aucun souvenir")}>
-                {view === "active" && !query && t("Ajoute un souvenir, ou valide ceux qu'ORIA propose après tes conversations.")}
+                {view === "active" && !query && t("Ajoute un souvenir, ou valide ceux qu'Aira propose après tes conversations.")}
               </Empty>
             )}
             {view === "active" && !semantic && <p className="text-[13px] text-muted">{t("Recherche par mots uniquement : aucun modèle d'indexation sémantique n'est configuré sur le serveur.")}</p>}

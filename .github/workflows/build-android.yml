@@ -57,10 +57,10 @@ jobs:
         run: |
           mkdir out
           if [ "$SIGNED" = true ]; then
-            name="oria-$ORIA_VERSION.apk"
+            name="aira-$ORIA_VERSION.apk"
             cp apps/android/app/build/outputs/apk/release/app-release.apk "out/$name"
           else
-            name="oria-$ORIA_VERSION-DEBUG-non-signe.apk"
+            name="aira-$ORIA_VERSION-DEBUG-non-signe.apk"
             cp apps/android/app/build/outputs/apk/debug/app-debug.apk "out/$name"
           fi
           (cd out && sha256sum "$name" > "$name.sha256")
@@ -91,4 +91,4 @@ jobs:
           elif [[ "$GITHUB_REF_NAME" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --title "ORIA ${GITHUB_REF_NAME#v}" "${flags[@]}"
+          gh release create "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --title "AIRA L.U.M.I.A ${GITHUB_REF_NAME#v}" "${flags[@]}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installe ou relance ORIA Server sur une machine Linux avec Docker.
+# Installe ou relance Aira Server sur une machine Linux avec Docker.
 # Si Tailscale est connecté, publie aussi l'adresse HTTPS privée à saisir dans l'application.
 # Relançable sans risque : un .env existant n'est jamais modifié.
 set -euo pipefail
@@ -29,7 +29,7 @@ if [ -f .env ]; then
 else
   # Une base déjà créée avec un autre mot de passe deviendrait inaccessible.
   if docker volume inspect oria_postgres >/dev/null 2>&1; then
-    fail "une base ORIA existe déjà, mais .env a disparu. Remets ta copie de .env ici, puis relance."
+    fail "une base Aira existe déjà, mais .env a disparu. Remets ta copie de .env ici, puis relance."
   fi
   umask 077
   partial=$(mktemp .env.XXXXXX)
@@ -55,8 +55,8 @@ for _ in $(seq 60); do
   if curl -fsS --noproxy '*' "http://127.0.0.1:$port/ready" >/dev/null 2>&1; then ready=1; break; fi
   sleep 2
 done
-[ -n "$ready" ] || fail "ORIA Server ne répond pas. Regarde : docker compose logs --tail 50 backend migrate"
-echo "ORIA Server fonctionne sur cette machine."
+[ -n "$ready" ] || fail "Aira Server ne répond pas. Regarde : docker compose logs --tail 50 backend migrate"
+echo "Aira Server fonctionne sur cette machine."
 
 step "Adresse pour l'application"
 if ! command -v tailscale >/dev/null; then
@@ -75,7 +75,7 @@ echo "Si Tailscale affiche un lien, ouvre-le pour activer HTTPS."
 tailscale serve --bg "http://127.0.0.1:$port"
 for _ in $(seq 20); do
   if curl -fsS --max-time 10 "https://$name/ready" >/dev/null 2>&1; then
-    printf '\nTout est prêt. Adresse à saisir dans ORIA :\n\n    https://%s\n\n' "$name"
+    printf '\nTout est prêt. Adresse à saisir dans Aira :\n\n    https://%s\n\n' "$name"
     echo "Crée ton compte maintenant : le premier compte devient administrateur."
     exit 0
   fi

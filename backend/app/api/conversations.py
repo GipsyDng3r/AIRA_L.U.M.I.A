@@ -292,11 +292,11 @@ async def get_image(document_id: uuid.UUID, user: CurrentUser, db: Db) -> FileRe
 
 @router.get("/documents/{document_id}/file", tags=["documents"])
 async def get_file(document_id: uuid.UUID, user: CurrentUser, db: Db) -> FileResponse:
-    """Télécharge un fichier créé par ORIA. Toujours en pièce jointe : son contenu n'est jamais affiché ici."""
+    """Télécharge un fichier créé par Aira. Toujours en pièce jointe : son contenu n'est jamais affiché ici."""
     d = await documents.get_document(db, user.id, document_id)
     path = documents.file_path(user.id, d.id)
     if not d.stored or not path.is_file():
-        raise NotFound("Seuls les fichiers créés par ORIA peuvent être téléchargés.")
+        raise NotFound("Seuls les fichiers créés par Aira peuvent être téléchargés.")
     return FileResponse(path, media_type="application/octet-stream", filename=d.name, headers={"Cache-Control": "no-store"})
 
 

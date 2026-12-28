@@ -1,4 +1,4 @@
-"""Fichiers créés par ORIA : fabrication, envoi dans la conversation, téléchargement et effacement."""
+"""Fichiers créés par Aira : fabrication, envoi dans la conversation, téléchargement et effacement."""
 
 import base64
 import io

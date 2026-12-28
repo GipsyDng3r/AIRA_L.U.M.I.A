@@ -1,7 +1,7 @@
 configuration:
   hostname:
     name: Nom sur Tailscale
-    description: Début de l'adresse à saisir dans ORIA. Ce nom figure dans un registre public de certificats.
+    description: Début de l'adresse à saisir dans Aira. Ce nom figure dans un registre public de certificats.
   tailscale_auth_key:
     name: Clé de connexion Tailscale
     description: Facultative. Sans elle, un lien de connexion s'affiche dans le journal au premier démarrage.

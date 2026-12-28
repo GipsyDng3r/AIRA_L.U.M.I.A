@@ -69,7 +69,7 @@ _refreshed = False
 
 
 async def refresh_if_stale() -> None:
-    """Au démarrage aussi : une mise à jour d'ORIA peut lire dans le catalogue ce que l'ancienne version ignorait."""
+    """Au démarrage aussi : une mise à jour d'Aira peut lire dans le catalogue ce que l'ancienne version ignorait."""
     global _refreshed
     async with session_maker()() as db:
         age = await registry_age_minutes(db)

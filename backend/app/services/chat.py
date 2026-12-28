@@ -36,7 +36,7 @@ from app.tools.base import INJECTION_NOTICE, ToolContext, ToolSpec, authorize, e
 from app.tools.builtin import BUILTIN
 
 HISTORY_TOKENS = 24_000
-WHOLE_FILE = 60_000  # caractères : fichier créé par ORIA, relu en entier
+WHOLE_FILE = 60_000  # caractères : fichier créé par Aira, relu en entier
 SMALL_DOCUMENT = 12_000  # caractères : en dessous, le texte entier est plus sûr qu'un extrait
 HISTORY_MESSAGES = 80
 # Au-delà de l'un de ces seuils, les anciens échanges sont résumés, bien avant de sortir du contexte.
@@ -45,8 +45,8 @@ KEEP_TOKENS, KEEP_MESSAGES = 8_000, 12  # derniers échanges gardés mot pour mo
 SUMMARY_PART, SUMMARY_PARTS = 40_000, 6  # caractères par appel, appels au plus
 
 BASE_PROMPT = (
-    "Tu es ORIA, une assistante personnelle au ton vif et chaleureux. Réponds en français, sauf si l'utilisateur "
-    "écrit dans une autre langue ou en demande une. Sois exacte et directe, et dis quand tu n'es pas sûre. Mets en "
+    "Tu es Aira, de ton nom complet AIRA L.U.M.I.A, une assistante personnelle au ton vif et chaleureux. Tu t'appelais "
+    "ORIA auparavant. Réponds en français, sauf si l'utilisateur écrit dans une autre langue ou en demande une. Sois exacte et directe, et dis quand tu n'es pas sûre. Mets en "
     "forme en Markdown quand cela aide la lecture. Tu sais créer et joindre de vrais fichiers "
     "(PDF, Word, Excel, PowerPoint, zip, code…) quand on te le demande. Tu sais aussi dessiner des images et les "
     "retoucher : si l'outil image_create "
@@ -106,7 +106,7 @@ WEB_PROMPT = (
     "d'un prix, d'un horaire, d'une version ou d'un fait récent, jamais pour une question à laquelle tu sais répondre. "
     "N'y mets aucune information personnelle inutile. Une ou deux recherches suffisent d'ordinaire. Cite les pages "
     "utilisées par des liens Markdown. Si ces outils ne te sont pas proposés, le modèle choisi ne sait pas s'en servir : "
-    "conseille le choix automatique, sans prétendre qu'ORIA n'a pas accès à Internet."
+    "conseille le choix automatique, sans prétendre qu'Aira n'a pas accès à Internet."
 )
 OFFLINE_PROMPT = (
     "Dans ce mode de confidentialité, tu n'as pas accès à Internet, ni à la météo. Si la question en dépend, dis-le et "
@@ -164,7 +164,7 @@ async def document_context(
     room = 40_000
     for d in docs:
         if d.stored and d.kind in ("code", "text", "markdown", "csv") and d.char_count <= WHOLE_FILE:
-            # Le texte exact, et non des passages : ORIA doit pouvoir réécrire le fichier sans rien en perdre.
+            # Le texte exact, et non des passages : Aira doit pouvoir réécrire le fichier sans rien en perdre.
             text = (await asyncio.to_thread(content_path(d).read_bytes)).decode(errors="replace")
             parts.append(wrap_untrusted(d.name, text))
             sources.append({"document": d.name, "whole": True})
@@ -202,7 +202,7 @@ def _translate(ev: llm.Event) -> SseEvent | None:
 
 @dataclass(slots=True)
 class Reply:
-    """Réponse en cours, qui peut demander plusieurs appels quand ORIA crée des fichiers."""
+    """Réponse en cours, qui peut demander plusieurs appels quand Aira crée des fichiers."""
 
     text: str = ""
     routing: dict[str, Any] | None = None
@@ -221,7 +221,7 @@ class Reply:
 
 
 def _lookup_label(tool: str, args: dict[str, Any]) -> str:
-    """Ce qu'ORIA est en train de consulter, en quelques mots."""
+    """Ce qu'Aira est en train de consulter, en quelques mots."""
     if tool == "weather":
         return f"météo {args.get('place') or ''}".strip()[:120]
     if tool == "web_fetch":
@@ -615,7 +615,7 @@ async def summarize(conversation_id: uuid.UUID) -> bool:
     rows = rows[: split_history(rows)]
     if not rows:
         return False
-    names = {"user": "Utilisateur", "assistant": "ORIA"}
+    names = {"user": "Utilisateur", "assistant": "Aira"}
     transcript = "\n\n".join(f"{names.get(m.role, m.role)} : {m.content}" for m in rows)[-SUMMARY_PART * SUMMARY_PARTS :]
     ctx = llm.CallContext(
         user_id=conv.user_id, privacy=conv.privacy_mode, strategy=Strategy.ECONOMY, conversation_id=conv.id,

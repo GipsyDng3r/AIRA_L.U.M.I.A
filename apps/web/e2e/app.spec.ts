@@ -38,10 +38,10 @@ const ask = async (text: string) => {
 
 test("premier lancement : serveur puis compte administrateur", async () => {
   await page.goto("/");
-  await page.getByLabel("Adresse d'ORIA Server").fill("localhost:1");
+  await page.getByLabel("Adresse d'Aira Server").fill("localhost:1");
   await page.getByRole("button", { name: "Continuer" }).click();
-  await expect(page.getByRole("alert")).toContainText("Aucun serveur ORIA ne répond");
-  await page.getByLabel("Adresse d'ORIA Server").fill(API);
+  await expect(page.getByRole("alert")).toContainText("Aucun serveur Aira ne répond");
+  await page.getByLabel("Adresse d'Aira Server").fill(API);
   await page.getByRole("button", { name: "Continuer" }).click();
   await expect(page.getByRole("heading", { name: "Créer le compte administrateur" })).toBeVisible();
   await shot(page, "01-compte");
@@ -68,7 +68,7 @@ test("clé OpenRouter : refusée si fausse, puis catalogue chargé", async () =>
   await shot(page, "03-modeles");
 });
 
-test("fichier créé par ORIA : joint, téléchargé et retrouvé dans la bibliothèque", async () => {
+test("fichier créé par Aira : joint, téléchargé et retrouvé dans la bibliothèque", async () => {
   await go("Nouvelle conversation");
   await ask("Fais-moi un budget en Excel");
   await expect(page.getByText("Ton budget est prêt")).toBeVisible();
@@ -84,13 +84,13 @@ test("fichier créé par ORIA : joint, téléchargé et retrouvé dans la biblio
   await expect(page.getByLabel("Ta demande")).toHaveValue("Fais-moi un tableau Excel de ");
 });
 
-test("image dessinée par ORIA : affichée, agrandie, enregistrée et conservée", async () => {
+test("image dessinée par Aira : affichée, agrandie, enregistrée et conservée", async () => {
   await go("Nouvelle conversation");
-  await page.getByRole("button", { name: "Faire rire ORIA" }).click();
+  await page.getByRole("button", { name: "Faire rire Aira" }).click();
   await page.getByRole("button", { name: "Dessiner une image" }).click();
   await expect(page.getByLabel("Ta demande")).toHaveValue("Dessine ");
   await ask("Dessine une waifu magicienne");
-  await expect(page.getByText("ORIA dessine…")).toBeVisible();
+  await expect(page.getByText("Aira dessine…")).toBeVisible();
   await shot(page, "05-dessin-en-cours");
   await expect(page.getByText("Voici ta magicienne")).toBeVisible();
   const picture = page.getByRole("img", { name: "Mage aux anneaux" });
@@ -172,7 +172,7 @@ test("conversation : streaming, modèle et coût affichés, conservée après re
 test("recherche Web : visible pendant la recherche, sources sous la réponse", async () => {
   await go("Nouvelle conversation");
   await ask("Quelle est la dernière version de Python ?");
-  await expect(page.getByText("ORIA cherche : dernière version stable de Python")).toBeVisible();
+  await expect(page.getByText("Aira cherche : dernière version stable de Python")).toBeVisible();
   await shot(page, "06-recherche");
   await expect(page.getByText("Python 3.15.3")).toBeVisible();
   await expect(page.getByRole("list", { name: "Sources Web" }).getByRole("link")).toHaveText(["python.org", "blog.python.org"]);
@@ -205,7 +205,7 @@ test("incognito : rien dans l'historique", async () => {
   await page.getByRole("button", { name: /^Confidentialité/ }).click();
   await page.getByRole("button", { name: /^Incognito/ }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("ORIA n'enregistre ni tes messages")).toBeVisible();
+  await expect(page.getByText("Aira n'enregistre ni tes messages")).toBeVisible();
   await ask("Question très secrète");
   await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toBeVisible();
   await shot(page, "06-incognito");
@@ -276,11 +276,11 @@ test("budget, outils, agents et paramètres", async () => {
   await shot(page, "16-parametres-clair");
 });
 
-test("accueil : ORIA en pleine page sur téléphone, petite fenêtre et ordinateur", async () => {
+test("accueil : Aira en pleine page sur téléphone, petite fenêtre et ordinateur", async () => {
   for (const [name, width, height] of [["telephone", 412, 915], ["clavier", 412, 520], ["tablette", 820, 1180], ["ordinateur", 1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    // Clavier ouvert, la place manque : ORIA et la saisie seulement.
+    // Clavier ouvert, la place manque : Aira et la saisie seulement.
     await expect(page.getByRole("heading", { name: /On commence par quoi/ })).toBeVisible({ visible: height > 576 });
     await expect(page.getByLabel("Ta demande")).toBeInViewport({ ratio: 1 });
     if (shots) await page.waitForTimeout(900);

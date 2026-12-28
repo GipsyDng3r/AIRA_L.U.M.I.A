@@ -101,7 +101,7 @@ def create_app() -> FastAPI:
     configure_logging(s.log_level)
     docs = s.environment != "production"
     app = FastAPI(
-        title="ORIA", version=s.app_version, lifespan=lifespan,
+        title="AIRA L.U.M.I.A", version=s.app_version, lifespan=lifespan,
         docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None,
     )  # fmt: skip
 

@@ -157,7 +157,7 @@ export default function Settings() {
   const privacy = useGet<PrivacyStatus>(["privacy"], "/privacy/status");
   const [journal, setJournal] = useState(false);
   const save = useAct(async (p: Partial<UserSettings>) => setUser(await api.patch<User>("/me", p)), ["memories"]);
-  const exportAll = useAct(async () => saveJson("oria-export.json", await api.get("/me/export")), []);
+  const exportAll = useAct(async () => saveJson("aira-export.json", await api.get("/me/export")), []);
   const u = user!;
   const s = u.settings;
   const setNotifications = async (on: boolean) => {
@@ -215,7 +215,7 @@ export default function Settings() {
       {u.role === "admin" && <Users me={u} />}
       <Section title={t("Journal de sécurité")} description={t("Connexions, changements de clés, permissions et validations. Jamais le contenu des conversations.")} action={<Button size="sm" variant="outline" onClick={() => setJournal(!journal)}>{journal ? t("Masquer") : t("Afficher")}</Button>}>{journal && <AuditLog />}</Section>
       <Section title={t("Serveur")} description={serverUrl()} action={<Button size="sm" variant="outline" onClick={changeServer}>{t("Changer de serveur")}</Button>}>
-        <p className="text-[13px] text-muted">ORIA {__APP_VERSION__}</p>
+        <p className="text-[13px] text-muted">AIRA L.U.M.I.A {__APP_VERSION__}</p>
       </Section>
       <Section title={t("Mes données")}>
         <div className="flex flex-wrap gap-2">

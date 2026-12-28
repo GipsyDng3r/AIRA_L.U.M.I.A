@@ -110,7 +110,7 @@ function Providers({ admin }: { admin: boolean }) {
       {providers.data?.some((p) => p.name === "onemin" && p.configured) && (
         <SwitchRow
           label={t("Utiliser d'abord mes crédits 1minAI")}
-          hint={t("Dès qu'un de ses modèles convient. Si les crédits sont épuisés, OpenRouter prend le relais. Les images et le mode incognito passent toujours ailleurs. 1minAI ne donne pas le coût en crédits : ORIA affiche un équivalent en dollars.")}
+          hint={t("Dès qu'un de ses modèles convient. Si les crédits sont épuisés, OpenRouter prend le relais. Les images et le mode incognito passent toujours ailleurs. 1minAI ne donne pas le coût en crédits : Aira affiche un équivalent en dollars.")}
           checked={user!.settings.prefer_onemin}
           disabled={prefer.isPending}
           onCheckedChange={(v) => prefer.mutate(v)}
@@ -143,7 +143,7 @@ function ImageModels() {
   const { user, setUser } = useSession();
   const choose = useAct(async (image_model: string) => setUser(await api.patch<User>("/me", { image_model })), []);
   return (
-    <Section title={t("Création d'images")} description={t("ORIA dessine avec ta clé OpenRouter. Les prix sont ceux du moment, pour une image de taille courante. En automatique, le modèle suit la stratégie : économique, équilibrée ou qualité. Le mode incognito prend toujours un modèle sans conservation des données.")}>
+    <Section title={t("Création d'images")} description={t("Aira dessine avec ta clé OpenRouter. Les prix sont ceux du moment, pour une image de taille courante. En automatique, le modèle suit la stratégie : économique, équilibrée ou qualité. Le mode incognito prend toujours un modèle sans conservation des données.")}>
       <Load query={models}>
         {(list) => (
           <Field label={t("Modèle d'images")}>

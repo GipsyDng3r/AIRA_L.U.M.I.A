@@ -139,9 +139,9 @@ export const useChat = create<ChatState>((set, get) => {
       else if (event === "memory")
         patchLive(id, { notes: [...notes, t("{n} souvenir(s) consulté(s)", { n: (data as { count: number }).count })] });
       else if (event === "building")
-        patchLive(id, { notes: [...notes, t("ORIA construit la page, cela peut prendre une minute")] });
+        patchLive(id, { notes: [...notes, t("Aira construit la page, cela peut prendre une minute")] });
       else if (event === "summarizing")
-        patchLive(id, { notes: [...notes, t("ORIA résume le début de la conversation")] });
+        patchLive(id, { notes: [...notes, t("Aira résume le début de la conversation")] });
       else if (event === "sources")
         patchLive(id, { searching: "", notes: [...notes, t("{n} source(s) Web", { n: (data as { urls: string[] }).urls.length })] });
       else if (event === "escalation") {

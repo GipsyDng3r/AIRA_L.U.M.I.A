@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ORIA</string>
-    <string name="title_activity_main">ORIA</string>
+    <string name="app_name">AIRA</string>
+    <string name="title_activity_main">AIRA L.U.M.I.A</string>
     <string name="package_name">io.github.gipsydng3r.oria</string>
     <string name="custom_url_scheme">io.github.gipsydng3r.oria</string>
 </resources>

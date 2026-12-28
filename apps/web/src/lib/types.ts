@@ -90,7 +90,7 @@ export interface Conversation {
   updated_at: string;
 }
 export interface ConversationDetail extends Conversation {
-  /** Ce qui remplace, pour ORIA, les messages antérieurs à `summary_until`. */
+  /** Ce qui remplace, pour Aira, les messages antérieurs à `summary_until`. */
   summary?: string;
   summary_until?: string | null;
   messages: Message[];

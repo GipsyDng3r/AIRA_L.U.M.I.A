@@ -230,7 +230,7 @@ export function Chat() {
           {home && (
             <div className="flex flex-1 flex-col lg:justify-center">
               {/* Clavier ouvert, il ne reste qu'elle et la saisie. Elle est dans le décor : cette zone transparente la rend sensible au toucher. */}
-              <button type="button" aria-label={t("Faire rire ORIA")} onClick={greeting.laugh} className="min-h-24 flex-1 rounded-3xl lg:absolute lg:top-20 lg:right-[6vw] lg:h-1/2 lg:w-[22vw]" />
+              <button type="button" aria-label={t("Faire rire Aira")} onClick={greeting.laugh} className="min-h-24 flex-1 rounded-3xl lg:absolute lg:top-20 lg:right-[6vw] lg:h-1/2 lg:w-[22vw]" />
               <div className="space-y-4 lg:max-w-[62%]">
               <div className="text-center lg:text-left max-lg:[@media(height<36rem)]:hidden">
                 <h2 className="font-display text-3xl leading-tight lg:text-6xl"><span className="block bg-(image:--fill) bg-clip-text text-transparent dark:brightness-150">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
@@ -245,7 +245,7 @@ export function Chat() {
               )}
               {isIncognito && (
                 <Notice tone="primary">
-                  {t("ORIA n'enregistre ni tes messages ni les réponses, et ne consulte pas ta mémoire. Seul le coût est conservé. Le fournisseur du modèle reçoit tout de même le texte et applique ses propres règles de conservation. Fermer la fenêtre efface la session.")}
+                  {t("Aira n'enregistre ni tes messages ni les réponses, et ne consulte pas ta mémoire. Seul le coût est conservé. Le fournisseur du modèle reçoit tout de même le texte et applique ses propres règles de conservation. Fermer la fenêtre efface la session.")}
                 </Notice>
               )}
               {config.privacy === "local" && <Notice tone="good">{t("Tout reste sur ton serveur : aucun appel à OpenRouter ni à une autre API externe.")}</Notice>}

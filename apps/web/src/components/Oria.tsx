@@ -12,7 +12,7 @@ import yeuxClos from "@/assets/oria/yeux-clos.webp";
 import yeuxRieurs from "@/assets/oria/yeux-rieurs.webp";
 import { cn } from "@/lib/utils";
 
-/** Humeur d'ORIA. Décorative : le texte voisin dit toujours la même chose. */
+/** Humeur d'Aira. Décorative : le texte voisin dit toujours la même chose. */
 export type Mood = "calme" | "pense" | "joie" | "desolee";
 /** Calques posés sur le visage d'origine : seuls les yeux, la bouche et les sourcils changent. */
 const expressions: Record<Mood, string[]> = {
@@ -50,7 +50,7 @@ export const Face = ({ mood = "calme", talking, className }: { mood?: Mood; talk
 
 const stars = [[29.7, 5.8], [86.5, 6.3], [27.5, 23], [77.6, 23.5], [12.3, 36], [92.5, 32.7], [71.9, 75], [96.6, 57.3]] as const;
 
-/** ORIA en pied, dans l'illustration complète : elle flotte, ses anneaux pulsent et les étoiles scintillent. */
+/** Aira en pied, dans l'illustration complète : elle flotte, ses anneaux pulsent et les étoiles scintillent. */
 export function Figure({ mood = "calme", talking, className }: { mood?: Mood; talking?: boolean; className?: string }) {
   return (
     <span aria-hidden className={cn("oria-figure relative block aspect-[2/3]", className)}>
@@ -63,7 +63,7 @@ export function Figure({ mood = "calme", talking, className }: { mood?: Mood; ta
   );
 }
 
-/** ORIA sur l'accueil : elle salue en arrivant, sourit de temps en temps et rit quand on la touche. */
+/** Aira sur l'accueil : elle salue en arrivant, sourit de temps en temps et rit quand on la touche. */
 export function useGreeting() {
   const [mood, setMood] = useState<Mood>("calme");
   const [talking, setTalking] = useState(true);
@@ -85,7 +85,7 @@ export function useGreeting() {
   return { mood, talking, laugh: () => laugh(1600) };
 }
 
-/** Décor de l'accueil : ORIA en pleine page, dont le ciel se prolonge jusqu'aux bords de la fenêtre. */
+/** Décor de l'accueil : Aira en pleine page, dont le ciel se prolonge jusqu'aux bords de la fenêtre. */
 export const Scene = ({ mood, talking }: { mood: Mood; talking: boolean }) => (
   <div aria-hidden className="oria-scene pointer-events-none fixed inset-0 -z-10 overflow-hidden">
     <div className="oria-stage"><Figure mood={mood} talking={talking} className="w-full" /></div>
@@ -93,7 +93,7 @@ export const Scene = ({ mood, talking }: { mood: Mood; talking: boolean }) => (
   </div>
 );
 
-/** Le O d'ORIA : une planète avec sa mèche rebelle, et l'orbite de sa broche. */
+/** Le symbole d'Aira : une planète avec sa mèche rebelle, et l'orbite de sa broche. */
 function Planet() {
   const id = useId();
   return (
@@ -115,15 +115,16 @@ export const Logo = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 64 64" className={cn("size-8", className)} aria-hidden><Planet /></svg>
 );
 
-/** Le nom complet, dont le symbole forme la première lettre. */
+/** Le symbole, puis le nom complet. */
 export const Wordmark = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 196 64" className={cn("h-9 w-auto", className)} role="img" aria-label="ORIA">
+  <svg viewBox="0 0 208 64" className={cn("h-9 w-auto", className)} role="img" aria-label="AIRA L.U.M.I.A">
     <Planet />
-    <path transform="translate(61 3.8) scale(.54 .62)" fill="currentColor" d="M65.5 63Q66.7 64.6 67.2 65.5L83.4 88H56.2Q51.8 79.8 42.3 64.8H27.6V88H4Q4.8 68.6 4.8 51.7Q4.8 34.8 4 15.4H27.6V15.5H48.1Q68.3 15.5 76.3 22Q84.3 28.5 84.3 39.6Q84.3 48.3 80.1 54.3Q75.8 60.3 65.5 63ZM27.6 34.7V46.1H41.1Q49.6 46.1 54 45.5Q58.3 45 60 43.8Q61.7 42.6 61.7 40.3Q61.7 38.1 60.1 36.9Q58.5 35.7 54.1 35.2Q49.7 34.7 41.1 34.7ZM150.4 35.3Q138.5 34.7 132.8 34.6V68.8Q138.6 68.7 150.4 68.1V88H92.3V68.1Q103.8 68.7 109.8 68.8V34.6Q103.8 34.7 92.3 35.3V15.4H150.4ZM221.5 88Q219.6 82.3 216.4 73.7H184.5L179.5 88H154.4L182.4 15.4H219.2L247.4 88ZM210.7 58.1Q206.9 47.6 202.9 37.1L200.5 30.6Q197 39.7 190.2 58.1Z" />
+    <path fill="currentColor" d="M98.4 38Q97.6 35.6 96.4 31.9H83.8L81.9 38H72L83 7H97.5L108.5 38ZM94.1 25.2Q92.6 20.7 91.1 16.3L90.1 13.5Q88.7 17.4 86.1 25.2ZM133.9 15.5Q129.2 15.2 126.9 15.2V29.8Q129.2 29.8 133.9 29.5V38H111V29.5Q115.6 29.8 117.9 29.8V15.2Q115.6 15.2 111 15.5V7H133.9ZM160.5 27.3Q161 28 161.2 28.4L167.5 38H156.9Q155.1 34.5 151.4 28.1H145.6V38H136.4Q136.7 29.7 136.7 22.5Q136.7 15.3 136.4 7H145.6V7H153.7Q161.6 7 164.8 9.8Q167.9 12.6 167.9 17.3Q167.9 21 166.2 23.6Q164.6 26.2 160.5 27.3ZM145.6 15.2V20.1H150.9Q154.3 20.1 156 19.9Q157.7 19.6 158.4 19.1Q159 18.6 159 17.6Q159 16.7 158.4 16.2Q157.8 15.7 156 15.5Q154.3 15.2 150.9 15.2ZM196.8 38Q196 35.6 194.8 31.9H182.2L180.3 38H170.4L181.4 7H195.9L206.9 38ZM192.5 25.2Q191 20.7 189.5 16.3L188.5 13.5Q187.1 17.4 184.5 25.2Z" />
+    <path fill="var(--secondary)" d="M76.4 55.4Q81.6 55.3 85 55.2Q84.7 56.1 84.7 57Q84.6 57.8 84.6 59H72Q72.1 55.5 72.1 52.5Q72.1 49.5 72 46H76.4ZM90.8 57.3Q90.8 56.5 91.3 55.9Q91.9 55.4 92.7 55.4Q93.5 55.4 94 55.9Q94.6 56.5 94.6 57.3Q94.6 58.1 94 58.6Q93.5 59.2 92.7 59.2Q91.9 59.2 91.3 58.6Q90.8 58.1 90.8 57.3ZM111 46H115.4V53.1Q115.4 55.7 113.6 57.5Q111.9 59.2 107.7 59.2Q103.5 59.2 101.9 57.5Q100.4 55.9 100.4 53.2V46H104.8V52.9Q104.8 53.7 105 54.2Q105.1 54.7 105.7 55.2Q106.3 55.6 107.8 55.6Q109.3 55.6 110 55.1Q110.7 54.7 110.9 54.2Q111 53.6 111 52.8ZM121.3 57.3Q121.3 56.5 121.8 55.9Q122.4 55.4 123.2 55.4Q123.9 55.4 124.5 55.9Q125.1 56.5 125.1 57.3Q125.1 58.1 124.5 58.6Q123.9 59.2 123.2 59.2Q122.4 59.2 121.8 58.6Q121.3 58.1 121.3 57.3ZM147.6 46 149 59H144.4L144.1 49.7L142.3 59H137.6L135.8 49.8L135.5 59H130.9L132.3 46H138.4L139.9 54.5L141.3 46ZM154.8 57.3Q154.8 56.5 155.4 55.9Q155.9 55.4 156.7 55.4Q157.5 55.4 158.1 55.9Q158.6 56.5 158.6 57.3Q158.6 58.1 158.1 58.6Q157.5 59.2 156.7 59.2Q155.9 59.2 155.4 58.6Q154.8 58.1 154.8 57.3ZM174.8 49.6Q172.7 49.5 171.7 49.4V55.6Q172.7 55.5 174.8 55.4V59H164.4V55.4Q166.5 55.5 167.6 55.6V49.4Q166.5 49.5 164.4 49.6V46H174.8ZM180.7 57.3Q180.7 56.5 181.2 55.9Q181.8 55.4 182.6 55.4Q183.3 55.4 183.9 55.9Q184.5 56.5 184.5 57.3Q184.5 58.1 183.9 58.6Q183.3 59.2 182.6 59.2Q181.8 59.2 181.2 58.6Q180.7 58.1 180.7 57.3ZM202.3 59Q202 58 201.4 56.4H195.7L194.8 59H190.3L195.3 46H201.9L206.9 59ZM200.4 53.6Q199.7 51.8 199 49.9L198.5 48.7Q197.9 50.4 196.7 53.6Z" />
   </svg>
 );
 
-/** « Oria » en katakana, tracé pour ne pas embarquer une police japonaise entière. */
+/** « Aira » en katakana, tracé pour ne pas embarquer une police japonaise entière. */
 export const Kana = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 100 300" className={className} fill="currentColor" aria-hidden><path d="M96 19.3V41.5H88.9V70.5Q88.9 78.1 85.8 81.7Q82.7 85.2 74.5 86.5Q66.3 87.8 49 87.8Q48 82.3 47 78.3Q46 74.3 44 70.4Q30.8 80 13.6 88Q11.4 80.2 8.9 74.8Q6.3 69.5 1.7 62.5Q16 59.7 25.2 54.7Q34.3 49.7 42.5 41.5H5.7V19.3H63.3V13.4H88.9V19.3ZM49 41.5 63.3 51.5V41.5ZM56.2 66.8Q59.3 66.8 60.8 66Q62.3 65.2 62.8 63.4Q63.3 61.6 63.3 58.1V52.5Q58 59.3 49.3 66.3Q54 66.8 56.2 66.8ZM10.8 165.2H15.5Q35.9 165.2 46.5 162.6Q57.2 160.1 61 155.1Q64.8 150 64.8 141.3Q64.8 137.7 63.5 130.5Q62.2 123.4 59.5 114.3H89.1Q90.9 123.8 91.7 129.3Q92.4 134.9 92.4 140.3Q92.4 157.6 84.4 167.8Q76.4 178 61.2 182.9Q46 187.9 22 189.8Q19.6 183 17.1 177.3Q14.5 171.6 10.8 165.2ZM8.4 114.6H36.1V158.9H8.4ZM87.7 215.4 99.3 233.5Q94.8 244.8 88.4 253.8Q82 262.7 73.3 270.4Q65.4 262.4 59.6 258.1Q57.5 263.6 54.4 267.9Q51.3 272.1 46.9 275.5Q41 280.1 31.8 283.3Q22.6 286.5 11.2 287.8Q9 279.8 6.9 274.1Q4.8 268.5 1.2 262.9Q12.6 263 20.2 261.5Q27.7 260 30.9 256.9Q33.7 254.2 35.5 249.9Q37.2 245.6 38.3 238.7H64.2Q63.6 242.8 63.2 244.9Q67.3 241.6 70.2 235.6H4.3V215.4Z" /></svg>
+  <svg viewBox="0 0 100 300" className={className} fill="currentColor" aria-hidden><path d="M87.7 15.4 99.3 33.5Q94.8 44.8 88.4 53.8Q82 62.7 73.3 70.4Q65.4 62.4 59.6 58.1Q57.5 63.6 54.4 67.8Q51.3 72.1 46.9 75.5Q41 80.1 31.8 83.3Q22.6 86.5 11.2 87.8Q9 79.8 6.9 74.2Q4.8 68.5 1.2 62.9Q12.6 63 20.2 61.5Q27.7 60 30.9 56.9Q33.7 54.2 35.5 49.9Q37.2 45.6 38.3 38.7H64.2Q63.6 42.8 63.2 44.9Q67.3 41.6 70.2 35.6H4.3V15.4ZM99.6 122.3Q92.8 131.3 86.2 137.2Q79.5 143 70.3 147.7V187.6H42.6V156.4Q28.7 158.9 7.1 160.4Q6.3 152.6 5.2 146.9Q4.2 141.2 1.6 135Q17.4 135.1 29.5 134Q41.6 132.9 49.4 130Q65.5 123.9 74.4 111.6ZM10.8 212.1H88.1V227.8H10.8ZM86.3 231.3 97.5 247.1Q91.2 259.9 81.7 268.1Q72.1 276.3 57.4 281.4Q42.6 286.4 20 289.6Q18 283.9 14.8 277.4Q11.5 270.9 7.6 265.7Q51.8 264.6 64.9 251.9Q28.5 251.9 7.1 252.9V231.3Z" /></svg>
 );

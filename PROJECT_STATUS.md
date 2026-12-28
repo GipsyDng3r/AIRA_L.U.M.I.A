@@ -13,7 +13,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 | 6. Documents et MCP | Terminée | Testée avec de vrais fichiers et un vrai serveur MCP de test |
 | 7. Application Android | APK compilé | APK de test et version réduite compilés. Utilisé sur le téléphone du propriétaire |
 | 8. Automatisation GitHub | Tests actifs | Les cinq vérifications passent. Le code est dans `main` ; le site est publié sur https://gipsydng3r.github.io/ORIA/ |
-| 9. Vérification finale | Terminée | Aucun secret trouvé dans l'historique Git, routes privées refusées sans connexion, cinq vérifications GitHub réussies. L'audit des dépendances signale CVE-2026-137940 dans Pillow 13.0.0, sans correctif publié : elle touche `ImageMath`, que ni ORIA ni ses bibliothèques PDF et PowerPoint n'appellent. Catalogue public d'OpenRouter lu et trié par le routeur (349 modèles) |
+| 9. Vérification finale | Terminée | Aucun secret trouvé dans l'historique Git, routes privées refusées sans connexion, cinq vérifications GitHub réussies. L'audit des dépendances signale CVE-2026-137940 dans Pillow 13.0.0, sans correctif publié : elle touche `ImageMath`, que ni Aira ni ses bibliothèques PDF et PowerPoint n'appellent. Catalogue public d'OpenRouter lu et trié par le routeur (349 modèles) |
 
 ## Ce qui n'a pas encore été vérifié
 
@@ -25,7 +25,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 
 ## Identité
 
-Le projet s'appelait NEXUS AI jusqu'au 27 décembre 2026. ORIA est un personnage original, dessiné avec des modèles d'images. L'illustration de référence, avec son costume, est fournie par le propriétaire du projet. Le logo est un tracé vectoriel.
+Le projet s'est appelé NEXUS AI, puis ORIA jusqu'au 28 décembre 2026. Le nom complet est AIRA L.U.M.I.A, « Aira » dans les phrases. Les identifiants techniques gardent `oria` (application Android, application Home Assistant, image, base, volumes, stockage du navigateur, formats d'export) : les changer couperait les mises à jour ou perdrait des données. Aira est un personnage original, dessiné avec des modèles d'images. L'illustration de référence, avec son costume, est fournie par le propriétaire du projet. Le logo est un tracé vectoriel.
 
 ## Limites connues
 

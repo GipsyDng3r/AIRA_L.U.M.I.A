@@ -1,5 +1,9 @@
 # Versions
 
+## 0.6.0
+
+- ORIA devient AIRA L.U.M.I.A, « Aira » dans les phrases. L'adresse du serveur, les comptes, les conversations et les clés ne changent pas.
+
 ## 0.5.0
 
 - Internet dans les conversations : météo en direct, recherche Web et lecture de pages, sans autre compte que ta clé OpenRouter. Les sources s'affichent sous la réponse.

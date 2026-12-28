@@ -45,9 +45,9 @@ export default function History() {
     try {
       data = JSON.parse(await file.text());
     } catch {
-      throw new Error(t("Ce fichier n'est pas un export de conversation ORIA."));
+      throw new Error(t("Ce fichier n'est pas un export de conversation Aira."));
     }
-    if (data.format !== "oria-conversation-v1" || !data.messages) throw new Error(t("Ce fichier n'est pas un export de conversation ORIA."));
+    if (data.format !== "oria-conversation-v1" || !data.messages) throw new Error(t("Ce fichier n'est pas un export de conversation Aira."));
     return api.post("/conversations/import", { format: data.format, title: data.title, privacy_mode: data.privacy_mode, messages: data.messages.map(({ role, content }) => ({ role, content })) });
   }, ["conversations"], t("Conversation importée."));
   const removeProject = useAct((id: string) => api.delete(`/projects/${id}`), ["projects", "conversations"], t("Projet supprimé."));

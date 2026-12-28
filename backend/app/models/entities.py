@@ -141,7 +141,7 @@ class Document(Base, IdMixin, TimeMixin):
     error: Mapped[str] = mapped_column(Text, default="")
     char_count: Mapped[int] = mapped_column(Integer, default=0)
     local_only: Mapped[bool] = mapped_column(default=False)
-    # Fichier créé par ORIA : son contenu binaire est conservé et peut être téléchargé.
+    # Fichier créé par Aira : son contenu binaire est conservé et peut être téléchargé.
     stored: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 

@@ -1,4 +1,4 @@
-# Publie l'image d'ORIA Server pour Home Assistant, déjà construite, sur le registre GitHub (ghcr.io).
+# Publie l'image d'Aira Server pour Home Assistant, déjà construite, sur le registre GitHub (ghcr.io).
 # Lancement manuel : la version publiée est celle de homeassistant/oria-server/config.yaml.
 name: Publier l'image Home Assistant
 

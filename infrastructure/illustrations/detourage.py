@@ -1,4 +1,4 @@
-"""Détoure ORIA pour le compagnon Windows : fond transparent, anneaux et lueurs conservés.
+"""Détoure Aira pour le compagnon Windows : fond transparent, anneaux et lueurs conservés.
 
 Produit trois calques, du fond vers l'avant : le bout d'anneau caché par le bras (anneau.webp), ce bras seul (bras.webp), que
 l'application articule, et le reste du corps (oria.webp).
