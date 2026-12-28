@@ -1,7 +1,7 @@
 """Fabrique les expressions d'Aira à partir de l'illustration d'origine, sans la redessiner.
 
 Chaque calque ne couvre que les yeux, la bouche ou les sourcils : cheveux, costume et décor restent ceux
-de l'original. Usage : uv run --with opencv-python-headless --with pillow expressions.py original.jpg dossier/
+de l'original. Usage : uv run --with opencv-python-headless --with pillow expressions.py original.png en-pied.png dossier/
 """
 
 import sys
@@ -11,7 +11,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-# Cadrage de la tête dans l'original (832 x 1248). `components/Oria.tsx` reprend ces valeurs.
+# Cadrage de la tête dans l'original (832 x 1248). Le dessin en pied (1664 x 2496) l'entoure de ciel : l'original y occupe
+# le rectangle (116, 120, 1547, 2267), dont `components/Oria.tsx` déduit la place de la tête.
 HEAD = (295, 50, 575, 330)
 SIZE, OUT, SS = 800, 560, 4
 INK = (38, 18, 24, 255)
@@ -143,26 +144,28 @@ def layers(head):
     return {k: v.image() for k, v in made.items()}
 
 
-def neon(original):
-    """Halo des rubans de lumière, posé en lumière additive par l'interface pour les faire pulser."""
-    px = np.array(original).astype(np.float32)
-    bright, chroma = px.max(-1), px.max(-1) - px.min(-1)
-    glow = ((bright > 190) & (chroma > 50) & (px[..., 2] > 200)).astype(np.float32)
-    x0, y0, x1, y1 = HEAD
-    glow[y0:y1, x0:x1] = 0
-    glow = cv2.morphologyEx(glow, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
-    light = cv2.GaussianBlur(px * glow[..., None], (0, 0), 7) * 1.2
+def neon(figure):
+    """Halo des deux anneaux lumineux, posé en lumière additive par l'interface pour les faire pulser."""
+    small = figure.resize((832, 1248), Image.LANCZOS)
+    px = np.array(small).astype(np.float32)
+    bright = px.max(-1)
+    # Les anneaux se distinguent des ailes, claires elles aussi, par un trait fin plus lumineux que ses abords.
+    ridge = bright - cv2.morphologyEx(bright, cv2.MORPH_OPEN, np.ones((13, 13), np.uint8))
+    glow = ((bright > 235) & (px[..., 2] > 235) & (px[..., 2] - px[..., 1] > 12) & (ridge > 12)).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(glow, np.ones((3, 3), np.uint8)))
+    long = [n for n in range(1, count) if max(stats[n, 2], stats[n, 3]) > 60]
+    light = cv2.GaussianBlur(px * (np.isin(labels, long) & (glow > 0))[..., None], (0, 0), 6) * 1.6
     return Image.fromarray(np.clip(light, 0, 255).astype(np.uint8)).resize((416, 624), Image.LANCZOS)
 
 
-def main(source, target):
-    original = Image.open(source).convert("RGB")
+def main(source, full, target):
+    original, figure = (Image.open(p).convert("RGB") for p in (source, full))
     crop = original.crop(HEAD).resize((SIZE, SIZE), Image.LANCZOS)
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
     crop.resize((OUT, OUT), Image.LANCZOS).save(target / "tete.webp", quality=88)
-    original.save(target / "heroine.webp", quality=88, method=6)
-    neon(original).save(target / "neons.webp", quality=70)
+    figure.resize((1024, 1536), Image.LANCZOS).save(target / "heroine.webp", quality=88, method=6)
+    neon(figure).save(target / "neons.webp", quality=70)
     for name, picture in layers(np.array(crop)).items():
         picture.resize((OUT, OUT), Image.LANCZOS).save(target / f"{name}.webp", quality=88, alpha_quality=95)
 
