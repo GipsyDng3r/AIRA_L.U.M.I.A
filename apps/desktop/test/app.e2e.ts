@@ -517,7 +517,10 @@ it("répond à « Dis Aira »", async () => {
   const badge = avatar.locator("#ear");
   await badge.waitFor({ timeout: 90_000 });
   await avatar.screenshot({ path: join(shots, "ecoute.png"), omitBackground: true });
-  await avatar.locator("#ear.hearing").getByText("quel temps").waitFor({ timeout: 20_000 });
+  const heard: string[] = [];
+  const spy = setInterval(() => void badge.evaluate((e) => `${e.className} ${e.textContent}`).then((t) => t !== heard.at(-1)?.slice(6) && heard.push(`${String(Date.now() % 100000).padStart(5)} ${t}`), () => {}), 200);
+  if (process.platform === "win32") console.log(execFileSync("powershell", ["-NoProfile", "-Command", "$a=@{}; Get-Process | ForEach-Object { $a[$_.Id]=$_.CPU }; Start-Sleep 4; Get-Process | Select-Object Id,ProcessName,MainWindowTitle,@{n='d';e={$_.CPU-$a[$_.Id]}} | Sort-Object d -Descending | Select-Object -First 14 | Format-Table | Out-String -Width 150"]).toString());
+  await avatar.locator("#ear.hearing").getByText("quel temps").waitFor({ timeout: 20_000 }).finally(() => (clearInterval(spy), console.log("ENTENDU", heard.join(" / "))));
   await avatar.screenshot({ path: join(shots, "ecoute-question.png"), omitBackground: true });
   await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps fait-il demain à Toulouse/i);
   await chat.getByText(/quel temps fait-il demain/i).waitFor();
