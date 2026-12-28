@@ -13,6 +13,12 @@ if ($ask.do -eq 'apps') {
   Answer @{ apps = @(Get-StartApps | ForEach-Object { @{ name = [string]$_.Name; id = [string]$_.AppID } }) }
 }
 
+if ($ask.do -eq 'launch') {
+  # Par Windows, et non comme programme enfant : l'application ne dépend pas du compagnon.
+  Start-Process -FilePath "shell:AppsFolder\$($ask.id)"
+  Answer @{ done = $true }
+}
+
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
