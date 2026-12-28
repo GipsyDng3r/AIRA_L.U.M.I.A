@@ -1,5 +1,15 @@
 # Versions
 
+## 0.10.1
+
+- Aira se souvient, même après un redémarrage, qu'un fournisseur n'a plus de crédit. La première question ne perd plus de temps à lui redemander. L'attente avant un nouvel essai passe de 3 heures à 24 heures au plus si les refus se répètent. « Actualiser les modèles » ou une nouvelle clé le font réessayer tout de suite.
+- Le journal détaille le temps de préparation d'une réponse, étape par étape, sans aucun contenu.
+
+## 0.10.0
+
+- Avec le compagnon Windows 0.6.0, Aira modélise des objets 3D dans Blender, montre un aperçu et prépare leur impression dans OrcaSlicer. Rien n'est enregistré sans accord, et l'impression ne démarre jamais seule.
+- Aira connaît les logiciels installés sur le PC et peut retenir comment s'en servir. Les notes restent sur le PC.
+
 ## 0.9.1
 
 - Aira garde les adresses Internet des fournisseurs, même après un redémarrage. Quand le DNS du réseau est lent ou en panne, elle se connecte sans l'attendre et vérifie l'adresse en arrière-plan. Le certificat du fournisseur reste contrôlé à chaque connexion.

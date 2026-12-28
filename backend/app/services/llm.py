@@ -20,6 +20,7 @@ from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import ModelEntry, UsageRecord, User
 from app.privacy.policy import enforce, rules
+from app.providers import credit
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
@@ -119,19 +120,18 @@ class CallFailed(OriaError):
     status, code = 502, "echec_modele"
 
 
-# Fournisseurs sans crédit : écartés un moment du choix automatique, plutôt que réessayés à chaque message.
-_exhausted: dict[str, float] = {}
-CREDIT_RETRY_SECONDS = 3 * 3600
-# Même principe après une panne, mais brièvement. OpenRouter n'est pas concerné : il réunit des hébergeurs indépendants.
+# Après une panne, un fournisseur est écarté brièvement. Sans crédit, il l'est plus longtemps : voir `providers/credit.py`.
+# OpenRouter n'est pas concerné : il réunit des hébergeurs indépendants.
 _down: dict[str, float] = {}
 DOWN_RETRY_SECONDS = 300
 # Modèles d'un éditeur refusés pour ce compte, par début d'identifiant.
 _refused: dict[str, float] = {}
+REFUSED_RETRY_SECONDS = 3 * 3600
 
 
 def retry_credits() -> None:
     """L'utilisateur vient de changer une clé ou d'actualiser ses modèles : chaque fournisseur mérite un nouvel essai."""
-    _exhausted.clear()
+    credit.forget()
     _down.clear()
     _refused.clear()
 
@@ -198,12 +198,12 @@ async def _plan(
         m.latency_ms = _observed.get(m.id, m.latency_ms)
     # Avant le choix du fournisseur des questions simples : sans crédit chez Mistral, OpenAI doit prendre sa place.
     now = time.monotonic()
-    empty = {p for p, since in _exhausted.items() if now - since < CREDIT_RETRY_SECONDS}
+    empty = credit.empty()
     empty |= {p for p, since in _down.items() if now - since < DOWN_RETRY_SECONDS}
     everything = models
     if empty and not ctx.forced_model:
         models = [m for m in models if m.provider not in empty] or models
-    refused = tuple(p for p, since in _refused.items() if now - since < CREDIT_RETRY_SECONDS)
+    refused = tuple(p for p, since in _refused.items() if now - since < REFUSED_RETRY_SECONDS)
     if refused and not ctx.forced_model:
         models = [m for m in models if not m.id.startswith(refused)] or models
     if user and user.settings.get("prefer_onemin", True):
@@ -368,7 +368,7 @@ async def run(
         except ProviderError as exc:
             error = exc
             if exc.kind == "credits":
-                _exhausted[model.provider] = time.monotonic()
+                credit.refused(model.provider)
             elif exc.kind == "forbidden":
                 _refused[publisher(model.id)] = time.monotonic()
             elif provider_wide(exc) and not model.is_local:
@@ -395,6 +395,7 @@ async def run(
         reason = error.user_message if error else assess(text, done.finish_reason, analysis)
         if reason is None and first_text is not None:
             _observe(model.id, first_text)
+            credit.accepted(model.provider)
         now = time.monotonic()
         # Du choix du modèle à sa dernière lettre : `wait_ms` s'arrête au premier mot.
         waited = None if first_text is None else int((started - clock) * 1000) + first_text

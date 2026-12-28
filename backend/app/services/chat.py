@@ -304,12 +304,16 @@ class Reply:
     started: float = field(default_factory=time.monotonic)
     prepared_ms: int = 0  # mémoire, documents, historique
     first_ms: int | None = None  # premier mot affiché
+    steps: dict[str, int] = field(default_factory=dict)  # détail de la préparation, pour le journal seulement
     tools_ms: int = 0
     proposal: dict[str, Any] | None = None  # mission proposée, en attente d'un accord
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def elapsed(self) -> int:
         return int((time.monotonic() - self.started) * 1000)
+
+    def step(self, name: str) -> None:
+        self.steps[f"{name}_ms"] = self.elapsed() - sum(self.steps.values())
 
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
@@ -458,6 +462,7 @@ async def _converse(
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
     needed = wanted or drawing or lookup or on_pc or (team and asked)
     optional = not needed or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    reply.step("outils")
     reply.prepared_ms = reply.elapsed()
     lookups = 0
     reminded: llm.Result | None = None  # réponse qui annonçait une image sans l'avoir créée
@@ -588,6 +593,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             values["title"] = (" ".join(body.content.split())[:60] or conv.title).strip()
         await db.execute(update(Conversation).where(Conversation.id == conv.id).values(**values))
         await db.commit()
+        reply.step("question")
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
         offer = await _pending_proposal(db, conv.id, question)
@@ -621,7 +627,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             except OriaError as exc:
                 log.warning("resume_impossible", **error_info(exc))
             await db.refresh(conv)
-        messages, analysis, meta = await _context(db, user, conv, body.content, docs)
+        reply.step("resume")
+        messages, analysis, meta = await _context(db, user, conv, body.content, docs, reply)
         await db.commit()
 
     if meta["memories"]:
@@ -654,7 +661,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             async for ev in events:
                 if isinstance(ev, llm.Result):
                     info = {**meta, **reply.info(ev)}
-                    log.info("reponse", model=ev.decision.model.id, appels=len(reply.attempts), **info["timing"])
+                    log.info("reponse", model=ev.decision.model.id, appels=len(reply.attempts), **info["timing"],
+                             **reply.steps)  # fmt: skip
                     # Protégé : une déconnexion au dernier instant ne perd pas la réponse.
                     saved = await asyncio.shield(spawn(_save(conv.id, reply.text, "complete", info, reply.files)))
                     await _after_reply(user, conv.id)
@@ -727,7 +735,7 @@ async def _load_image(doc: Document) -> Image:
 
 
 async def _context(
-    db: AsyncSession, user: User, conv: Conversation, prompt: str, docs: list[Document]
+    db: AsyncSession, user: User, conv: Conversation, prompt: str, docs: list[Document], reply: Reply
 ) -> tuple[list[ChatMessage], Any, dict[str, Any]]:
     q = select(Message).where(Message.conversation_id == conv.id, Message.content != "")
     if conv.summary_until:
@@ -739,8 +747,11 @@ async def _context(
         if m.role == "user" or m.status != "error"
     ]
     pictures = [await _load_image(d) for d in docs if d.kind == "image"]
+    reply.step("historique")
     memories = await context_memories(db, user, prompt, conv.privacy_mode, conv.project_id)
+    reply.step("souvenirs")
     doc_text, doc_sources, doc_count = await document_context(db, user.id, conv, prompt)
+    reply.step("documents")
     system = system_prompt(
         f"Consignes de cette conversation :\n{conv.context}" if conv.context else "",
         f"Résumé des échanges plus anciens :\n{conv.summary}" if conv.summary else "",
