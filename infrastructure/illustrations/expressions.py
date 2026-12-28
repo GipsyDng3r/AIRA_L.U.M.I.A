@@ -11,21 +11,21 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-# Cadrage de la tête dans l'original (1366 x 2048). `components/Oria.tsx` reprend ces valeurs.
-HEAD = (452, 120, 882, 550)
+# Cadrage de la tête dans l'original (832 x 1248). `components/Oria.tsx` reprend ces valeurs.
+HEAD = (295, 50, 575, 330)
 SIZE, OUT, SS = 800, 560, 4
 INK = (38, 18, 24, 255)
-BROW = (176, 128, 78, 255)
+BROW = (118, 72, 62, 255)
 
 EYES = [
-    [(284, 447), (290, 436), (302, 427), (320, 429), (340, 433), (353, 442), (364, 460), (360, 468), (354, 479),
-     (335, 483), (315, 483), (300, 475), (290, 459)],
-    [(442, 451), (455, 433), (474, 420), (492, 411), (497, 405), (502, 411), (521, 411), (532, 420), (524, 438),
-     (516, 452), (505, 465), (478, 468), (462, 460), (454, 447)],
+    [(234, 522), (242, 500), (262, 497), (285, 498), (305, 507), (321, 518), (329, 540), (325, 556), (305, 564),
+     (290, 567), (268, 559), (250, 548), (238, 539)],
+    [(403, 492), (410, 474), (425, 461), (440, 454), (462, 443), (480, 436), (503, 437), (515, 446), (513, 470),
+     (505, 489), (494, 506), (478, 517), (446, 520), (431, 506), (424, 489)],
 ]  # fmt: skip
-MOUTH = [(374, 549), (390, 553), (420, 554), (448, 542), (457, 543), (454, 556), (432, 570), (426, 583), (409, 581), (384, 569)]
-BROW_L = [(272, 403), (300, 403), (330, 408), (354, 417), (354, 426), (330, 419), (300, 413), (272, 411)]
-BROW_R = [(430, 420), (437, 407), (462, 393), (492, 383), (516, 377), (516, 383), (492, 391), (465, 402), (440, 418), (433, 424)]
+MOUTH = [(362, 628), (380, 632), (415, 626), (432, 615), (441, 616), (436, 632), (418, 644), (402, 655), (384, 650), (366, 642)]
+BROW_L = [(214, 472), (240, 461), (265, 456), (290, 463), (290, 469), (262, 465), (240, 470), (216, 480)]
+BROW_R = [(370, 430), (400, 415), (440, 402), (475, 397), (475, 405), (440, 411), (402, 424), (372, 438)]
 
 
 def polygon(points, grow=0):
@@ -46,10 +46,10 @@ def curve(points, n=60):
 def skin_under(head, mask):
     """Teint estimé sous le masque, d'après les seuls pixels de peau voisins (ni cheveux, ni traits, ni blanc)."""
     r, g, b = (head[..., i].astype(np.float32) for i in range(3))
-    skin = ((r > 235) & (g > 190) & (g < 232) & (r - b > 25) & (r - b < 70)).astype(np.uint8)
-    skin = cv2.erode(skin, np.ones((5, 5), np.uint8)) * (cv2.dilate(mask, np.ones((9, 9), np.uint8)) == 0)
+    skin = ((r > 198) & (g > 140) & (g < 218) & (r - b > 25) & (r - b < 78)).astype(np.uint8)
+    skin = cv2.erode(skin, np.ones((3, 3), np.uint8)) * (cv2.dilate(mask, np.ones((3, 3), np.uint8)) == 0)
     total, weight = np.zeros((SIZE, SIZE, 3), np.float32), np.zeros((SIZE, SIZE, 1), np.float32)
-    for sigma, share in ((10, 1), (25, 1e-2), (60, 1e-4)):
+    for sigma, share in ((5, 1), (12, 1e-2), (25, 1e-4), (60, 1e-6)):
         total += share * cv2.GaussianBlur(head.astype(np.float32) * skin[..., None], (0, 0), sigma)
         weight += share * cv2.GaussianBlur(skin.astype(np.float32), (0, 0), sigma)[..., None]
     return np.clip(total / np.maximum(weight, 1e-9), 0, 255)
@@ -64,7 +64,7 @@ class Layer:
             mask = np.maximum.reduce(masks)
             # Les sourcils passent sur des mèches : leur trait fin s'efface en prolongeant ce qui l'entoure.
             self.base[..., :3] = cv2.inpaint(head, mask, 5, cv2.INPAINT_TELEA) if hair else skin_under(head, mask)
-            self.base[..., 3] = cv2.GaussianBlur(mask, (0, 0), 0.8)
+            self.base[..., 3] = cv2.GaussianBlur(mask, (0, 0), 1.6)
 
     def stroke(self, points, width, taper=(0.15, 0.15), color=INK):
         xs, ys = curve(points)
@@ -105,53 +105,53 @@ def layers(head):
     # Clignement : paupières baissées.
     made["yeux-clos"] = (
         Layer(head, *eyes)
-        .stroke([(280, 448), (320, 474), (363, 462)], 6).stroke([(293, 461), (288, 465), (283, 467)], 3.5)
-        .stroke([(305, 469), (302, 474), (298, 478)], 3)
-        .stroke([(444, 454), (490, 456), (534, 420)], 6).stroke([(522, 435), (528, 438), (534, 438)], 3.5)
-        .stroke([(510, 447), (515, 451), (521, 453)], 3)
+        .stroke([(217, 532), (272, 562), (328, 547)], 6).stroke([(238, 547), (232, 551), (226, 553)], 3.5)
+        .stroke([(251, 555), (247, 560), (242, 564)], 3)
+        .stroke([(406, 493), (464, 508), (520, 450)], 6).stroke([(504, 474), (510, 478), (516, 479)], 3.5)
+        .stroke([(493, 487), (498, 492), (504, 495)], 3)
     )  # fmt: skip
     # Yeux rieurs : arcs vers le haut, comme dans les mangas.
     made["yeux-rieurs"] = (
         Layer(head, *eyes)
-        .stroke([(285, 465), (322, 438), (362, 466)], 7).stroke([(294, 455), (287, 452), (281, 452)], 4)
-        .stroke([(446, 457), (486, 425), (529, 444)], 7).stroke([(518, 434), (526, 429), (533, 428)], 4)
+        .stroke([(228, 541), (276, 513), (327, 548)], 7).stroke([(239, 531), (231, 528), (224, 529)], 4)
+        .stroke([(408, 496), (458, 461), (513, 474)], 7).stroke([(501, 464), (509, 458), (517, 456)], 4)
     )  # fmt: skip
     made["bouche-mi"] = Layer(head, mouth).open_mouth(
-        [(390, 558), (420, 560), (445, 551)], [(390, 558), (421, 578), (445, 551)], 4)  # fmt: skip
+        [(380, 635), (403, 636), (425, 625)], [(380, 635), (406, 655), (425, 625)], 4)  # fmt: skip
     made["bouche-ouverte"] = Layer(head, mouth).open_mouth(
-        [(380, 555), (419, 560), (452, 547)], [(380, 555), (422, 593), (452, 547)], 7)  # fmt: skip
-    made["bouche-pense"] = Layer(head, mouth).stroke([(402, 562), (419, 555), (437, 558)], 4)
-    top, bottom = curve([(386, 556), (418, 560), (450, 546)]), curve([(391, 573), (421, 579), (448, 564)])
+        [(370, 633), (402, 637), (433, 620)], [(370, 633), (407, 669), (433, 620)], 7)  # fmt: skip
+    made["bouche-pense"] = Layer(head, mouth).stroke([(387, 641), (403, 633), (421, 633)], 4)
+    top, bottom = curve([(374, 634), (402, 637), (432, 621)]), curve([(380, 652), (407, 656), (432, 639)])
     grid = [*zip(*top, strict=True), *reversed([*zip(*bottom, strict=True)])]
     made["bouche-grimace"] = (
         Layer(head, mouth).shape(grid, (255, 250, 250, 255))
-        .stroke([(385, 556), (418, 560), (451, 546)], 3.6).stroke([(391, 574), (421, 580), (448, 565)], 3.2)
-        .stroke([(386, 556), (386, 566), (392, 574)], 3.2).stroke([(450, 546), (453, 556), (448, 565)], 3.2)
-        .stroke([(390, 566), (420, 570), (450, 556)], 1.6, color=(120, 90, 100, 255))
+        .stroke([(373, 634), (402, 637), (433, 621)], 3.6).stroke([(380, 653), (407, 657), (432, 640)], 3.2)
+        .stroke([(374, 634), (375, 644), (381, 653)], 3.2).stroke([(432, 621), (436, 631), (432, 640)], 3.2)
+        .stroke([(378, 644), (405, 647), (433, 631)], 1.6, color=(120, 90, 100, 255))
     )  # fmt: skip
     made["sourcils-hauts"] = (
-        Layer(head, *brows, hair=True).stroke([(280, 399), (314, 391), (346, 403)], 5, (0.5, 0.4), BROW)
-        .stroke([(437, 398), (464, 379), (498, 372)], 5, (0.4, 0.5), BROW)
+        Layer(head, *brows, hair=True).stroke([(220, 463), (252, 449), (286, 454)], 4, (0.5, 0.4), BROW)
+        .stroke([(378, 421), (416, 401), (468, 389)], 4, (0.4, 0.5), BROW)
     )  # fmt: skip
     made["sourcils-tristes"] = (
-        Layer(head, *brows, hair=True).stroke([(280, 419), (314, 411), (343, 396)], 5, (0.5, 0.5), BROW)
-        .stroke([(437, 391), (464, 395), (502, 392)], 5, (0.5, 0.5), BROW)
-        .shape([(520, 462), (514, 476), (515, 483), (520, 486), (525, 483), (526, 476)], (170, 214, 250, 235))
-        .stroke([(520, 461), (512, 477), (520, 487)], 2, color=(70, 90, 140, 255))
-        .stroke([(520, 461), (528, 477), (520, 487)], 2, color=(70, 90, 140, 255))
+        Layer(head, *brows, hair=True).stroke([(220, 482), (254, 469), (284, 449)], 4, (0.5, 0.5), BROW)
+        .stroke([(380, 409), (420, 405), (472, 411)], 4, (0.5, 0.5), BROW)
+        .shape([(490, 526), (484, 540), (485, 547), (490, 550), (495, 547), (496, 540)], (170, 214, 250, 235))
+        .stroke([(490, 525), (482, 541), (490, 551)], 2, color=(70, 90, 140, 255))
+        .stroke([(490, 525), (498, 541), (490, 551)], 2, color=(70, 90, 140, 255))
     )  # fmt: skip
     return {k: v.image() for k, v in made.items()}
 
 
 def neon(original):
-    """Halo des anneaux lumineux, posé en lumière additive par l'interface pour les faire pulser."""
+    """Halo des rubans de lumière, posé en lumière additive par l'interface pour les faire pulser."""
     px = np.array(original).astype(np.float32)
     bright, chroma = px.max(-1), px.max(-1) - px.min(-1)
-    glow = ((bright > 190) & (chroma > 50) & (px[..., 2] > px[..., 0] - 5) & (px[..., 2] > 200)).astype(np.float32)
+    glow = ((bright > 190) & (chroma > 50) & (px[..., 2] > 200)).astype(np.float32)
     x0, y0, x1, y1 = HEAD
     glow[y0:y1, x0:x1] = 0
     glow = cv2.morphologyEx(glow, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
-    light = cv2.GaussianBlur(px * glow[..., None], (0, 0), 11) * 1.5
+    light = cv2.GaussianBlur(px * glow[..., None], (0, 0), 7) * 1.2
     return Image.fromarray(np.clip(light, 0, 255).astype(np.uint8)).resize((416, 624), Image.LANCZOS)
 
 
@@ -161,7 +161,7 @@ def main(source, target):
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
     crop.resize((OUT, OUT), Image.LANCZOS).save(target / "tete.webp", quality=88)
-    original.resize((1024, 1536), Image.LANCZOS).save(target / "heroine.webp", quality=88, method=6)
+    original.save(target / "heroine.webp", quality=88, method=6)
     neon(original).save(target / "neons.webp", quality=70)
     for name, picture in layers(np.array(crop)).items():
         picture.resize((OUT, OUT), Image.LANCZOS).save(target / f"{name}.webp", quality=88, alpha_quality=95)

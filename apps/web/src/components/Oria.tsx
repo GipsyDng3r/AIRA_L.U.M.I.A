@@ -54,9 +54,9 @@ const stars = [[25.9, 6.4], [82.8, 13.2], [18, 12], [31, 4.4], [93, 9], [5, 62],
 export function Figure({ mood = "calme", talking, className }: { mood?: Mood; talking?: boolean; className?: string }) {
   return (
     <span aria-hidden className={cn("oria-figure relative block aspect-[2/3]", className)}>
-      <img src={heroine} alt="" width={1024} height={1536} className="size-full" />
+      <img src={heroine} alt="" width={832} height={1248} className="size-full" />
       {/* Cadrage de la tête dans l'illustration : voir HEAD dans infrastructure/illustrations/expressions.py. */}
-      <span className="absolute top-[5.859%] left-[33.09%] block aspect-square w-[31.479%]"><Expression mood={mood} talking={talking} /></span>
+      <span className="absolute top-[4.006%] left-[35.457%] block aspect-square w-[33.654%]"><Expression mood={mood} talking={talking} /></span>
       <img src={neons} alt="" className="oria-layer oria-neon" />
       {stars.map(([x, y], i) => <i key={x} className="oria-star" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.7}s` }} />)}
     </span>
