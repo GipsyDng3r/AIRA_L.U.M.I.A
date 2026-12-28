@@ -24,10 +24,14 @@ export interface Pane {
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const holds = (text: string, words: string) => ` ${plain(text)}`.includes(` ${words}`);
 
+/** Vraies applications, sans liens Web ni désinstalleurs, dont le nom contient ces mots. */
+export const matching = (apps: readonly App[], query: string): App[] =>
+  apps.filter((a) => a.id && !/^\w{2,}:\/\//.test(a.id) && !/uninstall|desinstall/.test(plain(a.name)) && holds(a.name, plain(query)));
+
 /** Application du menu Démarrer qui porte ce nom. Dans le doute, la liste revient à Aira. */
 export function pickApp(apps: readonly App[], wanted: string): App {
   const words = plain(wanted);
-  const real = apps.filter((a) => a.id && !/^\w{2,}:\/\//.test(a.id) && !/uninstall|desinstall/.test(plain(a.name)));
+  const real = matching(apps, "");
   const exact = real.filter((a) => plain(a.name) === words);
   const found = exact.length ? exact : words ? real.filter((a) => holds(a.name, words)) : [];
   if (exact.length || found.length === 1) return found[0]!;
@@ -83,7 +87,8 @@ async function run<T>(request: Record<string, unknown>): Promise<T> {
   return answer;
 }
 
-export const findApp = async (name: string) => pickApp((await run<{ apps: App[] }>({ do: "apps" })).apps, name);
+export const listApps = async () => (await run<{ apps: App[] }>({ do: "apps" })).apps;
+export const findApp = async (name: string) => pickApp(await listApps(), name);
 
 /** L'identifiant vient de Windows, jamais d'Aira. */
 export async function launchApp(app: App): Promise<void> {

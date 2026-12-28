@@ -44,10 +44,22 @@ Aira peut chercher, lire et ranger des fichiers, ouvrir des dossiers, lancer des
 - Créer, modifier, déplacer ou supprimer demande ton accord à chaque fois, avec le contenu sous les yeux. Les suppressions et les anciennes versions vont dans la corbeille.
 - Elle peut ouvrir un dossier dans l'Explorateur, ou y montrer un fichier sans le lancer. Le dossier utilisateur, le Bureau, Documents, Téléchargements, Images, Musique et Vidéos s'ouvrent ainsi sans être autorisés : tu les vois, elle n'en lit rien.
 - Elle lance une application du menu Démarrer, par son nom, sans commande ni argument. Ton accord est demandé à chaque fois.
+- Elle connaît les logiciels du menu Démarrer. Quand tu lui demandes de l'aide sur l'un d'eux, elle peut lire sa documentation sur Internet et te proposer d'en retenir l'essentiel. Ces notes restent sur le PC et s'effacent dans les paramètres ; Aira les relit, donc le modèle aussi, quand tu parles du logiciel.
 - Elle saisit un texte là où se trouve ton curseur. La carte d'accord montre le texte exact et la fenêtre visée. Elle n'appuie jamais sur Entrée. Terminaux, boîtes de dialogue, Explorateur, coffres de mots de passe, programmes en administrateur et champs de mot de passe restent fermés ; un champ que Windows ne sait pas décrire aussi.
 - Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès au PC*, dans le menu du clic droit, coupe tout.
 
 Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle crée un fichier. Le texte lu est envoyé au modèle qui répond, sauf dans une conversation 100 % locale. Il faut un serveur en version 0.7.0 ou plus récente ; ouvrir un dossier, lancer une application et saisir du texte demandent la version publiée après le compagnon 0.5.0.
+
+## Objets 3D
+
+« Dis Aira, fais-moi un crochet de 4 cm pour une étagère de 18 mm » : elle décrit l'objet, [Blender](https://www.blender.org) 4.2 ou plus récent le construit sans ouvrir sa fenêtre, et son aperçu s'affiche avec ses dimensions. *Enregistrer* le range dans `Documents\Aira 3D`, en STL et en fichier Blender. « Plus grand », « ajoute mon prénom dessus » repartent de l'objet précédent.
+
+« Imprime-le en PETG » prépare l'impression avec [OrcaSlicer](https://www.orcaslicer.com) 2.5 ou plus récent et tes propres profils d'imprimante, de filament et de qualité. Aira annonce la durée et le filament nécessaires, puis ouvre OrcaSlicer avec l'objet et les bons réglages. C'est toi qui lances l'impression. Le G-code est aussi enregistré à côté du STL.
+
+- Le modèle n'écrit jamais de programme : il donne des formes et des mesures, vérifiées sur le PC, puis assemblées par un script fixe livré avec Aira.
+- Aira lit le nom de tes profils OrcaSlicer, qui part vers le modèle. Leur contenu, dont une adresse ou une clé d'imprimante, reste sur le PC et n'est jamais modifié.
+- Elle réussit les objets utiles et les formes simples : boîtes, supports, crochets, plaques, engrenages, vases, petits personnages ronds. Un visage ou une figurine détaillée dépasse ses moyens.
+- Mesure et vérifie avant d'imprimer une pièce qui porte une charge ou qui s'ajuste à une autre.
 
 ## Tenue
 

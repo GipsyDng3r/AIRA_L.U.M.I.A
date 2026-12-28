@@ -85,14 +85,21 @@ export interface JournalEntry {
   path: string;
   ok: boolean;
 }
+export interface Note {
+  id: string;
+  app: string;
+  text: string;
+}
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete" | "launch" | "type";
+  kind: "access" | "write" | "move" | "delete" | "launch" | "type" | "learn" | "object" | "print";
   path: string;
   to?: string;
   before?: string;
   after?: string;
+  /** Aperçu d'un objet 3D, en data:image/png. */
+  picture?: string;
   detail: string;
 }
 export interface Ear {
@@ -130,6 +137,8 @@ export interface State {
   ear: Ear;
   folders: Folder[];
   journal: JournalEntry[];
+  /** Ce qu'elle a appris des logiciels du PC. */
+  notes: Note[];
   demand: Demand | null;
   /** Le serveur sait demander des fichiers. */
   deviceReady: boolean;
@@ -175,6 +184,7 @@ export interface Calls {
   addFolder: () => void;
   removeFolder: (name: string) => void;
   clearJournal: () => void;
+  forget: (id: string) => void;
   settings: (patch: Partial<Settings>) => void;
   view: (view: View) => void;
   openSite: (path: string) => void;

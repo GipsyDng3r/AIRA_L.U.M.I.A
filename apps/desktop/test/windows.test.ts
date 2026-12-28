@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanText, pickApp, pickWindow, type Pane } from "../src/main/windows";
+import { cleanText, matching, pickApp, pickWindow, type Pane } from "../src/main/windows";
 
 const apps = ["Bloc-notes", "Excel", "Paint", "Paint 3D", "Spotify", "Désinstaller Spotify", "Spotify Web"].map((name) => ({ name, id: name === "Spotify Web" ? "https://spotify.com" : `id-${name}` }));
 const pane = (title: string, process: string, more: Partial<Pane> = {}): Pane => ({ id: title, pid: 10, title, class: "Window", process, open: true, minimised: false, ...more });
@@ -7,6 +7,10 @@ const pane = (title: string, process: string, more: Partial<Pane> = {}): Pane =>
 describe("applications", () => {
   it("trouve une application installée par son nom", () => {
     for (const [wanted, name] of [["bloc notes", "Bloc-notes"], ["PAINT", "Paint"], ["spotify", "Spotify"], ["exc", "Excel"]]) expect(pickApp(apps, wanted!).name).toBe(name);
+  });
+  it("liste les logiciels, sans liens ni désinstalleurs", () => {
+    expect(matching(apps, "").map((a) => a.name)).toEqual(["Bloc-notes", "Excel", "Paint", "Paint 3D", "Spotify"]);
+    expect(matching(apps, "paint")).toHaveLength(2);
   });
   it("n'invente rien et ne prend ni commande ni chemin", () => {
     for (const wanted of ["cmd /c calc", "C:\\Windows\\System32\\cmd.exe", "Excel /e", "", "..", "https://spotify.com", "Désinstaller Spotify"]) expect(() => pickApp(apps, wanted), wanted).toThrow();
