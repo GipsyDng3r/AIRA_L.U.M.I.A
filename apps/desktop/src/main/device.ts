@@ -1,10 +1,10 @@
 /** Demandes d'Aira sur le PC, fichiers, applications et saisie : contrôle, accord affiché, journal et coupure. */
 import { app, dialog, shell, type BrowserWindow } from "electron";
 import { basename, sep } from "node:path";
-import type { Demand, Folder, JournalEntry } from "../shared/types";
+import type { Demand, Folder, JournalEntry, Note } from "../shared/types";
 import { checkFolder, list, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
 import { store, stored } from "./store";
-import { cleanText, findApp, findWindow, launchApp, typeInto } from "./windows";
+import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto } from "./windows";
 
 export interface DeviceAnswer {
   text?: string;
@@ -13,7 +13,7 @@ export interface DeviceAnswer {
   data_b64?: string;
 }
 interface Host {
-  changed: (patch: { folders?: Folder[]; journal?: JournalEntry[]; demand?: Demand | null }) => void;
+  changed: (patch: { folders?: Folder[]; journal?: JournalEntry[]; notes?: Note[]; demand?: Demand | null }) => void;
   /** Une demande s'affiche : la bulle doit être visible. */
   asked: () => void;
   window: () => BrowserWindow;
@@ -33,6 +33,12 @@ export function clearJournal(): void {
   store({ journal: [] });
   host.changed({ journal: [] });
 }
+
+function keepNotes(notes: Note[]): void {
+  store({ notes });
+  host.changed({ notes });
+}
+export const forget = (id: string) => keepNotes(stored().notes.filter((n) => n.id !== id));
 
 /** Affiche une demande et attend le clic. L'arrêt de la réponse, ou la coupure de l'accès, vaut refus. */
 async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boolean> {
@@ -107,7 +113,7 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie" }[tool];
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_apps: "Logiciels", pc_learn: "Mémoire" }[tool];
   const subject = String(args.path ?? args.query ?? args.folder ?? args.app ?? args.window ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
@@ -154,6 +160,29 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       await launchApp(found);
       log(label, found.name);
       return { text: `« ${found.name} » se lance.` };
+    }
+    if (tool === "pc_apps") {
+      const query = typeof args.query === "string" ? args.query.slice(0, 120) : "";
+      const names = matching(await listApps(), query).map((a) => a.name);
+      const notes = stored().notes.filter((n) => !query || matching([{ name: n.app, id: "note" }], query).length || names.includes(n.app));
+      open();
+      log(label, query || "Liste entière");
+      return {
+        text: [
+          names.length ? `Installés : ${names.slice(0, 400).join(", ")}` : `Aucun logiciel installé ne correspond à « ${query} ».`,
+          ...(query ? notes.map((n) => `Déjà appris sur ${n.app} : ${n.text}`) : notes.length ? [`Déjà appris, à relire avec le nom du logiciel : ${notes.map((n) => n.app).join(", ")}`] : []),
+        ].join("\n").slice(0, 60_000),
+      };
+    }
+    if (tool === "pc_learn") {
+      const { name } = await findApp(field(args, "app", 120));
+      const text = cleanText(field(args, "note", 3000));
+      const before = stored().notes.find((n) => n.app === name)?.text;
+      if (!(await ask({ kind: "learn", path: name, ...(before !== undefined && { before }), after: text, detail: "Aira relira cette note quand tu lui parleras de ce logiciel. Elle reste sur ce PC." }, signal))) throw new Refused("L'utilisateur a refusé.");
+      open();
+      keepNotes([{ id: crypto.randomUUID(), app: name, text }, ...stored().notes.filter((n) => n.app !== name)].slice(0, 200));
+      log(label, name);
+      return { text: `Retenu pour « ${name} ».` };
     }
     if (tool === "pc_type") {
       const text = cleanText(field(args, "text", 5000));

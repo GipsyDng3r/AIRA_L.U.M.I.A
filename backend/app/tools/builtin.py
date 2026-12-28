@@ -478,6 +478,19 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:lancer", "Applications du menu Démarrer seulement. Ton accord est demandé sur le PC à chaque fois.",
         ),
         pc_tool(
+            "pc_apps", "PC : logiciels installés",
+            "Liste les logiciels installés sur le PC, et rend ce que tu as déjà appris de celui que tu nommes.",
+            schema([], query=string("Nom ou début du nom d'un logiciel, sinon tous", 120)),
+            "pc:logiciels", "Les noms du menu Démarrer sont envoyés au modèle.",
+        ),
+        pc_tool(
+            "pc_learn", "PC : apprendre un logiciel",
+            "Retient comment se servir d'un logiciel du PC. Remplace la note précédente.",
+            schema(["app", "note"], app=string("Nom exact du logiciel installé", 120),
+                   note=string("Ce qui servira ensuite : version, menus, raccourcis, réglages, page officielle", 3000)),
+            "pc:apprendre", "La note reste sur ton PC. Ton accord est demandé à chaque fois.",
+        ),
+        pc_tool(
             "pc_type", "PC : saisie de texte",
             "Saisit un texte là où se trouve le curseur dans une fenêtre du PC, sans appuyer sur Entrée.",
             schema(["text"], text=string("Texte exact à saisir", 5000),

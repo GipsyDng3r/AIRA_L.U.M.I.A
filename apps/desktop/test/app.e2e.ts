@@ -352,7 +352,7 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
 
 it.runIf(process.platform === "win32")("lance une application et saisit du texte, jamais un mot de passe", async () => {
   const folder = mkdtempSync(join(tmpdir(), "oria-saisie-"));
-  const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${command}`]).toString();
+  const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${command}`], { timeout: 30_000 }).toString();
   const card = chat.getByRole("alertdialog");
   /** Demande une action, répond à la carte s'il en vient une, et rend ce que le PC a dit. */
   const act = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
@@ -368,6 +368,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
+    console.log(tool, JSON.stringify(args), "→", (error ?? text)!.slice(0, 300));
     return error ?? text;
   };
   /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */
@@ -394,6 +395,18 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     page("Connexion", '<input type="password">');
     expect(await act("pc_type", { window: "Connexion", text: "secret" }, "Autoriser")).toContain("mot de passe");
     expect(titles()).not.toMatch(/ENVOI|Connexion "/);
+
+    expect(await act("pc_apps", {})).toMatch(/Installés : .*Notepad/);
+    expect(await act("pc_learn", { app: "Notepad", note: "F5 insère la date." }, "Refuser")).toContain("refusé");
+    expect(await act("pc_apps", { query: "notepad" })).not.toContain("F5");
+    expect(await act("pc_learn", { app: "Notepad", note: "F5 insère la date." }, "Autoriser")).toContain("Retenu");
+    expect(await act("pc_apps", { query: "notepad" })).toContain("F5 insère la date.");
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+    await chat.getByText("Ce qu'Aira a appris de tes logiciels").click();
+    await chat.screenshot({ path: join(shots, "logiciels.png"), omitBackground: true });
+    await chat.getByRole("button", { name: "Oublier Notepad" }).click();
+    await expect.poll(() => chat.getByText("Ce qu'Aira a appris de tes logiciels").count()).toBe(0);
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
 
     ps("Start-Process cmd -ArgumentList '/k title Invite'");
     expect(await act("pc_type", { window: "Invite", text: "dir" })).toContain("terminaux");

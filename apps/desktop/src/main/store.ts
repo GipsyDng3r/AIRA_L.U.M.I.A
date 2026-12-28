@@ -2,7 +2,7 @@
 import { app, safeStorage } from "electron";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaults, VOICES, type Folder, type JournalEntry, type MissionStatus, type Settings, type Side } from "../shared/types";
+import { defaults, VOICES, type Folder, type JournalEntry, type MissionStatus, type Note, type Settings, type Side } from "../shared/types";
 
 interface Saved {
   server: string;
@@ -15,6 +15,7 @@ interface Saved {
   folders: readonly Folder[];
   /** Ce qu'elle a ouvert ou changé sur le PC, du plus récent au plus ancien. */
   journal: readonly JournalEntry[];
+  notes: readonly Note[];
   /** Dernier état annoncé de chaque mission, pour prévenir aussi de ce qui s'est fini PC éteint. */
   missions: Record<string, MissionStatus> | null;
 }
@@ -27,7 +28,7 @@ const file = () => join(app.getPath("userData"), "oria.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {
-  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], journal: [], settings: defaults, missions: null };
+  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], journal: [], notes: [], settings: defaults, missions: null };
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
     return { ...empty, ...saved, settings: clean({ ...defaults, ...saved.settings }) };

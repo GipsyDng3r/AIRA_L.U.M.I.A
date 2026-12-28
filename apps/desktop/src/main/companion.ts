@@ -46,7 +46,7 @@ export const state: State = {
   phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, made: [], failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", ear: { status: "off", progress: 0, message: "" },
-  folders: [...stored().folders], journal: [...stored().journal], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
+  folders: [...stored().folders], journal: [...stored().journal], notes: [...stored().notes], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
 };
 
 let scheduled: NodeJS.Timeout | null = null;
@@ -209,6 +209,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
   if (tool === "pc_launch") return `Je cherche l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_apps") return "Je regarde tes logiciels";
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
   return "J'attends ton accord";
