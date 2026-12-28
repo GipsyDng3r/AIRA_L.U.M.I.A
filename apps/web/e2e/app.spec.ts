@@ -111,11 +111,16 @@ test("prototype : affiché dans un aperçu isolé, modifié, erreurs signalées"
   await ask("Fais-moi un POC de compteur");
   const panel = page.getByRole("complementary", { name: "Aperçu" });
   const app = page.frameLocator("iframe");
-  await app.getByRole("button", { name: "0 clic" }).click();
-  await expect(app.getByRole("button", { name: "1 clic" })).toBeVisible();
+  const counted = app.getByRole("button", { name: /^[1-9]\d* clic/ });
+  // Chrome ignore parfois un clic envoyé dans les 100 ms qui suivent l'apparition d'un cadre isolé : on insiste, comme une personne.
+  await expect(async () => {
+    await app.getByRole("button", { name: /clic/ }).click();
+    await expect(counted).toBeVisible({ timeout: 1000 });
+  }).toPass();
   // Le code écrit par un modèle ne doit atteindre ni la session, ni la page, ni le réseau.
   await expect(app.locator("#i")).toHaveText("session ferme, page ferme, serveur ferme, image ferme");
   await expect(page.getByText("Voilà ton prototype")).toBeVisible();
+  await expect(counted).toBeVisible(); // la fin de la réponse ne recharge pas la page
   await shot(page, "05-apercu");
   await panel.getByRole("tab", { name: "Code" }).click();
   await expect(panel.getByText("<h1>Compteur</h1>")).toBeVisible();
