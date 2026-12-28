@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import decrypt_secret
 from app.models import ProviderCredential
+from app.providers import names
 from app.providers.anthropic import AnthropicProvider
 from app.providers.base import Provider
 from app.providers.gemini import GeminiProvider
@@ -33,6 +34,8 @@ def http_client() -> httpx.AsyncClient:
             # Une connexion gardée ouverte évite une nouvelle négociation TLS à chaque message.
             limits=httpx.Limits(max_connections=50, keepalive_expiry=120),
         )
+        # httpx n'expose pas ce réglage. Le remplacer ici, plutôt que fournir un transport, garde les proxys du système.
+        _client._transport._pool._network_backend = names.backend()  # type: ignore[attr-defined]
     return _client
 
 

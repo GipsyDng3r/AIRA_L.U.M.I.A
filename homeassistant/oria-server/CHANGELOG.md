@@ -1,5 +1,10 @@
 # Versions
 
+## 0.9.1
+
+- Aira garde les adresses Internet des fournisseurs, même après un redémarrage. Quand le DNS du réseau est lent ou en panne, elle se connecte sans l'attendre et vérifie l'adresse en arrière-plan. Le certificat du fournisseur reste contrôlé à chaque connexion.
+- Au tout premier démarrage de cette version, les adresses ne sont pas encore connues : une première recherche reste nécessaire.
+
 ## 0.9.0
 
 - En mode automatique, Aira propose elle-même une mission quand une demande est trop grosse pour une seule réponse : elle affiche les étapes et demande si elle la lance. Rien ne démarre sans un accord, donné par le bouton, par écrit ou à la voix (« oui », « vas-y », « lance la mission »).
