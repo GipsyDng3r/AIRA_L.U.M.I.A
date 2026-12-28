@@ -5,7 +5,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 | Phase | État | Vérification |
 |---|---|---|
 | 0. Audit et préparation | Terminée | Environnement et versions contrôlés |
-| 1. Socle | Terminée | 223 tests backend sur de vrais PostgreSQL et Redis, images Docker construites, sauvegarde puis restauration essayées |
+| 1. Socle | Terminée | 231 tests backend sur de vrais PostgreSQL et Redis, images Docker construites, sauvegarde puis restauration essayées |
 | 2. Interface | Terminée | Types, lint, 18 tests, 12 parcours complets dans Chrome (ordinateur et mobile, thèmes sombre et clair) |
 | 3. Modèles et routeur | Terminée | Testée avec des fournisseurs simulés |
 | 4. Mémoire et confidentialité | Terminée | Testée, y compris l'absence de trace en incognito |
@@ -17,7 +17,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 
 ## Ce qui n'a pas encore été vérifié
 
-- L'application Home Assistant est installée et fonctionne chez le propriétaire du projet (version 0.1.2, `amd64`, avec Tailscale). La version 0.2.0 n'a été essayée qu'automatiquement.
+- L'application Home Assistant est installée et fonctionne chez le propriétaire du projet (version 0.1.2, `amd64`, avec Tailscale). La version 0.2.0 y tourne aussi. La création d'images (0.3.0) a été essayée avec un service simulé, pas encore avec une vraie clé.
 - 1minAI : testé avec un service simulé, jamais avec un vrai compte.
 - Anthropic, OpenAI, Gemini et Ollama en accès direct : testés contre des simulations seulement.
 - Aucun déploiement sur VPS. `install.sh` a été essayé en entier sur une copie neuve, avec Tailscale simulé. Le script `update.sh` n'a pas été exécuté. La pile Docker complète démarre en revanche à chaque exécution des tests sur GitHub.

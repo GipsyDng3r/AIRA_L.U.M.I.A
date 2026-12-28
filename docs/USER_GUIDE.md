@@ -10,6 +10,8 @@ Sous la zone de texte, trois réglages valent pour la conversation :
 
 Sous chaque réponse, le nom du modèle et son coût ouvrent le détail : raisons du choix, tentatives, souvenirs et sources utilisés. Tu peux joindre des fichiers, les déposer ou les coller.
 
+ORIA dessine : écris « Dessine… » ou « Génère une image de… ». Touche l'image pour l'agrandir, puis « Enregistrer » pour la garder. Demande ensuite une retouche (« fais-lui des cheveux roses »), ou joins ta propre image à modifier. Chaque image est payante, souvent quelques centimes au plus, et son coût s'affiche sous la réponse.
+
 ORIA crée aussi des fichiers : demande un PDF, un document Word, un tableau Excel, une présentation PowerPoint, un zip ou un fichier de code. Un bouton le télécharge, et sur Android ouvre le menu de partage pour l'enregistrer. Tu peux ensuite lui demander de le modifier.
 
 ## Choisir la confidentialité

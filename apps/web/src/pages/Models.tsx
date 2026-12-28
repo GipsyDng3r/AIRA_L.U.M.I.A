@@ -120,6 +120,30 @@ function Providers({ admin }: { admin: boolean }) {
   );
 }
 
+const maker = (id: string) => {
+  const [brand, name] = id.split("/") as [string, string];
+  return `${name.replaceAll("-", " ")} (${brand})`;
+};
+function ImageModels() {
+  const models = useGet<{ id: string; price_usd: number | null }[]>(["image-models"], "/image-models");
+  const { user, setUser } = useSession();
+  const choose = useAct(async (image_model: string) => setUser(await api.patch<User>("/me", { image_model })), []);
+  return (
+    <Section title={t("Création d'images")} description={t("ORIA dessine avec ta clé OpenRouter. Les prix sont ceux du moment, pour une image de taille courante. En automatique, le modèle suit la stratégie : économique, équilibrée ou qualité. Le mode incognito prend toujours un modèle sans conservation des données.")}>
+      <Load query={models}>
+        {(list) => (
+          <Field label={t("Modèle d'images")}>
+            <Select value={user!.settings.image_model} disabled={choose.isPending} onChange={(e) => choose.mutate(e.target.value)}>
+              <option value="auto">{t("Automatique")}</option>
+              {list.map((m) => <option key={m.id} value={m.id}>{maker(m.id)}, {m.price_usd == null ? t("prix inconnu") : t("environ {x} par image", { x: money(m.price_usd) })}</option>)}
+            </Select>
+          </Field>
+        )}
+      </Load>
+    </Section>
+  );
+}
+
 function RouterPreview() {
   const [prompt, setPrompt] = useState("");
   const [strategy, setStrategy] = useState<Strategy>("balanced");
@@ -165,6 +189,7 @@ export default function Models() {
   return (
     <Page title={t("Modèles IA")} description={age != null ? t("Catalogue et tarifs relevés {x} auprès des fournisseurs.", { x: when(new Date(models.dataUpdatedAt - age * 60_000).toISOString()) }) : undefined} action={admin && <Button variant="outline" size="sm" busy={refresh.isPending} onClick={() => refresh.mutate()}><RefreshCw />{t("Actualiser")}</Button>}>
       <Providers admin={admin} />
+      <ImageModels />
       <RouterPreview />
       <Section title={t("Catalogue")} description={t("Le routeur n'utilise que les modèles activés.")}>
         <div className="mb-3 flex flex-wrap gap-3">

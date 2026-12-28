@@ -1,5 +1,6 @@
 """Fournisseurs simulés au niveau HTTP : les vrais adaptateurs sont donc exercés de bout en bout."""
 
+import base64
 import json
 from collections import deque
 from dataclasses import dataclass, field
@@ -40,6 +41,22 @@ CATALOG = [
     model("gratuit/modele:free", 0, 0, 50),
     model("openrouter/free", 0, 0),
 ]
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+
+def image_offer(price=0.02, unit="image"):
+    return {
+        "supported_parameters": {
+            "aspect_ratio": {"type": "enum", "values": ["1:1", "9:16"]}, "resolution": {"values": ["1K", "2K"]},
+            "input_references": {"type": "range", "min": 0, "max": 10},
+        },
+        "pricing": [{"billable": "output_image", "unit": unit, "cost_usd": price},
+                    {"billable": "input_image", "unit": "image", "cost_usd": 0.008}],
+    }  # fmt: skip
+
+
 LOCAL = {"models": [{"name": "llama-local:8b", "model": "llama-local:8b"}]}
 
 
@@ -52,6 +69,8 @@ class Upstream:
         self.local = {"models": []}
         self.down: set[str] = set()
         self.bad_key = False
+        self.images: deque[httpx.Response] = deque()
+        self.image_price = 0.02
 
     def queue(self, *replies):
         self.replies.extend(r if isinstance(r, Reply) else Reply(r) for r in replies)
@@ -60,6 +79,10 @@ class Upstream:
     def chats(self):
         """Corps des appels de génération, avec l'hôte appelé."""
         return [(h, b) for h, p, b in self.requests if "chat" in p or p.endswith("/messages") or "generate" in p]
+
+    @property
+    def drawings(self):
+        return [b for _, p, b in self.requests if p == "/api/v1/images"]
 
     def hosts(self):
         return {h for h, _, _ in self.requests}
@@ -76,6 +99,11 @@ class Upstream:
             return httpx.Response(401 if self.bad_key else 200, json={"data": {}})
         if path == "/api/v1/models":
             return httpx.Response(200, json={"data": self.catalog})
+        if path.startswith("/api/v1/images/models/"):
+            return httpx.Response(200, json={"data": {"endpoints": [image_offer(self.image_price)]}})
+        if path == "/api/v1/images":
+            data = {"data": [{"b64_json": base64.b64encode(PNG).decode()}], "usage": {"cost": 0.021}}
+            return self.images.popleft() if self.images else httpx.Response(200, json=data)
         if host == "api.1min.ai" and path == "/openai/v1/models":
             ids = ("polyvalent", "claude-opus-9-1", "inconnu")
             return httpx.Response(200, json={"data": [{"id": i, "owned_by": "x"} for i in ids]})

@@ -18,7 +18,7 @@ interface UiState {
 }
 
 const media = window.matchMedia("(prefers-color-scheme: light)");
-function applyTheme(theme: Theme) {
+export function applyTheme(theme: Theme) {
   const light = theme === "light" || (theme === "system" && media.matches);
   document.documentElement.classList.toggle("dark", !light);
   setSystemBars(light);

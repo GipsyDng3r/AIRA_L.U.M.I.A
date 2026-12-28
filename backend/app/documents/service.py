@@ -25,6 +25,10 @@ def file_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
     return get_settings().data_dir / "files" / str(user_id) / str(document_id)
 
 
+def content_path(doc: Document) -> Any:
+    return file_path(doc.user_id, doc.id) if doc.stored else image_path(doc.user_id, doc.id)
+
+
 def _write(path: Any, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     path.write_bytes(data)
@@ -66,12 +70,16 @@ async def store_generated(
         kind = file_kind(name)
     except UnsupportedDocument:
         kind = "file"
+    mime = MIME.get(extension(name), "application/octet-stream")
+    if kind == "image":
+        try:
+            mime = check_image(name, data)
+        except UnsupportedDocument:  # une extension ne suffit pas : ce contenu ne sera jamais affiché
+            kind = "file"
     source = source.replace("\x00", "")
     doc = Document(
         id=uuid.uuid4(), user_id=user_id, conversation_id=conversation_id, name=name, size=len(data), stored=True,
-        # Une image créée en texte ou en base64 n'est pas passée par les contrôles des images importées.
-        kind="file" if kind == "image" else kind, mime=MIME.get(extension(name), "application/octet-stream"),
-        char_count=len(source), local_only=local_only, status="ready",
+        kind=kind, mime=mime, char_count=len(source), local_only=local_only, status="ready",
     )  # fmt: skip
     db.add(doc)
     await db.flush()

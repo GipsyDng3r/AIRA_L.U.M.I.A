@@ -260,6 +260,19 @@ async def file_create(ctx: ToolContext, a: dict[str, Any]) -> str:
     return f"{name} créé ({len(data)} octets) et joint à ta réponse. L'utilisateur a déjà le bouton pour l'ouvrir."
 
 
+async def image_create(ctx: ToolContext, a: dict[str, Any]) -> str:
+    if ctx.painter is None or ctx.outbox is None:
+        raise OriaError("Les images se créent dans une conversation.")
+    if len(ctx.outbox) >= MAX_IMAGES:
+        raise OriaError(f"{MAX_IMAGES} images au maximum par réponse.")
+    data, ext = await ctx.painter(a["prompt"], a.get("format", "1:1"), a.get("edit", False))
+    stem = clean_name(re.sub(r"[./\\]", " ", a.get("title", "image")) + ".png")[:-4]
+    taken = {f[0].rsplit(".", 1)[0] for f in ctx.outbox}
+    name = next(n for n in [stem, *(f"{stem} {i}" for i in range(2, 99))] if n not in taken) + f".{ext}"
+    ctx.outbox.append((name, data, ""))
+    return f"Image « {name} » créée. Elle est déjà affichée à l'utilisateur sous ta réponse."
+
+
 async def workspace_write(ctx: ToolContext, a: dict[str, Any]) -> str:
     root = ctx.workspace
     path = inside(root, a["path"])
@@ -382,6 +395,8 @@ def sandbox_unavailable() -> str | None:
 PATH = string("Chemin relatif dans l'espace de travail", 300)
 WORKERS = frozenset({DEV, ANALYST})
 MAX_FILES = 10
+MAX_IMAGES = 4
+IMAGE_FORMATS = ["1:1", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"]
 ENCODING = {"type": "string", "enum": ["text", "base64"], "description": "base64 pour un contenu binaire"}
 BUILTIN: dict[str, ToolSpec] = {
     t.name: t
@@ -447,6 +462,20 @@ BUILTIN: dict[str, ToolSpec] = {
                        content={"type": "string", "maxLength": 200_000}, encoding=ENCODING)}),
             ["fichiers:ecrire"], "low", file_create, "Aucun programme exécutable n'est accepté.",
             untrusted_output=False, agents=WORKERS | {RESEARCH, "assistant"},
+        ),
+        ToolSpec(
+            "image_create", "Création d'une image", "Dessine une image ou retouche la précédente, et l'affiche à "
+            "l'utilisateur. Un appel par image. Refuse les images sexuelles, et celles qui montrent une personne réelle "
+            "dans une situation trompeuse ou dégradante.",
+            schema(["prompt", "title"],
+                   prompt=string("Description détaillée en anglais : sujet, style, décor, lumière, cadrage. Pour une "
+                                 "retouche, seulement ce qui change et ce qui doit rester identique."),
+                   title=string("Titre court, sans extension", 80),
+                   format={"type": "string", "enum": IMAGE_FORMATS, "description": "Largeur:hauteur, 1:1 par défaut"},
+                   edit={"type": "boolean", "description": "true pour partir de l'image que l'utilisateur vient de "
+                         "joindre ou, à défaut, de la dernière image de la conversation"}),
+            ["images:creer"], "low", image_create, "La description part chez OpenRouter. Compte dans le budget.",
+            untrusted_output=False, agents=frozenset({"assistant"}),
         ),
         ToolSpec(
             "workspace_delete", "Suppression d'un fichier", "Supprime un fichier de la mission.",

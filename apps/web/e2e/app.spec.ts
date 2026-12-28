@@ -78,6 +78,28 @@ test("fichier créé par ORIA : joint, téléchargé et retrouvé dans la biblio
   await expect(page.getByLabel("Ta demande")).toHaveValue("Fais-moi un tableau Excel de ");
 });
 
+test("image dessinée par ORIA : affichée, agrandie, enregistrée et conservée", async () => {
+  await go("Nouvelle conversation");
+  await page.getByRole("button", { name: "Faire rire ORIA" }).click();
+  await page.getByRole("button", { name: "Dessiner une image" }).click();
+  await expect(page.getByLabel("Ta demande")).toHaveValue("Dessine ");
+  await ask("Dessine une waifu magicienne");
+  await expect(page.getByText("ORIA dessine…")).toBeVisible();
+  await shot(page, "05-dessin-en-cours");
+  await expect(page.getByText("Voici ta magicienne")).toBeVisible();
+  const picture = page.getByRole("img", { name: "Mage aux anneaux" });
+  await expect(picture).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Télécharger Mage aux anneaux.webp" }).click()]);
+  expect(file.suggestedFilename()).toBe("Mage aux anneaux.webp");
+  await page.reload();
+  await expect(picture).toBeVisible();
+  await shot(page, "05-image");
+  await page.getByRole("button", { name: "Agrandir Mage aux anneaux" }).click();
+  await expect(page.getByRole("dialog", { name: "Mage aux anneaux" })).toBeVisible();
+  await shot(page, "05-image-agrandie");
+  await page.keyboard.press("Escape");
+});
+
 test("conversation : streaming, modèle et coût affichés, conservée après rechargement", async () => {
   await go("Nouvelle conversation");
   await ask("Écris une fonction Python qui met au carré");
@@ -172,6 +194,18 @@ test("budget, outils, agents et paramètres", async () => {
   await go("Paramètres");
   await page.getByLabel("Thème").selectOption("light");
   await shot(page, "16-parametres-clair");
+});
+
+test("accueil : ORIA en pleine page sur téléphone, petite fenêtre et ordinateur", async () => {
+  for (const [name, width, height] of [["telephone", 412, 915], ["clavier", 412, 520], ["tablette", 820, 1180], ["ordinateur", 1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    // Clavier ouvert, la place manque : ORIA et la saisie seulement.
+    await expect(page.getByRole("heading", { name: /On commence par quoi/ })).toBeVisible({ visible: height > 576 });
+    await expect(page.getByLabel("Ta demande")).toBeInViewport({ ratio: 1 });
+    if (shots) await page.waitForTimeout(900);
+    await shot(page, `30-accueil-${name}`);
+  }
 });
 
 test("mobile : navigation, thème clair et aucun débordement horizontal", async () => {

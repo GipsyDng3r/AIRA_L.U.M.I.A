@@ -12,6 +12,7 @@ export interface UserSettings {
   retention_days: number;
   notifications: boolean;
   prefer_onemin: boolean;
+  image_model: string;
 }
 export interface User {
   id: string;

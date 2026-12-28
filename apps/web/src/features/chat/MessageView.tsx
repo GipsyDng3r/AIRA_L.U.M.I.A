@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, FileArchive, FileCode, FileSpreadsheet, FileText, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { Brush, Download, FileArchive, FileCode, FileSpreadsheet, FileText, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Face, type Mood } from "@/components/Oria";
-import { IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/display";
-import { Popover } from "@/components/ui/overlay";
+import { Dialog, Popover } from "@/components/ui/overlay";
 import { money, number, t, time } from "@/i18n";
 import { api } from "@/lib/api";
 import { useAct } from "@/lib/hooks";
@@ -22,10 +22,22 @@ export function costText(cost: number | null | undefined, status: CostStatus | u
   return status === "confirmed" ? t("{x} confirmé", { x: money(cost) }) : t("{x} estimé", { x: money(cost) });
 }
 
-function ImageAttachment({ file }: { file: Attachment }) {
-  const { data } = useQuery({ queryKey: ["image", file.id], queryFn: () => api.blob(`/documents/${file.id}/image`), staleTime: Infinity });
+/** Adresse affichable d'une image, lue sur le serveur ou reçue directement en session incognito. */
+function useImage(file: Attachment): string | null {
+  const { data } = useQuery({
+    queryKey: ["image", file.id],
+    queryFn: () => (file.data_b64 ? fromBase64(file.data_b64) : api.blob(`/documents/${file.id}/image`)),
+    staleTime: Infinity,
+    // Une image incognito ne survit pas à son affichage dans le cache de l'application.
+    ...(file.data_b64 && { gcTime: 0 }),
+  });
   const url = useMemo(() => (data ? URL.createObjectURL(data) : null), [data]);
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  return url;
+}
+
+function ImageAttachment({ file }: { file: Attachment }) {
+  const url = useImage(file);
   return url ? <img src={url} alt={file.name} className="max-h-60 max-w-full rounded-lg border border-border" /> : <FileChip name={file.name} />;
 }
 
@@ -57,8 +69,39 @@ function CreatedFile({ file }: { file: Attachment }) {
     </button>
   );
 }
-const CreatedFiles = ({ files }: { files: Attachment[] }) =>
-  files.length > 0 && <div className="mt-3 space-y-2">{files.map((f) => <CreatedFile key={f.id} file={f} />)}</div>;
+
+/** Image créée par ORIA : la toucher l'agrandit. */
+function CreatedImage({ file }: { file: Attachment }) {
+  const [open, setOpen] = useState(false);
+  const url = useImage(file);
+  const save = useAct(async () => saveFile(file.name, file.data_b64 ? fromBase64(file.data_b64) : await api.blob(fileUrl(file))), []);
+  if (!url) return <Painting />;
+  const title = file.name.replace(/\.\w+$/, "");
+  const download = <Button variant="outline" size="sm" busy={save.isPending} aria-label={t("Télécharger {name}", { name: file.name })} onClick={() => save.mutate(undefined)}><Download aria-hidden />{t("Enregistrer")}</Button>;
+  return (
+    <figure className="w-fit max-w-full">
+      <button type="button" onClick={() => setOpen(true)} aria-label={t("Agrandir {name}", { name: title })} className="block overflow-hidden rounded-2xl border border-border shadow-[var(--lift)]">
+        <img src={url} alt={title} className="max-h-[60dvh] max-w-full animate-in" />
+      </button>
+      <figcaption className="mt-2 flex items-center justify-between gap-3 text-[13px] text-muted"><span className="min-w-0 truncate">{title}</span>{download}</figcaption>
+      <Dialog open={open} onOpenChange={setOpen} title={title} wide footer={download}>
+        <img src={url} alt={title} className="mx-auto max-h-[68dvh] rounded-xl" />
+      </Dialog>
+    </figure>
+  );
+}
+const Painting = () => (
+  <div role="status" className="oria-canvas grid aspect-square w-64 max-w-full place-items-center rounded-2xl border border-border text-sm text-muted">
+    <span className="flex items-center gap-2"><Brush className="size-4 text-primary" aria-hidden />{t("ORIA dessine…")}</span>
+  </div>
+);
+const CreatedFiles = ({ files, painting }: { files: Attachment[]; painting?: boolean }) =>
+  (files.length > 0 || painting) && (
+    <div className="mt-3 space-y-3">
+      {files.map((f) => (f.kind === "image" ? <CreatedImage key={f.id} file={f} /> : <CreatedFile key={f.id} file={f} />))}
+      {painting && <Painting />}
+    </div>
+  );
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -164,7 +207,7 @@ export function LiveView({ live }: { live: Live }) {
         {live.routing?.estimated_cost != null && !live.routing.is_local && <span>{t("environ {x}", { x: money(live.routing.estimated_cost) })}</span>}
       </div>
       {live.text && <Markdown>{live.text}</Markdown>}
-      <CreatedFiles files={live.files} />
+      <CreatedFiles files={live.files} painting={live.painting} />
     </Spoken>
   );
 }

@@ -142,6 +142,7 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | Méthode | Chemin | Remarque |
 |---|---|---|
 | `GET` | `/api/v1/models` |  |
+| `GET` | `/api/v1/image-models` | Modèles d'images proposés, avec leur prix estimé du moment. |
 | `POST` | `/api/v1/models/refresh` |  |
 | `PATCH` | `/api/v1/models/{model_id}` |  |
 | `POST` | `/api/v1/router/preview` | Explique le choix du routeur sans appeler de modèle. |

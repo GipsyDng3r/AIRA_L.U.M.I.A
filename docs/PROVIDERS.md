@@ -14,6 +14,8 @@ Autre possibilité : `OPENROUTER_API_KEY` dans le fichier `.env` du serveur. Une
 
 **Incognito** : ORIA demande à OpenRouter de n'utiliser que des hébergeurs sans conservation des données. Certains modèles deviennent alors indisponibles.
 
+**Images** : ORIA dessine et retouche avec la même clé, par [l'API d'images d'OpenRouter](https://openrouter.ai/docs/guides/overview/multimodal/image-generation). Elle demande le tarif du modèle avant chaque image, réserve ce montant sur le budget, puis enregistre le coût confirmé. En automatique, le modèle suit la stratégie de la conversation ; « Modèles IA » permet d'en imposer un. Si un modèle est en panne, elle essaie le suivant ; s'il refuse la description, elle s'arrête. En incognito, seuls deux modèles sans conservation des données sont utilisés, et l'image n'existe que sur l'appareil. Le mode 100 % local n'en crée pas. La liste des modèles est dans `backend/app/services/images.py`.
+
 ## 1minAI, facultatif
 
 Crée une clé dans ton compte sur https://app.1min.ai/, puis enregistre-la dans *Modèles IA* (ou `ONEMIN_API_KEY`). ORIA utilise alors tes crédits en premier, dès qu'un de ses modèles est au niveau de la demande. L'interrupteur « Utiliser d'abord mes crédits 1minAI » désactive cette priorité.

@@ -103,7 +103,7 @@ async def revoke(
 DEFAULT_SETTINGS: dict[str, Any] = {
     "default_privacy": "memory", "default_mode": "auto", "default_strategy": "balanced", "use_memory": True,
     "auto_memory": "off", "share_sensitive_memories": False, "retention_days": 0, "notifications": False,
-    "prefer_onemin": True,
+    "prefer_onemin": True, "image_model": "auto",
 }  # fmt: skip
 
 
