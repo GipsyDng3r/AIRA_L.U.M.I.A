@@ -13,7 +13,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 | 6. Documents et MCP | Terminée | Testée avec de vrais fichiers et un vrai serveur MCP de test |
 | 7. Application Android | APK compilé | APK de test et version réduite compilés. Utilisé sur le téléphone du propriétaire |
 | 8. Automatisation GitHub | Tests actifs | Les cinq vérifications passent. Le code est dans `main` ; le site est publié sur https://gipsydng3r.github.io/NexusAI/ |
-| 9. Vérification finale | Terminée | Aucun secret trouvé dans l'historique Git, routes privées refusées sans connexion, cinq vérifications GitHub réussies. Aucune vulnérabilité connue dans les dépendances. Catalogue public d'OpenRouter lu et trié par le routeur (349 modèles) |
+| 9. Vérification finale | Terminée | Aucun secret trouvé dans l'historique Git, routes privées refusées sans connexion, cinq vérifications GitHub réussies. L'audit des dépendances signale CVE-2026-137940 dans Pillow 13.0.0, sans correctif publié : elle touche `ImageMath`, que ni ORIA ni ses bibliothèques PDF et PowerPoint n'appellent. Catalogue public d'OpenRouter lu et trié par le routeur (349 modèles) |
 
 ## Ce qui n'a pas encore été vérifié
 
