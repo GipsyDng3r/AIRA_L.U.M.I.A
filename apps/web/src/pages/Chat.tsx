@@ -233,7 +233,7 @@ export function Chat() {
               <button type="button" aria-label={t("Faire rire Aira")} onClick={greeting.laugh} className="min-h-24 flex-1 rounded-3xl lg:absolute lg:top-20 lg:right-[6vw] lg:h-1/2 lg:w-[22vw]" />
               <div className="space-y-4 lg:max-w-[62%]">
               <div className="text-center lg:text-left max-lg:[@media(height<36rem)]:hidden">
-                <h2 className="font-display text-3xl leading-tight lg:text-6xl"><span className="block bg-(image:--fill) bg-clip-text text-transparent dark:brightness-150">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
+                <h2 className="font-display text-3xl leading-tight lg:text-5xl"><span className="block bg-(image:--fill) bg-clip-text text-transparent dark:brightness-150">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
               </div>
               <ul className="flex flex-wrap max-lg:[@media(height<36rem)]:hidden justify-center gap-2 lg:justify-start">
                 {ideas.map((x) => <li key={x.label}><Button size="sm" variant="outline" className="bg-solid/60 font-normal backdrop-blur-md" onClick={() => setPicked({ visit, text: x.start })}>{x.label}</Button></li>)}

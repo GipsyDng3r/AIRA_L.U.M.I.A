@@ -1,6 +1,8 @@
-<p align="center"><img src="docs/images/oria.webp" alt="Aira, une magicienne aux cheveux indigo entourée de deux anneaux de lumière" width="360"></p>
+<p align="center"><img src="docs/images/aira.webp" alt="Aira, une fée blonde en robe noire, ailes blanches déployées, entourée de deux anneaux de lumière" width="360"></p>
 
 # AIRA L.U.M.I.A
+
+*Life Unit for Multisensory Interactive Awareness*
 
 Aira est une assistante personnelle : plusieurs modèles, des agents qui travaillent seuls sous ton contrôle, une mémoire que tu peux lire et effacer. Site web, application Android et serveur t'appartiennent.
 

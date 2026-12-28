@@ -25,7 +25,7 @@ def carre(n: int) -> int:
 | 3 | 9 |
 
 Elle fonctionne aussi avec les nombres négatifs."""
-PICTURE = (Path(__file__).resolve().parents[2] / "docs/images/oria.webp").read_bytes()
+PICTURE = (Path(__file__).resolve().parents[2] / "docs/images/aira.webp").read_bytes()
 PLAN = {
     "taches": [
         {"id": "1", "titre": "Rassembler les chiffres", "description": "Lister les chiffres utiles", "agent": "recherche",

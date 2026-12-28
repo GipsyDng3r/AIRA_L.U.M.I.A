@@ -3,6 +3,8 @@
 ## 0.6.0
 
 - ORIA devient AIRA L.U.M.I.A, « Aira » dans les phrases. L'adresse du serveur, les comptes, les conversations et les clés ne changent pas.
+- Aira parle avec son caractère : joueuse, charmeuse, un brin provocatrice, et toujours exacte.
+- Nouveau personnage, avec ses expressions animées, un nouveau logo et une nouvelle icône.
 
 ## 0.5.0
 

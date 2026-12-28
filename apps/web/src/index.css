@@ -118,7 +118,7 @@
 .oria-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .oria-blink { opacity: 0; animation: oria-blink 5.2s step-end infinite; }
 .oria-talk-half { animation: oria-talk 0.46s step-end infinite; }
-.oria-talk-closed { animation: oria-talk 0.74s step-end -0.3s infinite; }
+.oria-talk-open { animation: oria-talk 0.74s step-end -0.3s infinite; }
 .oria-figure { animation: oria-float 6s ease-in-out infinite; }
 .oria-neon { mix-blend-mode: screen; animation: oria-neon 3.2s ease-in-out infinite; }
 .oria-star {
@@ -128,7 +128,7 @@
 }
 /* Accueil : le personnage n'a ni cadre ni bord, le ciel de l'illustration continue
    dans la page avec les mêmes couleurs, de haut en bas. */
-.oria-scene { background: linear-gradient(#030515, #060a27 26%, #0e1340 58%, #0a0a16 92%); animation: in 0.6s ease-out; }
+.oria-scene { background: linear-gradient(#0c101e, #14192b 26%, #1d2741 58%, #0a0a16 92%); animation: in 0.6s ease-out; }
 .oria-stage {
   position: absolute; top: calc(var(--safe-top) + 2.75rem); left: 50%; width: min(100vw, 60dvh); translate: -50%;
   mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent), linear-gradient(transparent, #000 7% 62%, transparent 97%);
@@ -138,7 +138,7 @@
 @media (width < 64rem) and (height < 36rem) { .oria-stage { width: min(100vw, 100dvh); } }
 @media (width >= 64rem) {
   .oria-stage {
-    top: 0; left: auto; right: 3vw; width: min(66.6dvh, 46vw); translate: none;
+    top: 0; left: auto; right: 0; width: min(66.6dvh, 46vw); translate: none;
     mask-image: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(transparent, #000 5% 78%, transparent);
   }
   .oria-dusk { background: radial-gradient(46rem 30rem at 104% -6%, #7a3dff40, transparent 70%), radial-gradient(40rem 28rem at 12% 106%, #1f7dff3d, transparent 70%), linear-gradient(90deg, #0a0a16e6 20%, #0a0a1c80 45%, transparent 70%), linear-gradient(transparent 60%, #0a0a16cc); }
@@ -185,6 +185,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .oria-layer, .oria-figure, .oria-star { animation: none !important; }
-  .oria-talk-half, .oria-talk-closed, .oria-neon, .oria-star { opacity: 0; }
+  .oria-talk-half, .oria-talk-open, .oria-neon, .oria-star { opacity: 0; }
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
