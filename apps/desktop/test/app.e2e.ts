@@ -75,7 +75,9 @@ beforeAll(async () => {
   await launch();
 }, 60_000);
 afterAll(async () => {
+  console.log("FERMETURE");
   await app?.close();
+  console.log("FERMEE");
   server?.close();
 }, 20_000);
 
@@ -433,6 +435,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
+    console.log(new Date().toISOString(), tool, JSON.stringify(args), "→", (error ?? text)!.slice(0, 300));
     return error ?? text;
   };
   /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */
@@ -474,11 +477,14 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await expect.poll(() => chat.getByText("Ce qu'Aira a appris de tes logiciels").count()).toBe(0);
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
 
-    ps("Start-Process cmd -ArgumentList '/k title Invite'");
+    // Elle se ferme seule : oubliée, elle retiendrait la sortie de l'essai.
+    ps("Start-Process cmd -ArgumentList '/c title Invite & ping -n 30 127.0.0.1 >nul'");
     expect(await act("pc_type", { window: "Invite", text: "dir" })).toContain("terminaux");
   } finally {
+    console.log("MENAGE");
     // Seulement l'invite ouverte ici : l'essai lui-même tourne dans un autre cmd. Un programme déjà fermé n'est pas une erreur.
     ps("$all = @(Get-Process notepad,msedge -ErrorAction SilentlyContinue) + @(Get-Process cmd,WindowsTerminal -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*Invite*'); $all | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
+    console.log("RANGE");
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
 }, 240_000);
