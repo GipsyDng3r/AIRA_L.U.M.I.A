@@ -32,7 +32,7 @@ jobs:
         run: |
           $setup = Get-ChildItem release/ORIA-Setup-*.exe
           Start-Process -Wait $setup.FullName /S
-          $exe = "$env:LOCALAPPDATA\Programs\ORIA\ORIA.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\oria-desktop\ORIA.exe"
           if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; exit 1 }
           "ORIA_EXE=$exe" >> $env:GITHUB_ENV
           Get-FileHash $setup.FullName | Format-List
