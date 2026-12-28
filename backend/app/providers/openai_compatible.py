@@ -1,16 +1,21 @@
 """API « chat completions » : OpenRouter, OpenAI et tout service compatible."""
 
+import base64
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
+
+import httpx
 
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
     Completed,
+    Image,
     ModelInfo,
     Provider,
     ProviderError,
@@ -19,6 +24,7 @@ from app.providers.base import (
     ToolCall,
     Usage,
     parse_arguments,
+    raise_for_status,
 )
 
 FINISH = {"stop": "stop", "length": "length", "tool_calls": "tool_calls", "content_filter": "refusal"}
@@ -142,6 +148,44 @@ class OpenAIProvider(OpenAICompatible):
         ]
 
 
+@dataclass(slots=True)
+class ImageOffer:
+    """Ce qu'un modèle d'images accepte et ce qu'il coûte, d'après OpenRouter."""
+
+    # Taille supposée d'une image facturée au token : un ordre de grandeur, remplacé ensuite par le coût confirmé.
+    TOKENS_PER_IMAGE = 2000
+
+    parameters: dict[str, Any] = field(default_factory=dict)
+    pricing: list[dict[str, Any]] = field(default_factory=list)
+
+    def values(self, name: str) -> list[str]:
+        return (self.parameters.get(name) or {}).get("values") or []
+
+    @property
+    def max_references(self) -> int:
+        return min(int((self.parameters.get("input_references") or {}).get("max") or 0), 4)
+
+    def price(self, references: int) -> Decimal | None:
+        """Prix estimé d'une image de taille courante."""
+        lines = [p for p in self.pricing if p.get("billable") == "output_image"]
+        usual = [p for p in lines if str(p.get("variant") or "1k").lower().endswith("1k")]
+        prices = []
+        for p in usual or lines:
+            if (cost := _decimal(p.get("cost_usd"))) is not None:
+                prices.append(cost * (self.TOKENS_PER_IMAGE if p.get("unit") == "token" else 1))
+        if not prices:
+            return None
+        inputs = [
+            _decimal(p.get("cost_usd")) or Decimal(0)
+            for p in self.pricing
+            if p.get("billable") in ("input_image", "input_reference") and p.get("unit") == "image"
+        ]
+        return max(prices) + max(inputs, default=Decimal(0)) * references
+
+
+REFUSED_IMAGE = re.compile(r"moderat|safety|content.polic|flagged|sensitive|prohibited|nsfw", re.I)
+
+
 class OpenRouterProvider(OpenAICompatible):
     name = "openrouter"
     max_tokens_field = "max_tokens"
@@ -157,6 +201,44 @@ class OpenRouterProvider(OpenAICompatible):
             await self._get("/key")  # le catalogue est public : sans cet appel, une clé refusée passerait inaperçue
         data = await self._get("/models")
         return [m for raw in data.get("data", []) if (m := self.parse_model(raw))]
+
+    async def image_offer(self, model: str) -> ImageOffer:
+        data = await self._get(f"/images/models/{model}/endpoints")
+        endpoints = (data.get("data") or data).get("endpoints") or []
+        if not endpoints:
+            raise ProviderError(self.name, "unavailable")
+        # Le fournisseur retenu n'est pas connu d'avance : le plus cher fixe l'estimation.
+        offers = [ImageOffer(e.get("supported_parameters") or {}, e.get("pricing") or []) for e in endpoints]
+        return max(offers, key=lambda o: o.price(0) or Decimal(0))
+
+    async def generate_image(
+        self, model: str, prompt: str, offer: ImageOffer, ratio: str, references: Sequence[Image], no_retention: bool
+    ) -> tuple[bytes, Decimal | None]:
+        """Renvoie l'image et son coût confirmé, s'il est communiqué."""
+        body: dict[str, Any] = {"model": model, "prompt": prompt}
+        if ratio in offer.values("aspect_ratio"):
+            body["aspect_ratio"] = ratio
+        if "1K" in offer.values("resolution"):
+            body["resolution"] = "1K"
+        if "medium" in offer.values("quality"):
+            body["quality"] = "medium"
+        if references:
+            body["input_references"] = [
+                {"type": "image_url", "image_url": {"url": f"data:{i.mime};base64,{i.data_b64}"}} for i in references
+            ]
+        if no_retention:
+            body["provider"] = {"data_collection": "deny", "zdr": True}
+        try:
+            r = await self.client.post(self.base_url + "/images", json=body, headers=self.headers())
+        except httpx.HTTPError as exc:
+            raise ProviderError(self.name, "unavailable") from exc
+        if r.status_code in (400, 403, 422) and REFUSED_IMAGE.search(r.text):
+            raise ProviderError(self.name, "refusal", r.status_code)
+        raise_for_status(self.name, r.status_code, r.text)
+        result = r.json()
+        usage = result.get("usage") or {}
+        cost = _decimal(usage["cost"]) if usage.get("cost") is not None else None
+        return base64.b64decode(result["data"][0]["b64_json"]), cost
 
     def parse_model(self, raw: dict[str, Any]) -> ModelInfo | None:
         model_id = raw["id"]

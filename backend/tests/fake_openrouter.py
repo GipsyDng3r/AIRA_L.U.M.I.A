@@ -1,15 +1,17 @@
 """OpenRouter simulé sur HTTP, réservé aux tests de bout en bout : python -m tests.fake_openrouter [port]"""
 
 import asyncio
+import base64
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from tests.upstream import CATALOG, Reply, Upstream
+from tests.upstream import CATALOG, Reply, Upstream, image_offer
 
 ANSWER = """Voici une fonction qui convient :
 
@@ -23,6 +25,7 @@ def carre(n: int) -> int:
 | 3 | 9 |
 
 Elle fonctionne aussi avec les nombres négatifs."""
+PICTURE = (Path(__file__).resolve().parents[2] / "docs/images/oria.webp").read_bytes()
 PLAN = {
     "taches": [
         {"id": "1", "titre": "Rassembler les chiffres", "description": "Lister les chiffres utiles", "agent": "recherche",
@@ -50,6 +53,17 @@ async def models() -> dict[str, Any]:
     return {"data": CATALOG}
 
 
+@app.get("/api/v1/images/models/{maker}/{model}/endpoints")
+async def image_endpoints(maker: str, model: str) -> dict[str, Any]:
+    return {"data": {"endpoints": [image_offer()]}}
+
+
+@app.post("/api/v1/images", dependencies=[Depends(check_key)])
+async def draw() -> dict[str, Any]:
+    await asyncio.sleep(1.5)
+    return {"data": [{"b64_json": base64.b64encode(PICTURE).decode()}], "usage": {"cost": 0.021}}
+
+
 def reply(body: dict[str, Any]) -> Reply:
     system, last = str(body["messages"][0]["content"]), body["messages"][-1]
     if "agent planificateur" in system:
@@ -65,6 +79,11 @@ def reply(body: dict[str, Any]) -> Reply:
         return Reply("", tools=[("file_create", {"name": "budget.xlsx", "content": sheet})])
     if last["role"] == "tool" and last["content"].startswith("budget.xlsx"):
         return Reply("Ton budget est prêt : loyer, courses et total calculé par une formule.")
+    if str(last["content"]).startswith("Dessine"):
+        drawing = {"prompt": "A young mage with indigo hair", "title": "Mage aux anneaux", "format": "3:4"}
+        return Reply("", tools=[("image_create", drawing)])
+    if last["role"] == "tool" and last["content"].startswith("Image «"):
+        return Reply("Voici ta magicienne, entourée de ses deux anneaux.")
     if "PANNE" in str(last["content"]):
         return Reply(status=500)
     return Reply(ANSWER)

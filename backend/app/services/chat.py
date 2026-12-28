@@ -15,12 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.billing.service import budget_state
 from app.core.background import spawn
-from app.core.errors import OriaError
+from app.core.errors import BudgetBlocked, OriaError
 from app.core.logging import error_info, log
 from app.core.redis import enqueue
 from app.database.session import session_maker
-from app.documents.extract import UnsupportedDocument, file_kind
-from app.documents.service import image_path, read_document, remove_files, search_documents, store_generated
+from app.documents.extract import UnsupportedDocument, check_image, file_kind
+from app.documents.service import content_path, read_document, remove_files, search_documents, store_generated
 from app.memory.service import context_memories
 from app.models import Conversation, Document, Message, Mission, User
 from app.privacy.policy import rules
@@ -28,9 +28,9 @@ from app.providers.base import ChatMessage, Image, TextDelta
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import IncognitoIn, MessageIn
-from app.services import llm
+from app.services import images, llm
 from app.services.sse import SseEvent
-from app.tools.base import INJECTION_NOTICE, ToolContext, authorize, execute, user_policies, wrap_untrusted
+from app.tools.base import INJECTION_NOTICE, ToolContext, ToolSpec, authorize, execute, user_policies, wrap_untrusted
 from app.tools.builtin import BUILTIN
 
 HISTORY_TOKENS = 24_000
@@ -41,7 +41,9 @@ BASE_PROMPT = (
     "Tu es ORIA, une assistante personnelle au ton vif et chaleureux. Réponds en français, sauf si l'utilisateur "
     "écrit dans une autre langue ou en demande une. Sois exacte et directe, et dis quand tu n'es pas sûre. Mets en "
     "forme en Markdown quand cela aide la lecture. Tu sais créer et joindre de vrais fichiers "
-    "(PDF, Word, Excel, PowerPoint, zip, code…) quand on te le demande. " + INJECTION_NOTICE
+    "(PDF, Word, Excel, PowerPoint, zip, code…) quand on te le demande. Tu sais aussi dessiner des images et les "
+    "retoucher : si l'outil image_create "
+    "ne t'est pas proposé, invite l'utilisateur à écrire « Dessine… », sans dire que tu en es incapable. " + INJECTION_NOTICE
 )
 
 
@@ -54,6 +56,24 @@ FILE_HINT = re.compile(
     r"\b(pdf|docx?|word|excel|xlsx?|tableurs?|powerpoint|pptx?|diapo\w*|pr[ée]sentation|zip|csv|html|svg|json|md|markdown|"
     r"fichiers?|files?|documents?|pi[èe]ces? jointes?|t[ée]l[ée]charg\w*|download|joi[ng]\w*|attach\w*|export\w*|script)\b",
     re.I,
+)
+IMAGE_PROMPT = (
+    "Pour toute image demandée, appelle l'outil image_create sans demander de précisions inutiles, puis présente l'image "
+    "en une phrase. N'écris ni lien ni balise d'image : elle s'affiche seule."
+)
+IMAGE_HINT = re.compile(
+    r"\b(images?|illustr\w*|dessin\w*|photos?|logos?|affiches?|posters?|portraits?|avatars?|ic[ôo]nes?|banni[èe]res?|"
+    r"stickers?|autocollants?|fonds? d.[ée]cran|wallpapers?|waifus?|mangas?|anim[ée]s?|chibis?|tableaux?|peins|peindre|"
+    r"peinture|croquis|pictures?|draw|paint|sketch|retouche\w*)\b|\bg[ée]n[èe]re|\bgenerate",
+    re.I,
+)
+IMAGE_REQUEST = re.compile(
+    r"\b(dessine|illustre|peins|draw|paint|sketch)\b|"
+    r"\b(cr[ée]+\w*|g[ée]n[èeé]r\w*|fai[st]\w*|imagine\w*|donne\w*|montre\w*|veux|voudrais|retouche\w*|modifi\w*|"
+    r"make|create|generate|want)\b.{0,80}\b(images?|illustrations?|dessins?|photos?|logos?|affiches?|posters?|portraits?|"
+    r"avatars?|ic[ôo]nes?|banni[èe]res?|stickers?|autocollants?|fonds? d.[ée]cran|wallpapers?|waifus?|chibis?|croquis|"
+    r"pictures?)\b",
+    re.I | re.S,
 )
 MAX_ROUNDS = 5  # appels au modèle pour une même réponse, création de fichiers comprise
 FILE_REQUEST = re.compile(
@@ -150,6 +170,7 @@ class Reply:
     files: list[dict[str, Any]] = field(default_factory=list)
     cost: llm.CallCost | None = None
     attempts: list[dict[str, Any]] = field(default_factory=list)
+    blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
@@ -158,31 +179,73 @@ class Reply:
         }  # fmt: skip
 
 
+def _image_mime(name: str, data: bytes) -> str | None:
+    try:
+        return check_image(name, data)
+    except UnsupportedDocument:
+        return None
+
+
 async def _converse(
     ctx: llm.CallContext, messages: list[ChatMessage], analysis: Any, prompt: str, reply: Reply,
     keep: Callable[[str, bytes, str], Awaitable[dict[str, Any]]],
+    last_image: Callable[[], Awaitable[Image | None]] | None = None,
 ) -> AsyncIterator[SseEvent | llm.Result]:  # fmt: skip
     """Mène la réponse à son terme. `keep` conserve ou transmet chaque fichier créé, selon la confidentialité."""
-    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=[])
-    spec = BUILTIN["file_create"]
+    outbox: list[tuple[str, bytes, str]] = []
+    attached = list(messages[-1].images)
+
+    async def painter(description: str, ratio: str, edit: bool) -> tuple[bytes, str]:
+        source: list[Image] = []
+        if edit:
+            made = [(n, d) for n, d, _ in outbox if _image_mime(n, d)]
+            if made:
+                source = [Image(_image_mime(*made[-1]) or "", base64.b64encode(made[-1][1]).decode())]
+            elif attached:
+                source = attached
+            elif last_image and (found := await last_image()):
+                source = [found]
+            else:
+                raise OriaError("Aucune image à retoucher : demande à l'utilisateur de la joindre.")
+        try:
+            painted = await images.paint(ctx, description, ratio, source)
+        except BudgetBlocked as exc:
+            reply.blocked = exc
+            raise
+        reply.cost = painted.cost.plus(reply.cost)
+        return painted.data, painted.extension
+
+    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter)
     async with session_maker()() as db:
-        policy = (await user_policies(db, ctx.user_id)).get(spec.name)
+        policies = await user_policies(db, ctx.user_id)
     # Une conversation n'a pas de carte de validation : l'outil n'est proposé que s'il est autorisé d'avance.
     recent = [m.content for m in messages if m.role == "user"][-3:]
-    plausible = any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
-    offered = plausible and authorize(tool_ctx, spec, {"name": "a.txt"}, policy).verdict == "allow"
-    wanted = offered and bool(FILE_REQUEST.search(prompt))
-    if offered:
-        messages[0].content += "\n\n" + FILE_PROMPT
+    offered: dict[str, ToolSpec] = {}
+
+    def offer(name: str, sample: dict[str, Any], instructions: str) -> bool:
+        if authorize(tool_ctx, BUILTIN[name], sample, policies.get(name)).verdict != "allow":
+            return False
+        offered[name] = BUILTIN[name]
+        messages[0].content += "\n\n" + instructions
+        return True
+
+    file_plausible = any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
+    wanted = file_plausible and offer("file_create", {"name": "a.txt"}, FILE_PROMPT) and bool(FILE_REQUEST.search(prompt))
+    drawing = (
+        rules(ctx.privacy).external_models
+        and any(IMAGE_HINT.search(x) for x in recent)
+        and offer("image_create", {"prompt": "a", "title": "a"}, IMAGE_PROMPT)
+        and bool(IMAGE_REQUEST.search(prompt))
+    )
     if wanted:
         analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
-    optional = not wanted or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    optional = not (wanted or drawing) or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
     for turn in range(MAX_ROUNDS):
-        before, sent = reply.text, len(tool_ctx.outbox or [])
+        before, sent = reply.text, len(outbox)
         result: llm.Result | None = None
         events = llm.run(
-            ctx, messages, analysis, [spec.definition()] if offered else None, optional_tools=optional,
+            ctx, messages, analysis, [s.definition() for s in offered.values()] or None, optional_tools=optional,
             max_tokens=16_000 if wanted else 8192,
         )  # fmt: skip
         async with aclosing(events) as stream:  # type: ignore[type-var]
@@ -210,12 +273,16 @@ async def _converse(
             return
         messages.append(ChatMessage("assistant", result.text, tool_calls=result.tool_calls, extra=result.extra))
         for call in result.tool_calls:
-            if offered and call.name == spec.name:
+            if spec := offered.get(call.name):
+                if call.name == "image_create":
+                    yield "painting", {}
                 output = await execute(tool_ctx, spec, call.arguments)
+                if reply.blocked and reply.blocked.code == "confirmation_budget" and not (reply.files or outbox):
+                    raise reply.blocked
             else:
                 output = "ACTION REFUSÉE : cet outil n'existe pas ou ne t'est pas accessible."
             messages.append(ChatMessage("tool", output, tool_call_id=call.id, tool_name=call.name))
-        for name, data, source in (tool_ctx.outbox or [])[sent:]:
+        for name, data, source in outbox[sent:]:
             shown = await keep(name, data, source)
             reply.files.append({k: v for k, v in shown.items() if k != "data_b64"})
             yield "file", shown
@@ -282,8 +349,16 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             await db.commit()
         return {"id": str(doc.id), "name": doc.name, "kind": doc.kind, "size": doc.size, "stored": True}
 
+    async def last_image() -> Image | None:
+        q = select(Document).where(
+            Document.conversation_id == conv.id, Document.kind == "image", Document.local_only.is_(False)
+        )
+        async with session_maker()() as db:
+            doc = (await db.execute(q.order_by(Document.created_at.desc()).limit(1))).scalar_one_or_none()
+        return await _load_image(doc) if doc else None
+
     try:
-        async with aclosing(_converse(ctx, messages, analysis, body.content, reply, keep)) as events:  # type: ignore[type-var]
+        async with aclosing(_converse(ctx, messages, analysis, body.content, reply, keep, last_image)) as events:  # type: ignore[type-var]
             async for ev in events:
                 if isinstance(ev, llm.Result):
                     info = {**meta, **reply.info(ev)}
@@ -346,6 +421,10 @@ async def _objective(db: AsyncSession, conv: Conversation, content: str) -> str:
     return "\n\n".join(parts)
 
 
+async def _load_image(doc: Document) -> Image:
+    return Image(doc.mime, base64.b64encode(await asyncio.to_thread(content_path(doc).read_bytes)).decode())
+
+
 async def _context(
     db: AsyncSession, user: User, conv: Conversation, prompt: str, docs: list[Document]
 ) -> tuple[list[ChatMessage], Any, dict[str, Any]]:
@@ -358,11 +437,7 @@ async def _context(
         for m in reversed(rows)
         if m.role == "user" or m.status != "error"
     ]
-    images = []
-    for d in docs:
-        if d.kind == "image":
-            data = await asyncio.to_thread(image_path(user.id, d.id).read_bytes)
-            images.append(Image(d.mime, base64.b64encode(data).decode()))
+    pictures = [await _load_image(d) for d in docs if d.kind == "image"]
     memories = await context_memories(db, user, prompt, conv.privacy_mode, conv.project_id)
     doc_text, doc_sources, doc_count = await document_context(db, user.id, conv, prompt)
     system = system_prompt(
@@ -372,9 +447,9 @@ async def _context(
         doc_text,
     )
     messages = [ChatMessage("system", system), *trim_history(history)]
-    messages[-1].images = images
+    messages[-1].images = pictures
     context_tokens = sum(estimate_tokens(m.content) for m in messages[:-1])
-    analysis = classify(prompt, context_tokens=context_tokens, image_count=len(images), document_count=doc_count)
+    analysis = classify(prompt, context_tokens=context_tokens, image_count=len(pictures), document_count=doc_count)
     meta = {"memories": [str(m.id) for m in memories], "document_sources": doc_sources, "web_sources": []}
     return messages, analysis, meta
 
@@ -456,10 +531,10 @@ async def stream_incognito(user: User, body: IncognitoIn) -> AsyncIterator[SseEv
     texts = [wrap_untrusted(t.get("name", "document"), t.get("text", "")[:60_000]) for t in body.texts]
     system = system_prompt("Documents joints :\n" + "\n".join(texts) if texts else "")
     history = trim_history([ChatMessage(t.role, t.content) for t in body.history])
-    images = [Image(i.mime, i.data_b64) for i in body.images]
-    messages = [ChatMessage("system", system), *history, ChatMessage("user", body.content, images=images)]
+    pictures = [Image(i.mime, i.data_b64) for i in body.images]
+    messages = [ChatMessage("system", system), *history, ChatMessage("user", body.content, images=pictures)]
     context_tokens = sum(estimate_tokens(m.content) for m in messages[:-1])
-    analysis = classify(body.content, context_tokens=context_tokens, image_count=len(images), document_count=len(texts))
+    analysis = classify(body.content, context_tokens=context_tokens, image_count=len(pictures), document_count=len(texts))
     ctx = llm.CallContext(
         user_id=user.id, privacy="incognito", strategy=Strategy(body.strategy), forced_model=body.forced_model,
         confirm_over_budget=body.confirm_over_budget, prefer_fast=body.operating_mode == "chat",
@@ -472,8 +547,10 @@ async def stream_incognito(user: User, body: IncognitoIn) -> AsyncIterator[SseEv
             kind = file_kind(name)
         except UnsupportedDocument:
             kind = "file"
+        if kind == "image" and not _image_mime(name, data):
+            kind = "file"
         return {
-            "id": str(uuid.uuid4()), "name": name, "kind": "file" if kind == "image" else kind, "size": len(data),
+            "id": str(uuid.uuid4()), "name": name, "kind": kind, "size": len(data),
             "data_b64": base64.b64encode(data).decode(),
         }  # fmt: skip
 

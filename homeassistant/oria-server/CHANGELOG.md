@@ -1,5 +1,10 @@
 # Versions
 
+## 0.3.0
+
+- ORIA dessine et retouche des images dans la conversation, avec la clé OpenRouter. Le prix est vérifié avant chaque image et compte dans le budget.
+- Choix du modèle d'images dans « Modèles IA ».
+
 ## 0.2.0
 
 - ORIA crée et joint de vrais fichiers : PDF, Word, Excel, PowerPoint, zip et formats texte. Ils se téléchargent depuis la conversation et la bibliothèque.

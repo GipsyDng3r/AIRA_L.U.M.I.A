@@ -40,6 +40,8 @@ class ToolContext:
     known_urls: set[str] = field(default_factory=set)
     # Hors mission : fichiers produits pendant la réponse, que la conversation joindra (nom, contenu, texte source).
     outbox: list[tuple[str, bytes, str]] | None = None
+    # Hors mission : crée une image (description, format, retouche de la précédente) et renvoie (contenu, extension).
+    painter: Callable[[str, str, bool], Awaitable[tuple[bytes, str]]] | None = None
 
     @property
     def workspace(self) -> Path:

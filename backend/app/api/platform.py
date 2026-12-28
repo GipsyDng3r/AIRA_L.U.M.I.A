@@ -49,6 +49,7 @@ from app.schemas.api import (
     PermissionIn,
     RouteIn,
 )  # fmt: skip
+from app.services import images
 from app.tools.base import DEFAULT_POLICY, user_policies
 from app.tools.mcp import all_tools, discover
 
@@ -138,6 +139,12 @@ async def list_models(user: CurrentUser, db: Db, include_unavailable: bool = Fal
         "local_ready": ollama_is_private() and any(m.is_local and m.available and m.enabled for m in rows),
         "age_minutes": await registry_age_minutes(db),
     }
+
+
+@router.get("/image-models", tags=["modèles"])
+async def image_models(_: CurrentUser) -> list[dict[str, Any]]:
+    """Modèles d'images proposés, avec leur prix estimé du moment."""
+    return await images.catalog()
 
 
 @router.post("/models/refresh", tags=["modèles"])

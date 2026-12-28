@@ -85,7 +85,7 @@ export function Shell() {
   useEffect(() => setSidebar(false), [pathname, setSidebar]);
   const inChat = pathname === "/" || pathname.startsWith("/c/");
   return (
-    <div className="flex h-full safe-top">
+    <div className="isolate flex h-full safe-top">
       <aside className="hidden w-68 shrink-0 p-3 pr-0 lg:block"><div className="panel h-full overflow-hidden rounded-2xl"><Sidebar /></div></aside>
       <Dialog.Root open={sidebarOpen} onOpenChange={setSidebar}>
         <Dialog.Portal>

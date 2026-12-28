@@ -12,6 +12,8 @@ export interface Live {
   routing: Routing | null;
   notes: string[];
   files: Attachment[];
+  /** Une image est en cours de création. */
+  painting: boolean;
   controller: AbortController;
   accepted: boolean;
 }
@@ -111,7 +113,7 @@ export const useChat = create<ChatState>((set, get) => {
   async function consume(id: string, path: string, body: unknown): Promise<{ text: string; meta: MessageMeta; files: Attachment[] } | null> {
     const controller = new AbortController();
     set({
-      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], controller, accepted: false } },
+      live: { ...get().live, [id]: { text: "", routing: null, notes: [], files: [], painting: false, controller, accepted: false } },
       failures: { ...get().failures, [id]: undefined },
     });
     let text = "";
@@ -120,10 +122,12 @@ export const useChat = create<ChatState>((set, get) => {
       const notes = get().live[id]?.notes ?? [];
       if (event === "file") {
         files = [...files.filter((f) => f.name !== (data as Attachment).name), data as Attachment];
-        patchLive(id, { files });
+        patchLive(id, { files, painting: false });
+      } else if (event === "painting") {
+        patchLive(id, { painting: true });
       } else if (event === "delta") {
         text += (data as { text: string }).text;
-        patchLive(id, { text });
+        patchLive(id, { text, painting: false });
       } else if (event === "routing") patchLive(id, { routing: data as Routing });
       else if (event === "memory")
         patchLive(id, { notes: [...notes, t("{n} souvenir(s) consulté(s)", { n: (data as { count: number }).count })] });

@@ -10,7 +10,6 @@ import sourcilsTristes from "@/assets/oria/sourcils-tristes.webp";
 import tete from "@/assets/oria/tete.webp";
 import yeuxClos from "@/assets/oria/yeux-clos.webp";
 import yeuxRieurs from "@/assets/oria/yeux-rieurs.webp";
-import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** Humeur d'ORIA. Décorative : le texte voisin dit toujours la même chose. */
@@ -65,7 +64,7 @@ export function Figure({ mood = "calme", talking, className }: { mood?: Mood; ta
 }
 
 /** ORIA sur l'accueil : elle salue en arrivant, sourit de temps en temps et rit quand on la touche. */
-export function Greeter({ className }: { className?: string }) {
+export function useGreeting() {
   const [mood, setMood] = useState<Mood>("calme");
   const [talking, setTalking] = useState(true);
   const timer = useRef<number>(undefined);
@@ -83,12 +82,16 @@ export function Greeter({ className }: { className?: string }) {
       window.clearTimeout(timer.current);
     };
   }, []);
-  return (
-    <button type="button" aria-label={t("Faire rire ORIA")} onClick={() => laugh(1600)} className={cn("relative block overflow-hidden rounded-3xl bg-[#14123a] shadow-[var(--glow)] ring-1 ring-white/15 transition-transform active:scale-[0.98]", className)}>
-      <Figure mood={mood} talking={talking} className="w-full" />
-    </button>
-  );
+  return { mood, talking, laugh: () => laugh(1600) };
 }
+
+/** Décor de l'accueil : ORIA en pleine page, dont le ciel se prolonge jusqu'aux bords de la fenêtre. */
+export const Scene = ({ mood, talking }: { mood: Mood; talking: boolean }) => (
+  <div aria-hidden className="oria-scene pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div className="oria-stage"><Figure mood={mood} talking={talking} className="w-full" /></div>
+    <div className="oria-dusk absolute inset-0" />
+  </div>
+);
 
 /** Le O d'ORIA : une planète avec sa mèche rebelle, et l'orbite de sa broche. */
 function Planet() {

@@ -285,7 +285,7 @@ async def get_image(document_id: uuid.UUID, user: CurrentUser, db: Db) -> FileRe
     d = await documents.get_document(db, user.id, document_id)
     if d.kind != "image":
         raise NotFound("Ce document n'est pas une image.")
-    return FileResponse(documents.image_path(user.id, d.id), media_type=d.mime, headers={"Cache-Control": "no-store"})
+    return FileResponse(documents.content_path(d), media_type=d.mime, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/documents/{document_id}/file", tags=["documents"])

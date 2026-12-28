@@ -137,12 +137,12 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
             if state.policy == "local_only":
                 constraints.local_only = True
             elif state.policy in ("block", "confirm") and not forced_local:
-                raise _budget_error(state)
+                raise budget_error(state)
     try:
         decision = select(models, analysis, ctx.strategy, constraints, ctx.forced_model)
     except NoModelAvailable as exc:
         if exc.code == "budget_insuffisant":
-            raise _budget_error(state) from exc
+            raise budget_error(state) from exc
         raise
     if constraints.max_cost is not None and not decision.model.is_local:
         cost = decision.estimated_cost
@@ -151,14 +151,14 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
                 try:
                     cheaper = select(models, analysis, ctx.strategy, constraints)
                 except NoModelAvailable as exc:
-                    raise _budget_error(state) from exc
+                    raise budget_error(state) from exc
                 cheaper.reasons.insert(0, f"Budget : « {decision.model.name} » remplacé par un modèle moins cher.")
                 return cheaper, models
-            raise _budget_error(state, unknown_price=cost is None)
+            raise budget_error(state, unknown_price=cost is None)
     return decision, models
 
 
-def _budget_error(state: billing.BudgetState, unknown_price: bool = False) -> BudgetBlocked:
+def budget_error(state: billing.BudgetState, unknown_price: bool = False) -> BudgetBlocked:
     scope = state.tightest()
     labels = {"monthly": "mensuel", "daily": "journalier", "conversation": "de la conversation",
               "mission": "de la mission"}  # fmt: skip
@@ -183,7 +183,7 @@ async def _reserve(ctx: CallContext, model: ModelInfo, analysis: Analysis, max_t
             if model.output_price:
                 max_tokens = min(max_tokens, int(left / model.output_price)) if left > 0 else 0
             if max_tokens < MIN_OUTPUT:
-                raise _budget_error(state)
+                raise budget_error(state)
         try:
             record = await billing.reserve(
                 db, user_id=ctx.user_id, model=model, input_tokens=analysis.input_tokens,
@@ -191,7 +191,7 @@ async def _reserve(ctx: CallContext, model: ModelInfo, analysis: Analysis, max_t
                 conversation_id=ctx.conversation_id, mission_id=ctx.mission_id, agent=ctx.agent, kind=ctx.kind,
             )  # fmt: skip
         except BudgetBlocked as exc:
-            raise _budget_error(state) from exc
+            raise budget_error(state) from exc
     return record, max_tokens
 
 

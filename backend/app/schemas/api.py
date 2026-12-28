@@ -63,6 +63,7 @@ class SettingsPatch(In):
     retention_days: int | None = Field(None, ge=0, le=3650)  # 0 : conservation illimitée
     notifications: bool | None = None
     prefer_onemin: bool | None = None  # utiliser les crédits 1minAI avant OpenRouter
+    image_model: str | None = Field(None, max_length=200)  # « auto » suit la stratégie de la conversation
 
 
 class ProjectIn(In):

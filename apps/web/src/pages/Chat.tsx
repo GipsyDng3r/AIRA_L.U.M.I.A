@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bot, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { Face, Greeter } from "@/components/Oria";
+import { Face, Scene, useGreeting } from "@/components/Oria";
 import { MenuButton } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Loading, Meter, Notice } from "@/components/ui/display";
@@ -20,13 +20,14 @@ import type { BudgetState, Conversation, ConversationDetail, Doc, Message, Missi
 import { cn } from "@/lib/utils";
 import { INCOGNITO, useChat, type Draft, type IncognitoFile } from "@/stores/chat";
 import { useSession } from "@/stores/session";
-import { toastError } from "@/stores/ui";
+import { setSystemBars } from "@/lib/platform";
+import { applyTheme, toastError, useUi } from "@/stores/ui";
 
 const ideas = [
+  { label: t("Dessiner une image"), start: t("Dessine") },
   { label: t("Créer un PDF"), start: t("Crée un PDF sur") },
   { label: t("Faire un tableau Excel"), start: t("Fais-moi un tableau Excel de") },
   { label: t("Résumer un document"), start: t("Résume ce document :") },
-  { label: t("Expliquer simplement"), start: t("Explique-moi simplement") },
 ];
 const incognitoMode = (mode: Draft["mode"]) => (mode === "chat" ? "chat" : "auto");
 
@@ -135,11 +136,27 @@ export function Chat() {
   useEffect(() => {
     if (pinned.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [messages.length, live?.text, live?.notes, failure, activeCount, key]);
+  // Une image agrandit la page une fois chargée : la fin de la conversation reste en vue.
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!content.current) return;
+    const observer = new ResizeObserver(() => pinned.current && scroller.current?.scrollTo({ top: scroller.current.scrollHeight }));
+    observer.observe(content.current);
+    return () => observer.disconnect();
+  }, []);
 
   const state = chat.budget ?? budget.data?.state;
   const tightest = state?.scopes.filter((x) => x.scope === "monthly" || x.scope === "daily" || id).toSorted((a, b) => b.percent - a.percent)[0];
   const memoryOn = config.privacy !== "incognito" && s.use_memory;
-  const empty = !messages.length && !live;
+  const home = !messages.length && !live && !(id && !c);
+  const greeting = useGreeting();
+  // L'accueil est une scène de nuit, quel que soit le thème : les icônes du système s'y accordent.
+  const theme = useUi((u) => u.theme);
+  useEffect(() => {
+    if (!home) return;
+    setSystemBars(false);
+    return () => applyTheme(theme);
+  }, [home, theme]);
 
   if (id && conversation.error)
     return (
@@ -149,7 +166,8 @@ export function Chat() {
     );
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cn("flex h-full flex-col", home && "dark text-foreground")}>
+      {home && <Scene mood={greeting.mood} talking={greeting.talking} />}
       <header className="flex min-h-16 items-center gap-2 px-3 sm:px-5">
         <MenuButton />
         <h1 className="min-w-0 flex-1 truncate font-medium">{c?.title ?? (isIncognito ? t("Session incognito") : t("Nouvelle conversation"))}</h1>
@@ -177,16 +195,18 @@ export function Chat() {
         }}
         className={cn("min-h-0 flex-1 overflow-y-auto")}
       >
-        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-7 px-4 py-6 sm:px-6">
+        <div ref={content} className="mx-auto flex min-h-full max-w-3xl flex-col gap-7 px-4 py-6 sm:px-6">
           {id && !c && <Loading />}
-          {empty && !(id && !c) && (
-            <div className="mt-auto flex flex-col-reverse sm:my-auto sm:grid sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-end sm:gap-x-6">
-              <div className="space-y-4 sm:self-center sm:pb-6">
-              <div className="text-center sm:text-left">
-                <h2 className="font-display text-3xl leading-tight sm:text-5xl"><span className="block bg-(image:--fill) bg-clip-text text-transparent dark:brightness-150">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
+          {home && (
+            <div className="flex flex-1 flex-col lg:justify-center">
+              {/* Clavier ouvert, il ne reste qu'elle et la saisie. Elle est dans le décor : cette zone transparente la rend sensible au toucher. */}
+              <button type="button" aria-label={t("Faire rire ORIA")} onClick={greeting.laugh} className="min-h-24 flex-1 rounded-3xl lg:absolute lg:top-20 lg:right-[6vw] lg:h-1/2 lg:w-[22vw]" />
+              <div className="space-y-4 lg:max-w-[62%]">
+              <div className="text-center lg:text-left max-lg:[@media(height<36rem)]:hidden">
+                <h2 className="font-display text-3xl leading-tight lg:text-6xl"><span className="block bg-(image:--fill) bg-clip-text text-transparent dark:brightness-150">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
               </div>
-              <ul className="flex flex-wrap justify-center gap-2 sm:justify-start">
-                {ideas.map((x) => <li key={x.label}><Button size="sm" variant="outline" className="font-normal" onClick={() => setPicked({ visit, text: x.start })}>{x.label}</Button></li>)}
+              <ul className="flex flex-wrap max-lg:[@media(height<36rem)]:hidden justify-center gap-2 lg:justify-start">
+                {ideas.map((x) => <li key={x.label}><Button size="sm" variant="outline" className="bg-solid/60 font-normal backdrop-blur-md" onClick={() => setPicked({ visit, text: x.start })}>{x.label}</Button></li>)}
               </ul>
               {models.data && !models.data.items.some((m) => m.enabled) && (
                 <Notice tone="warn" action={<Button size="sm" asChild><Link to="/modeles">{t("Configurer les modèles")}</Link></Button>}>
@@ -199,9 +219,6 @@ export function Chat() {
                 </Notice>
               )}
               {config.privacy === "local" && <Notice tone="good">{t("Tout reste sur ton serveur : aucun appel à OpenRouter ni à une autre API externe.")}</Notice>}
-              </div>
-              <div className="relative mx-auto mb-2 w-52 sm:mb-0 sm:w-60">
-                <Greeter className="w-full" />
               </div>
             </div>
           )}
