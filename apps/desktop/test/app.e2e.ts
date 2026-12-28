@@ -433,7 +433,6 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
-    console.log(tool, JSON.stringify(args), "→", (error ?? text)!.slice(0, 300));
     return error ?? text;
   };
   /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */

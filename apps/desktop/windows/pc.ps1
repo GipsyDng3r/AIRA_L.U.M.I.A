@@ -38,6 +38,21 @@ public static class Pc {
   [StructLayout(LayoutKind.Explicit)] struct Either { [FieldOffset(0)] public Key key; [FieldOffset(0)] public Mouse mouse; }
   [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public Either u; }
 
+  [StructLayout(LayoutKind.Sequential)] struct Gui { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Gui g);
+  /// Contrôle qui a le clavier dans cette fenêtre.
+  public static IntPtr Focus(IntPtr w) {
+    uint p; var g = new Gui { size = Marshal.SizeOf(typeof(Gui)) };
+    return GetGUIThreadInfo(GetWindowThreadProcessId(w, out p), ref g) ? g.focus : IntPtr.Zero;
+  }
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr w, int i);
+  /// Champ de texte ordinaire de Windows, que l'accessibilité présente parfois comme un simple cadre.
+  public static string Field(IntPtr f) {
+    if (!System.Text.RegularExpressions.Regex.IsMatch(Class(f), @"(^|\.)(edit|richedit\w*|scintilla)(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "";
+    if (Class(f).ToLowerInvariant() == "scintilla") return "field";
+    int style = GetWindowLong(f, -16);
+    return (style & 0x20) != 0 ? "password" : (style & 0x800) != 0 ? "readonly" : "field";
+  }
   public static string Title(IntPtr w) { var s = new StringBuilder(512); GetWindowText(w, s, 512); return s.ToString(); }
   public static string Class(IntPtr w) { var s = new StringBuilder(256); GetClassName(w, s, 256); return s.ToString(); }
   public static uint Pid(IntPtr w) { uint p; GetWindowThreadProcessId(w, out p); return p; }
@@ -103,9 +118,13 @@ if ($ask.do -eq 'type') {
   for ($i = 0; $i -lt 16; $i++) {
     Start-Sleep -Milliseconds 400
     if ([Pc]::GetForegroundWindow() -ne $w) { Refuse 'La fenêtre n''était plus devant : rien n''a été saisi.' }
+    $plain = [Pc]::Field([Pc]::Focus($w))
+    if ($plain -eq 'password') { Refuse 'C''est un champ de mot de passe : Aira n''y écrit jamais.' }
+    if ($plain -eq 'readonly') { Refuse 'Ce champ est en lecture seule : rien n''a été saisi.' }
     $seen = @()
     try { $seen += $auto::FocusedElement.Current } catch {}
-    if ($browser) { try { $seen += @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $has) | ForEach-Object { $_.Current }) } catch {} }
+    try { $seen += $auto::FromHandle([Pc]::Focus($w)).Current } catch {}
+    if ($i -gt 1) { try { $seen += @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $has) | ForEach-Object { $_.Current }) } catch {} }
     foreach ($now in $seen) {
       if ($now.IsPassword) { Refuse 'C''est un champ de mot de passe : Aira n''y écrit jamais.' }
       if ("$($now.Name) $($now.ClassName) $($now.AutomationId)" -match 'terminal|xterm|console') { Refuse 'C''est un terminal : Aira n''y écrit jamais.' }
@@ -113,9 +132,10 @@ if ($ask.do -eq 'type') {
     # Dans un navigateur, « Document » est la page entière : le champ réel n'est pas encore connu.
     $kinds = @($seen | ForEach-Object { $_.ControlType.ProgrammaticName })
     $kind = @($kinds | Where-Object { $_ -eq 'ControlType.Edit' -or (-not $browser -and $_ -eq 'ControlType.Document') })[0]
+    if ($plain) { $kind = $plain }
     if ($kind) { break }
   }
-  if (-not $kind) { Refuse "Aucun champ de texte n'est sélectionné dans cette fenêtre ($($kinds -join ', ')). L'utilisateur doit d'abord cliquer dedans." }
+  if (-not $kind) { Refuse "Aucun champ de texte n'est sélectionné dans cette fenêtre. L'utilisateur doit d'abord cliquer dedans." }
 
   $text = [string]$ask.text
   if ($text.Length -le 200 -and $text -notmatch "[`n`t]") {
