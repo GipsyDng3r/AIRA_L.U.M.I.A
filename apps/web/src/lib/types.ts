@@ -46,6 +46,8 @@ export interface MessageMeta {
   output_tokens?: number;
   attempts?: { model: string; reason: string | null; cost_usd: number | null; wait_ms?: number | null; ms?: number }[];
   /** Temps mesurés par le serveur, depuis la réception de la question. */
+  /** Mission proposée par Aira. `mission_id` apparaît une fois qu'elle est lancée. */
+  proposal?: { title: string; steps: string[]; mission_id?: string };
   timing?: { prepare_ms: number; first_ms: number | null; tools_ms: number; total_ms: number };
   finish_reason?: string;
   suggestion?: { id: string; name: string } | null;

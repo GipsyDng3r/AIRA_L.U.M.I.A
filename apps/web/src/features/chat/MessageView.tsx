@@ -183,7 +183,7 @@ export const Spoken = ({ mood, talking, className, children, ...props }: { mood:
   </article>
 );
 
-export function MessageView({ message: m, onRetry }: { message: Message; onRetry?: () => void }) {
+export function MessageView({ message: m, onRetry, onAnswer }: { message: Message; onRetry?: () => void; onAnswer?: (text: string) => void }) {
   if (m.role === "user")
     return (
       <article aria-label={t("Ta question")} className="flex flex-col items-end gap-2">
@@ -201,6 +201,12 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
     <Spoken mood={m.status === "error" ? "desolee" : "calme"} aria-label={t("Réponse")}>
       {m.content && <Markdown>{m.content}</Markdown>}
       <CreatedFiles files={m.attachments} />
+      {onAnswer && m.meta.proposal && !m.meta.proposal.mission_id && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => onAnswer(t("Lance la mission"))}>{t("Lancer la mission")}</Button>
+          <Button size="sm" variant="outline" onClick={() => onAnswer(t("Non, réponds directement"))}>{t("Répondre directement")}</Button>
+        </div>
+      )}
       {m.status === "interrupted" && <Badge tone="warn" className="mt-2">{t("Réponse interrompue")}</Badge>}
       {m.status === "error" && m.meta.error && <p className="mt-2 text-sm text-danger">{m.meta.error}</p>}
       {web.length > 0 && (

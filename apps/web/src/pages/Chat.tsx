@@ -255,7 +255,7 @@ export function Chat() {
           {messages.map((m, i) => (
             <Fragment key={m.id}>
             {i > 0 && i === recentFrom && <SummaryMark text={c!.summary!} />}
-            <MessageView message={m} onRetry={i === messages.length - 1 && m.role === "assistant" && !live && !m.meta.mission_id ? () => void chat.retry(key) : undefined} />
+            <MessageView message={m} onRetry={i === messages.length - 1 && m.role === "assistant" && !live && !m.meta.mission_id ? () => void chat.retry(key) : undefined} onAnswer={id && i === messages.length - 1 && !live ? (text) => void chat.send(id, text) : undefined} />
             </Fragment>
           ))}
           {live && <LiveView live={live} />}

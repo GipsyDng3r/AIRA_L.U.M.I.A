@@ -122,6 +122,30 @@ IMAGE_REMINDER = (
     "[Rappel du système] Aucune image n'a été créée : l'annoncer ne suffit pas. Si l'utilisateur en attend une, appelle "
     "image_create maintenant, sans rien écrire. Sinon, réponds seulement « rien »."
 )
+# Une grosse demande peut mériter une équipe d'agents. L'outil n'accompagne que les messages où c'est plausible.
+MISSION_REQUEST = re.compile(r"\b(missions?|agents?)\b", re.I)
+MISSION_HINT = re.compile(
+    r"\b([ée]tude|dossier|enqu[êe]te|audit|benchmark|comparatif|comparaison|business plan|cahier des charges|"
+    r"plan (complet|d[ée]taill[ée]|d.action)|projet|rapport|analyse (compl[èe]te|d[ée]taill[ée]e|approfondie)|de a à z|"
+    r"en d[ée]tail|approfondi\w*|exhausti\w*)\b",
+    re.I,
+)
+MISSION_PROMPT = (
+    "Si la demande est trop grosse pour une seule bonne réponse (plusieurs recherches à recouper, un livrable long, un "
+    "travail en plusieurs étapes), ou si l'utilisateur demande une mission ou des agents, appelle mission_propose au lieu "
+    "de répondre. La proposition s'affiche seule. Dans tous les autres cas, réponds directement. Ne dis jamais qu'une "
+    "mission ou des agents sont lancés : seul l'utilisateur peut le décider."
+)
+# Accord donné par écrit, à la voix ou par le bouton. Le message entier doit être un accord : « oui mais… » n'en est pas un.
+_FILLER = r"(?:aira|merci|stp|svp|s.il te pla[îi]t|la mission|la|une mission|l'équipe|les agents|alors|bien|sûr|maintenant)"
+_ASSENT = (
+    r"(?:oui|ouais|ouep|ouaip|yes|yep|ok|okay|d.accord|vas[- ]y|allez|go|lance|lancer|lance[- ](?:l[ae]s?|toi)|fais[- ]le|"
+    r"je veux bien|tu peux(?: y aller| la lancer)?|"
+    r"c.est parti|je valide|volontiers|carr[ée]ment|👍)"
+)
+MISSION_ACCEPT = re.compile(
+    rf"[\s,.!]*(?:{_FILLER}[\s,.!]+)*{_ASSENT}(?:[\s,.!]+(?:{_FILLER}|{_ASSENT}))*[\s,.!]*", re.I
+)
 PC_ROUNDS = 16  # ranger un dossier demande plus d'allers-retours
 MAX_ROUNDS = 8  # appels au modèle pour une même réponse, recherches et création de fichiers comprises
 WEB_TOOLS = {"weather": {}, "web_search": {"query": "a"}, "web_fetch": {"url": "https://a.fr"}}
@@ -281,6 +305,7 @@ class Reply:
     prepared_ms: int = 0  # mémoire, documents, historique
     first_ms: int | None = None  # premier mot affiché
     tools_ms: int = 0
+    proposal: dict[str, Any] | None = None  # mission proposée, en attente d'un accord
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def elapsed(self) -> int:
@@ -290,10 +315,20 @@ class Reply:
         return {
             "routing": last.decision.public(), **(self.cost or last.cost).public(), "attempts": self.attempts,
             "finish_reason": last.finish_reason, "suggestion": last.suggestion,
-            "web_sources": self.sources,
+            "web_sources": self.sources, **({"proposal": self.proposal} if self.proposal else {}),
             "timing": {"prepare_ms": self.prepared_ms, "first_ms": self.first_ms, "tools_ms": self.tools_ms,
                        "total_ms": self.elapsed()},
         }  # fmt: skip
+
+
+def _present(proposal: dict[str, Any]) -> str:
+    """Écrite en toutes lettres : elle se lit aussi dans le compagnon et à voix haute."""
+    steps = "\n".join(f"{i}. {s}" for i, s in enumerate(proposal["steps"], 1))
+    return (
+        f"Je te propose d'en faire une mission : **{proposal['title']}**.\n\n{steps}\n\n"
+        "Mes agents s'en chargent et je te rends un rapport. Cela consomme plus de crédits qu'une réponse simple. "
+        "Je la lance ?"
+    )
 
 
 def wrap_name(name: str) -> str:
@@ -321,6 +356,7 @@ async def _converse(
     ctx: llm.CallContext, messages: list[ChatMessage], analysis: Any, prompt: str, reply: Reply,
     keep: Callable[[str, bytes, str], Awaitable[dict[str, Any]]],
     last_image: Callable[[], Awaitable[Image | None]] | None = None, device: DeviceIn | None = None,
+    may_propose: bool = False,
 ) -> AsyncIterator[SseEvent | llm.Result]:  # fmt: skip
     """Mène la réponse à son terme. `keep` conserve ou transmet chaque fichier créé, selon la confidentialité."""
     outbox: list[tuple[str, bytes, str]] = []
@@ -408,6 +444,11 @@ async def _converse(
         and offer("image_create", {"prompt": "a", "title": "a"}, IMAGE_PROMPT)
         and bool(IMAGE_REQUEST.search(prompt))
     )
+    asked = bool(MISSION_REQUEST.search(prompt) or MISSION_HINT.search(prompt))
+    big = asked or analysis.complexity >= 0.7 or len(prompt) > 600
+    team = may_propose and big and not (app or drawing or on_pc) and offer(
+        "mission_propose", {"title": "a", "objective": "a", "steps": ["a", "b"]}, MISSION_PROMPT
+    )
     if drawing and ctx.forced_model and not await llm.can_use_tools(ctx.forced_model):
         ctx = replace(ctx, forced_model=None)  # ce modèle ne peut pas dessiner : un autre s'en charge, pour cette réponse
     if wanted and APP_REQUEST.search(prompt):
@@ -415,7 +456,8 @@ async def _converse(
     if wanted:
         analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
-    optional = not (wanted or drawing or lookup or on_pc) or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    needed = wanted or drawing or lookup or on_pc or (team and asked)
+    optional = not needed or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
     reply.prepared_ms = reply.elapsed()
     lookups = 0
     reminded: llm.Result | None = None  # réponse qui annonçait une image sans l'avoir créée
@@ -506,6 +548,13 @@ async def _converse(
                 output = "ACTION REFUSÉE : cet outil n'existe pas ou ne t'est pas accessible."
             reply.tools_ms += int((time.monotonic() - called) * 1000)
             messages.append(ChatMessage("tool", output, tool_call_id=call.id, tool_name=call.name))
+            if tool_ctx.proposal:
+                reply.proposal = tool_ctx.proposal
+                text = ("\n\n" if reply.text else "") + _present(reply.proposal)
+                reply.text += text
+                yield "delta", {"text": text}
+                yield result
+                return
         for name, data, source in outbox[sent:]:
             shown = await keep(name, data, source)
             reply.files.append({k: v for k, v in shown.items() if k != "data_b64"})
@@ -541,14 +590,24 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         await db.commit()
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
-        if conv.operating_mode in ("agent", "mission"):
+        offer = await _pending_proposal(db, conv.id, question)
+        agreed = len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
+        proposal = offer.meta["proposal"] if offer and agreed else None
+        if proposal or conv.operating_mode in ("agent", "mission"):
+            title, wish, mode = " ".join(body.content.split())[:120], body.content, conv.operating_mode
+            if proposal:
+                title, wish, mode = proposal["title"], proposal["objective"], "mission"
             mission = Mission(
                 id=uuid.uuid4(), user_id=user.id, conversation_id=conv.id, project_id=conv.project_id,
-                title=" ".join(body.content.split())[:120], objective=await _objective(db, conv, body.content),
-                mode=conv.operating_mode, privacy_mode=conv.privacy_mode, strategy=conv.strategy,
-                forced_model=conv.forced_model, require_plan_approval=conv.operating_mode == "mission",
+                title=title, objective=await _objective(db, conv, wish),
+                mode=mode, privacy_mode=conv.privacy_mode, strategy=conv.strategy,
+                forced_model=conv.forced_model, 
+                # Les étapes viennent d'être acceptées : ne pas redemander un accord sur le plan.
+                require_plan_approval=mode == "mission" and not proposal,
             )  # fmt: skip
             db.add(mission)
+            if offer and proposal:  # un second « oui » ne relance rien
+                offer.meta = {**offer.meta, "proposal": {**proposal, "mission_id": str(mission.id)}}
             await db.commit()
             await enqueue("mission", id=mission.id)
             yield "mission", {"id": str(mission.id), "mode": mission.mode}
@@ -588,7 +647,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             doc = (await db.execute(q.order_by(Document.created_at.desc()).limit(1))).scalar_one_or_none()
         return await _load_image(doc) if doc else None
 
-    replying = _converse(ctx, messages, analysis, body.content, reply, keep, last_image, body.device)
+    replying = _converse(ctx, messages, analysis, body.content, reply, keep, last_image, body.device,
+                          may_propose=conv.operating_mode == "auto" and offer is None)  # fmt: skip
     try:
         async with aclosing(replying) as events:  # type: ignore[type-var]
             async for ev in events:
@@ -638,6 +698,14 @@ async def _attach(db: AsyncSession, user_id: uuid.UUID, conv: Conversation, ids:
     for d in docs:
         d.conversation_id = d.conversation_id or conv.id
     return docs
+
+
+async def _pending_proposal(db: AsyncSession, conversation_id: uuid.UUID, question: Message) -> Message | None:
+    """Mission proposée dans la réponse juste avant cette question, et pas encore lancée."""
+    q = select(Message).where(Message.conversation_id == conversation_id, Message.id != question.id)
+    last = (await db.execute(q.order_by(Message.created_at.desc()).limit(1))).scalar_one_or_none()
+    proposal = last.meta.get("proposal") if last and last.role == "assistant" else None
+    return last if proposal and not proposal.get("mission_id") else None
 
 
 async def _objective(db: AsyncSession, conv: Conversation, content: str) -> str:
