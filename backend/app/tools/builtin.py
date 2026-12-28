@@ -22,6 +22,7 @@ from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
 from app.providers.registry import http_client
 from app.tools.base import Risk, ToolContext, ToolSpec
+from app.tools.device import device_call
 from app.tools.net import safe_get
 from app.tools.weather import weather
 
@@ -412,6 +413,60 @@ MAX_FILES = 10
 MAX_IMAGES = 4
 IMAGE_FORMATS = ["1:1", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"]
 ENCODING = {"type": "string", "enum": ["text", "base64"], "description": "base64 pour un contenu binaire"}
+PC_PATH = string("Chemin donné par le PC, qui commence par le nom du dossier autorisé : Documents/Factures/mai.pdf", 1000)
+PC_CONSENT = "Dans les dossiers autorisés. Ton accord est demandé sur le PC à chaque fois."
+
+
+def pc_tool(
+    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str
+) -> ToolSpec:
+    """Risque « low » : le contrôle et l'accord ont lieu sur le PC, là où l'utilisateur voit ce qui va changer."""
+    return ToolSpec(
+        name, label, description, parameters, [permission], "low", device_call, conditions, agents=frozenset({"assistant"})
+    )
+
+
+PC_TOOLS: dict[str, ToolSpec] = {
+    t.name: t
+    for t in [
+        pc_tool(
+            "pc_access", "PC : accès à un dossier", "Demande à l'utilisateur d'autoriser un dossier de son PC.",
+            schema(["folder", "reason"], folder=string("Dossier souhaité, par exemple Documents ou Téléchargements", 120),
+                   reason=string("Pourquoi, en une phrase courte adressée à l'utilisateur", 300)),
+            "pc:demander", "Tu choisis toi-même le dossier sur ton PC.",
+        ),
+        pc_tool(
+            "pc_search", "PC : recherche de fichiers", "Cherche des fichiers du PC par leur nom et leur texte.",
+            schema(["query"], query=string("Mots à trouver, tous exigés", 200),
+                   folder={"type": "string", "maxLength": 1000, "description": "Dossier où chercher, sinon tous"}),
+            "pc:lire", "Dans les dossiers autorisés, hors fichiers sensibles.",
+        ),
+        pc_tool(
+            "pc_list", "PC : contenu d'un dossier", "Liste un dossier autorisé du PC.", schema(["path"], path=PC_PATH),
+            "pc:lire", "Dans les dossiers autorisés, hors fichiers sensibles.",
+        ),
+        pc_tool(
+            "pc_read", "PC : lecture d'un fichier", "Lit un fichier du PC : texte, PDF, Word, Excel ou PowerPoint.",
+            schema(["path"], path=PC_PATH, start={"type": "integer", "minimum": 0, "description": "Caractère de départ"}),
+            "pc:lire", "Dans les dossiers autorisés, hors fichiers sensibles. Le texte lu est envoyé au modèle.",
+        ),
+        pc_tool(
+            "pc_write", "PC : écriture d'un fichier", "Crée un fichier texte sur le PC, ou remplace tout son contenu.",
+            schema(["path", "content"], path=PC_PATH, content={"type": "string", "maxLength": 200_000}),
+            "pc:ecrire", PC_CONSENT,
+        ),
+        pc_tool(
+            "pc_move", "PC : déplacement d'un fichier", "Déplace ou renomme un fichier ou un dossier du PC.",
+            schema(["path", "to"], path=PC_PATH, to=string("Nouveau chemin complet, nom compris", 1000)),
+            "pc:ecrire", PC_CONSENT,
+        ),
+        pc_tool(
+            "pc_delete", "PC : mise à la corbeille", "Met un fichier ou un dossier du PC à la corbeille.",
+            schema(["path"], path=PC_PATH), "pc:supprimer", PC_CONSENT,
+        ),
+    ]
+}
+
 BUILTIN: dict[str, ToolSpec] = {
     t.name: t
     for t in [
@@ -535,5 +590,6 @@ BUILTIN: dict[str, ToolSpec] = {
             ["email:envoyer"], "high", email_send, "Validation obligatoire.", True, False,
             frozenset({DEV, ANALYST}), smtp_unavailable,
         ),
+        *PC_TOOLS.values(),
     ]
 }  # fmt: skip

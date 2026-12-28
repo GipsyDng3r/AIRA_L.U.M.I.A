@@ -1,0 +1,154 @@
+/** Demandes d'ORIA sur les fichiers du PC : contrôle, accord affiché, journal et coupure. */
+import { app, dialog, shell, type BrowserWindow } from "electron";
+import { basename, sep } from "node:path";
+import type { Demand, Folder, JournalEntry } from "../shared/types";
+import { checkFolder, list, planDelete, planMove, planWrite, read, Refused, search, type Change } from "./files";
+import { store, stored } from "./store";
+
+export interface DeviceAnswer {
+  text?: string;
+  error?: string;
+  name?: string;
+  data_b64?: string;
+}
+interface Host {
+  changed: (patch: { folders?: Folder[]; journal?: JournalEntry[]; demand?: Demand | null }) => void;
+  /** Une demande s'affiche : la bulle doit être visible. */
+  asked: () => void;
+  window: () => BrowserWindow;
+  enabled: () => boolean;
+}
+let host: Host;
+export const setupDevice = (h: Host) => void (host = h);
+
+let waiting: { demand: Demand; settle: (accepted: boolean) => void } | null = null;
+
+function log(action: string, path: string, ok = true): void {
+  const journal = [{ at: new Date().toISOString(), action, path, ok }, ...stored().journal].slice(0, 200);
+  store({ journal });
+  host.changed({ journal });
+}
+export function clearJournal(): void {
+  store({ journal: [] });
+  host.changed({ journal: [] });
+}
+
+/** Affiche une demande et attend le clic. L'arrêt de la réponse, ou la coupure de l'accès, vaut refus. */
+async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boolean> {
+  waiting?.settle(false);
+  const shown = { ...demand, id: crypto.randomUUID() };
+  try {
+    return await new Promise<boolean>((done) => {
+      waiting = { demand: shown, settle: done };
+      signal.addEventListener("abort", () => done(false), { once: true });
+      if (signal.aborted) return done(false);
+      host.changed({ demand: shown });
+      host.asked();
+    });
+  } finally {
+    if (waiting?.demand.id === shown.id) {
+      waiting = null;
+      host.changed({ demand: null });
+    }
+  }
+}
+
+/** Le numéro évite qu'un clic parti sur une demande en valide une autre, arrivée entre-temps. */
+export function settle(id: string, accepted: boolean): void {
+  if (waiting?.demand.id === id) waiting.settle(accepted);
+}
+export const cut = () => waiting?.settle(false);
+
+// --- Dossiers autorisés ------------------------------------------------------
+
+const usual: [RegExp, Parameters<typeof app.getPath>[0]][] = [
+  [/t[ée]l[ée]charg|download/i, "downloads"], [/bureau|desktop/i, "desktop"], [/image|photo|picture/i, "pictures"],
+  [/musique|music/i, "music"], [/vid[ée]o/i, "videos"],
+];
+
+/** Ouvre le sélecteur de Windows. Null si l'utilisateur renonce. */
+export async function addFolder(hint = ""): Promise<Folder | null> {
+  const start = usual.find(([r]) => r.test(hint))?.[1] ?? "documents";
+  const { filePaths } = await dialog.showOpenDialog(host.window(), {
+    title: "Choisis le dossier qu'ORIA pourra ouvrir", buttonLabel: "Autoriser ce dossier", defaultPath: app.getPath(start), properties: ["openDirectory"],
+  });
+  if (!filePaths[0]) return null;
+  const env = process.env;
+  const closed = [env.SystemRoot, env.ProgramFiles, env["ProgramFiles(x86)"], env.ProgramData, env.APPDATA, env.LOCALAPPDATA, app.getPath("userData")];
+  const path = await checkFolder(filePaths[0], { home: app.getPath("home"), closed: closed.filter((p) => p !== undefined) });
+  const { folders } = stored();
+  const known = folders.find((f) => f.path === path);
+  if (known) return known;
+  // Le nom sert de racine aux chemins d'ORIA : il est unique et sans caractère qui prêterait à confusion.
+  const base = (basename(path) || path.split(sep).at(-1) || "Dossier").replace(/[^\p{L}\p{N} .()&'+_-]/gu, " ").trim().slice(0, 70) || "Dossier";
+  let name = base;
+  for (let i = 2; folders.some((f) => f.name.toLowerCase() === name.toLowerCase()); i++) name = `${base} (${i})`;
+  const folder = { name, path };
+  store({ folders: [...folders, folder] });
+  host.changed({ folders: stored().folders as Folder[] });
+  log("Dossier autorisé", name);
+  return folder;
+}
+
+export function removeFolder(name: string): void {
+  if (!stored().folders.some((f) => f.name === name)) return;
+  store({ folders: stored().folders.filter((f) => f.name !== name) });
+  host.changed({ folders: stored().folders as Folder[] });
+  log("Dossier retiré", name);
+}
+
+// --- Demandes du serveur -----------------------------------------------------
+
+const field = (args: Record<string, unknown>, name: string, max = 1000): string => {
+  const value = args[name];
+  if (typeof value !== "string" || value.length > max) throw new Refused("Demande incomplète.");
+  return value;
+};
+
+export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille" }[tool];
+  const subject = String(args.path ?? args.query ?? args.folder ?? "").slice(0, 300);
+  // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
+  const open = () => {
+    if (!host.enabled()) throw new Refused("L'utilisateur a coupé l'accès à ses fichiers.");
+    if (signal.aborted) throw new Refused("Demande annulée.");
+    return stored().folders;
+  };
+  try {
+    if (!label) throw new Refused("Cette action n'existe pas dans cette version du compagnon.");
+    open();
+    if (tool === "pc_access") {
+      const accepted = await ask({ kind: "access", path: field(args, "folder", 120), detail: field(args, "reason", 300) }, signal);
+      if (!accepted) throw new Refused("L'utilisateur a refusé.");
+      open();
+      const folder = await addFolder(field(args, "folder", 120));
+      return folder ? { text: `Dossier autorisé : ${folder.name}` } : { error: "L'utilisateur n'a choisi aucun dossier." };
+    }
+    if (tool === "pc_list" || tool === "pc_search") {
+      const text = tool === "pc_list" ? await list(open(), field(args, "path"))
+        : await search(open(), field(args, "query", 200), typeof args.folder === "string" && args.folder ? args.folder : undefined);
+      open();
+      log(label, subject);
+      return { text: text.slice(0, 60_000) };
+    }
+    if (tool === "pc_read") {
+      const { name, data, shown } = await read(open(), field(args, "path"));
+      open();
+      log(label, shown);
+      return { name, data_b64: data.toString("base64") };
+    }
+    const trash = (path: string) => shell.trashItem(path);
+    const change: Change = tool === "pc_write" ? await planWrite(open(), field(args, "path"), field(args, "content", 200_000), trash)
+      : tool === "pc_move" ? await planMove(open(), field(args, "path"), field(args, "to")) : await planDelete(open(), field(args, "path"), trash);
+    const { apply, ...demand } = change;
+    if (!(await ask(demand, signal))) throw new Refused("L'utilisateur a refusé.");
+    open();
+    const text = await apply();
+    log(label, change.to ? `${change.path} vers ${change.to}` : change.path);
+    return { text };
+  } catch (e) {
+    if (label) log(label, subject, false);
+    // Un message du système pourrait contenir l'emplacement réel, donc le nom du compte Windows.
+    return { error: e instanceof Refused ? e.message : "Le PC n'a pas pu faire cette action." };
+  }
+}

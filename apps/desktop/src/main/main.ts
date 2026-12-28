@@ -5,6 +5,7 @@ import * as companion from "./companion";
 import { isHush } from "../shared/wake";
 import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
+import { addFolder, clearJournal, cut, removeFolder, settle, setupDevice } from "./device";
 import { clean, store, stored } from "./store";
 
 const SITE = "https://gipsydng3r.github.io/ORIA/";
@@ -70,6 +71,20 @@ function ready(): void {
 
   setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
+  });
+  setupDevice({
+    changed: (patch) => companion.update(patch),
+    asked: () => {
+      companion.update({ view: "chat" });
+      if (!chat.isVisible()) {
+        placeChat();
+        chat.showInactive();
+      }
+      toAvatar({ type: "alert", on: true });
+      if (companion.state.settings.voice) speak("J'ai besoin de ton accord.");
+    },
+    window: () => chat,
+    enabled: () => companion.state.settings.files,
   });
   setupListener({
     changed: (ear) => companion.update({ ear }),
@@ -325,6 +340,7 @@ function change(patch: Partial<Settings>): void {
     companion.update({});
   }
   if (!settings.voice) hush();
+  if (!settings.files) cut();
   if (settings.listen !== before.listen) void setListening(settings.listen);
   if (settings.outfit !== before.outfit || settings.city !== before.city) void companion.dress();
   if (settings.autostart !== before.autostart && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
@@ -338,6 +354,7 @@ function menu(): Menu {
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
     { label: "Écouter « Dis ORIA »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
+    { label: "Accès aux fichiers du PC", type: "checkbox", checked: settings.files, click: () => change({ files: !settings.files }) },
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
     })) },
@@ -383,6 +400,13 @@ const calls: Calls = {
   download: (file) => companion.download(file, chat),
   picture: (id) => companion.picture(text(id, 100)) as unknown as string,
   decide: (id, approve) => companion.decide(text(id, 100), approve === true),
+  settle: (id, accepted) => {
+    toAvatar({ type: "alert", on: false });
+    settle(text(id, 100), accepted === true);
+  },
+  addFolder: async () => void (await addFolder()),
+  removeFolder: (name) => removeFolder(text(name, 200)),
+  clearJournal: () => clearJournal(),
   settings: (patch) => change(patch),
   view: (view) => {
     if (["chat", "missions", "settings"].includes(view)) companion.update({ view });

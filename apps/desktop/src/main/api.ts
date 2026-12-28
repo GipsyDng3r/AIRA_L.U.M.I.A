@@ -55,6 +55,17 @@ export async function setServer(input: string): Promise<void> {
   }
 }
 
+/** Ce que ce serveur sait faire. Un serveur plus ancien n'annonce rien. */
+export async function hasFeature(name: string): Promise<boolean> {
+  try {
+    const r = await net.fetch(`${stored().server}/health`, { signal: AbortSignal.timeout(8000) });
+    const { features } = (await r.json()) as { features?: unknown };
+    return Array.isArray(features) && features.includes(name);
+  } catch {
+    return false;
+  }
+}
+
 export function forgetSession(): void {
   accessToken = null;
   setRefreshToken(null);
@@ -137,6 +148,9 @@ async function authorized(path: string, init: RequestInit = {}): Promise<Respons
 export const api = {
   get: async <T>(path: string) => (await (await authorized(path)).json()) as T,
   post: async <T>(path: string, body: unknown) => (await (await authorized(path, json("POST", body))).json()) as T,
+  patch: async <T>(path: string, body: unknown) => (await (await authorized(path, json("PATCH", body))).json()) as T,
+  /** Pour une réponse vide. */
+  tell: async (path: string, body: unknown) => void (await authorized(path, json("POST", body))),
   bytes: async (path: string) => {
     const r = await authorized(path);
     return { type: r.headers.get("content-type") ?? "", data: Buffer.from(await r.arrayBuffer()) };

@@ -11,6 +11,9 @@ export async function startServer() {
   const documents: { id: string; name: string; kind: string }[] = [];
   const mission = { id: "m1", title: "Comparer trois aspirateurs", status: "running", report: "", error: "", created_at: "" };
   const fail = { next: "" };
+  /** Actions demandées au PC pendant la prochaine réponse, et ce qu'il en dit. */
+  const device: { calls: [string, Record<string, unknown>][]; answers: Record<string, string>[] } = { calls: [], answers: [] };
+  let answered = () => {};
   const read = async (r: IncomingMessage) => {
     const parts: Buffer[] = [];
     for await (const c of r) parts.push(c as Buffer);
@@ -22,7 +25,7 @@ export async function startServer() {
     seen.push({ method: req.method!, path, body });
     const json = (value: unknown, status = 200) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     const session = () => json({ access_token: "acces", refresh_token: `r${++refresh}`, user });
-    if (path === "/health") return json({ status: "ok" });
+    if (path === "/health") return json({ status: "ok", features: ["device"] });
     if (path === "/auth/login") return JSON.parse(body).password === "motdepasse1" ? session() : json({ error: { code: "identifiants_invalides", message: "Adresse ou mot de passe incorrect.", details: {} } }, 401);
     if (path === "/auth/refresh") return JSON.parse(body).refresh_token === `r${refresh}` ? session() : json({ error: { code: "x", message: "x" } }, 401);
     if (req.headers.authorization !== "Bearer acces") return json({ error: { code: "x", message: "x" } }, 401);
@@ -36,6 +39,11 @@ export async function startServer() {
     if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
     if (path === "/missions") return json([mission]);
     if (path === "/approvals") return json([]);
+    if (path.startsWith("/device/")) {
+      device.answers.push(JSON.parse(body));
+      answered();
+      return void res.writeHead(204).end();
+    }
     if (path === "/conversations/c1/messages") {
       const { content, document_ids = [], retry } = JSON.parse(body);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -45,6 +53,11 @@ export async function startServer() {
       await new Promise((r) => setTimeout(r, 700));
       send("search", { query: "idées soirée" });
       await new Promise((r) => setTimeout(r, 1500));
+      for (const [tool, args] of device.calls.splice(0)) {
+        const reply = new Promise<void>((done) => (answered = done));
+        send("device", { id: `r${device.answers.length}`, tool, args });
+        await reply;
+      }
       if (fail.next) {
         send("error", { code: fail.next, message: "Limite de budget atteinte." });
         fail.next = "";
@@ -62,5 +75,5 @@ export async function startServer() {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, close: () => { server.closeAllConnections(); server.close(); } };
+  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, device, close: () => { server.closeAllConnections(); server.close(); } };
 }

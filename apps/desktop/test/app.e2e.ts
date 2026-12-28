@@ -3,8 +3,8 @@
  * ORIA_EXE : application installée à essayer, à la place du dossier de développement.
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { OfflineTts, writeWave } from "sherpa-onnx-node";
 import { _electron, type ElectronApplication, type Page } from "playwright";
@@ -244,6 +244,68 @@ it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la
   await expect.poll(async () => (await drawn("sortie"))[0], { timeout: 6000 }).toBeLessThan(0.5);
   await choose("Sortir du bord");
   await expect.poll(async () => (await drawn("libre"))[1], { timeout: 6000 }).toBeLessThan(0.97);
+}, 60_000);
+
+it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () => {
+  const folder = mkdtempSync(join(homedir(), "oria-essai-"));
+  const notes = join(folder, "été.txt");
+  writeFileSync(notes, "Ancien texte");
+  writeFileSync(join(folder, "mots de passe.txt"), "1234");
+  const name = folder.split(/[\\/]/).at(-1)!;
+  try {
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await app.evaluate(({ dialog }, path) => void (dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as unknown as typeof dialog.showOpenDialog), folder);
+    server.device.calls = [
+      ["pc_list", { path: "Documents" }],
+      ["pc_access", { folder: "Documents", reason: "Pour retrouver tes notes." }],
+      ["pc_read", { path: `${name}/été.txt` }],
+      ["pc_read", { path: `${name}/mots de passe.txt` }],
+      ["pc_write", { path: `${name}/été.txt`, content: "Nouveau texte" }],
+      ["pc_delete", { path: `${name}/été.txt` }],
+    ];
+    await chat.getByRole("textbox", { name: "Message" }).fill("Range mes notes");
+    await chat.keyboard.press("Enter");
+    const card = chat.getByRole("alertdialog");
+    await card.getByText("Pour retrouver tes notes.").waitFor();
+    await card.getByRole("button", { name: "Choisir le dossier" }).click();
+    await card.getByText("Nouveau texte").waitFor();
+    await chat.screenshot({ path: join(shots, "accord.png"), omitBackground: true });
+    expect(readFileSync(notes, "utf8")).toBe("Ancien texte");
+    await card.getByRole("button", { name: "Autoriser" }).click();
+    await card.getByText("Le fichier ira dans la corbeille").waitFor();
+    expect(readFileSync(notes, "utf8")).toBe("Nouveau texte");
+    await card.getByRole("button", { name: "Refuser" }).click();
+    await expect.poll(() => server.device.answers.length).toBe(6);
+    const [listed, access, read, secret, written, deleted] = server.device.answers;
+    expect(listed!.error).toContain("Aucun dossier autorisé");
+    expect(access!.text).toContain(name);
+    expect(Buffer.from(read!.data_b64!, "base64").toString()).toBe("Ancien texte");
+    expect(secret!.error).toContain("protégé");
+    expect(written!.text).toContain("Écrit");
+    expect(deleted!.error).toContain("refusé");
+    expect(existsSync(notes)).toBe(true);
+    await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+
+    // Coupé d'un geste, l'accès est refusé sans rien afficher.
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+    await chat.getByText("Ce qu'ORIA a ouvert ou changé").click();
+    await chat.getByText("Lecture refusée").waitFor();
+    await chat.getByText("Ce qu'ORIA a ouvert ou changé").scrollIntoViewIfNeeded();
+    await chat.screenshot({ path: join(shots, "fichiers.png"), omitBackground: true });
+    await chat.getByRole("button", { name: `Retirer ${name}` }).click();
+    await expect.poll(() => chat.getByRole("button", { name: `Retirer ${name}` }).count()).toBe(0);
+    await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { files: false }));
+    server.device.calls = [["pc_read", { path: `${name}/été.txt` }]];
+    await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Relis mes notes"));
+    await expect.poll(() => server.device.answers.at(-1)!.error, { timeout: 8000 }).toContain("coupé");
+    await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { files: true }));
+    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+    // Elle lit encore ses réponses : la suite a besoin de calme, surtout sans carte graphique.
+    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }, 60_000);
 
 it("change de tenue avec la météo", async () => {

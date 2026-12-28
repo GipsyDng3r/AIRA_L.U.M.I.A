@@ -48,6 +48,9 @@ class ToolContext:
     # Hors mission : crée une image (description, format, retouche de la précédente) et renvoie (contenu, extension).
     painter: Callable[[str, str, bool], Awaitable[tuple[bytes, str]]] | None = None
 
+    # Hors mission : demande en attente auprès du compagnon Windows.
+    device_request: str | None = None
+
     @property
     def workspace(self) -> Path:
         from app.core.config import get_settings

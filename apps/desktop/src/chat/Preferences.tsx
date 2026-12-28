@@ -20,7 +20,8 @@ export function Preferences({ state }: { state: State }) {
   const set = (patch: Partial<Settings>) => void oria.call("settings", patch);
   const [city, setCity] = useState(s.city);
   const { ear } = state;
-  const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen", label: string) => (
+  const folder = useAction();
+  const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen" | "files", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
   return (
@@ -45,6 +46,23 @@ export function Preferences({ state }: { state: State }) {
           ? "Un micro reste affiché aux pieds d'ORIA tant qu'elle écoute. Le son est lu sur ce PC et n'est pas gardé. Seule la question qui suit « Dis ORIA » part vers ton serveur."
           : "Le micro est coupé. La première activation télécharge 57 Mo."}
       </p>
+
+      <h2>Fichiers du PC</h2>
+      {check("files", "Laisser ORIA demander des fichiers")}
+      {s.files && state.phase === "ready" && !state.deviceReady && <p>Ton serveur doit d'abord être mis à jour pour utiliser cette fonction.</p>}
+      <p>ORIA n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier quoi que ce soit. Ce qu'elle lit est envoyé au modèle qui répond.</p>
+      {state.folders.map((f) => (
+        <div className="line" key={f.name}><span className="folder"><b>{f.name}</b><small>{f.path}</small></span><button onClick={() => void oria.call("removeFolder", f.name)} aria-label={`Retirer ${f.name}`}>Retirer</button></div>
+      ))}
+      <button disabled={!s.files || folder.busy} onClick={() => void folder.run(() => oria.call("addFolder"))}>Autoriser un dossier</button>
+      {folder.error && <p className="error" role="alert">{folder.error}</p>}
+      {state.journal.length > 0 && (
+        <details className="journal">
+          <summary>Ce qu'ORIA a ouvert ou changé</summary>
+          {state.journal.map((j, i) => <div key={state.journal.length - i}><b>{j.action}{!j.ok && " refusée"}</b><span>{j.path}</span><small>{new Date(j.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</small></div>)}
+          <button onClick={() => void oria.call("clearJournal")}>Effacer la liste</button>
+        </details>
+      )}
 
       <h2>Tenue</h2>
       <label className="line"><span>Tenue d'ORIA</span>
