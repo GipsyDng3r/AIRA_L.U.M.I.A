@@ -245,6 +245,23 @@ test("mission : plan validé, fichier produit et rapport", async () => {
   await shot(page, "09-mission");
 });
 
+test("grosse demande : mission proposée, lancée seulement après accord", async () => {
+  await go("Nouvelle conversation");
+  await ask("Fais-moi un business plan complet pour un café-lecture");
+  await expect(page.getByText("Je la lance ?")).toBeVisible();
+  await expect(page.getByText("Chiffrer le lancement")).toBeVisible();
+  await shot(page, "09-proposition");
+  await page.getByRole("button", { name: "Répondre directement" }).click();
+  await expect(page.getByText("Elle fonctionne aussi avec les nombres négatifs.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lancer la mission" })).toHaveCount(0);
+
+  await go("Nouvelle conversation");
+  await ask("Fais-moi un business plan complet pour un café-lecture");
+  await page.getByRole("button", { name: "Lancer la mission" }).click();
+  await expect(page.getByText("Les deux tâches sont terminées.")).toBeVisible({ timeout: 40_000 });
+  await shot(page, "09-proposition-lancee");
+});
+
 test("mémoire et documents", async () => {
   await go("Mémoire");
   await page.getByRole("button", { name: "Ajouter" }).click();

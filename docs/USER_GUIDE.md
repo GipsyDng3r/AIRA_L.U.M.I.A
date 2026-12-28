@@ -4,7 +4,7 @@
 
 Sous la zone de texte, trois réglages valent pour la conversation :
 
-- **Mode** : *Chat rapide* répond directement. *Automatique* analyse la demande et choisit le modèle. *Agent* peut utiliser des outils. *Mission autonome* planifie et fait travailler plusieurs agents.
+- **Mode** : *Chat rapide* répond directement. *Automatique* analyse la demande et choisit le modèle. Si la demande est trop grosse pour une seule réponse, Aira propose une mission et ses étapes : réponds « oui » ou touche *Lancer la mission* pour la démarrer. *Agent* peut utiliser des outils. *Mission autonome* planifie et fait travailler plusieurs agents.
 - **Modèle** : laisse « Choix automatique » ou impose le tien.
 - **Confidentialité** : voir plus bas.
 

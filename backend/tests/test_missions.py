@@ -375,3 +375,81 @@ def test_bad_plans_are_rejected(data):
 def test_plan_is_ordered_by_dependencies():
     data = {"taches": [{"id": "b", "description": "x", "depend_de": ["a"]}, {"id": "a", "description": "y"}]}
     assert [t["id"] for t in graph.validate_plan(data)] == ["a", "b"]
+
+
+PROPOSAL = {"title": "Café", "objective": "Ouvrir un café à Lyon", "steps": ["Étudier le marché", "Chiffrer"]}
+
+
+async def test_wordy_steps_are_shortened_on_screen_only(registry, alice, upstream):
+    c = await alice.conversation()
+    wordy = "Recenser " + "tous les cafés de la ville " * 12
+    upstream.queue(Reply("", tools=[("mission_propose", {**PROPOSAL, "steps": [wordy, "Chiffrer"]})]))
+    await alice.say(c["id"], "Fais-moi un business plan complet")
+    proposal = (await last(alice, c))["meta"]["proposal"]
+    assert len(proposal["steps"][0]) <= 140 and proposal["steps"][0].endswith("…")
+    assert " ".join(wordy.split()) in proposal["objective"]
+
+
+async def proposed(alice, upstream, **conv):
+    c = await alice.conversation(**conv)
+    upstream.queue(Reply("", tools=[("mission_propose", PROPOSAL)]))
+    return c, await alice.say(c["id"], "Fais-moi un business plan complet pour mon café")
+
+
+async def last(client, conversation):
+    return (await client.get(f"/api/v1/conversations/{conversation['id']}")).json()["messages"][-1]
+
+
+async def test_a_big_request_is_proposed_and_starts_only_once_accepted(registry, alice, upstream):
+    c, stream = await proposed(alice, upstream)
+    assert not [e for e in stream if e[0] == "mission"]
+    assert (await alice.get("/api/v1/missions")).json() == []
+    shown = await last(alice, c)
+    assert "1. Étudier le marché" in shown["content"] and shown["content"].endswith("Je la lance ?")
+    assert shown["meta"]["proposal"]["steps"] == PROPOSAL["steps"]
+
+    mission = await detail(alice, event(await alice.say(c["id"], "Oui, vas-y !"), "mission")["id"])
+    assert mission["title"] == "Café" and mission["mode"] == "mission"
+    async with session_maker()() as db:
+        row = await db.get_one(Mission, uuid.UUID(mission["id"]))
+        # Les étapes viennent d'être acceptées : le plan n'est pas soumis une seconde fois.
+        assert "Ouvrir un café à Lyon" in row.objective and not row.require_plan_approval
+    # Un second « oui » est un message comme un autre.
+    upstream.queue("Elle est déjà lancée.")
+    assert not [e for e in await alice.say(c["id"], "oui") if e[0] == "mission"]
+    assert len((await alice.get("/api/v1/missions")).json()) == 1
+
+
+@pytest.mark.parametrize("answer", ["Non, réponds directement", "Oui mais sans les chiffres", "C'est quoi une mission ?"])
+async def test_anything_but_a_clear_yes_starts_nothing(registry, alice, upstream, answer):
+    c, _ = await proposed(alice, upstream)
+    upstream.queue("Voici ma réponse.")
+    assert not [e for e in await alice.say(c["id"], answer) if e[0] == "mission"]
+    assert (await alice.get("/api/v1/missions")).json() == []
+    offered = {t["function"]["name"] for t in upstream.chats[-1][1].get("tools") or []}
+    assert "mission_propose" not in offered  # pas d'insistance juste après
+    upstream.queue("Bien sûr.")
+    assert not [e for e in await alice.say(c["id"], "oui") if e[0] == "mission"]
+
+
+@pytest.mark.parametrize(("text_", "expected"), [
+    ("Salut, ça va ?", False), ("Lance une mission sur les pompes à chaleur", True),
+    ("Fais-moi un business plan complet", True), ("Écris un poème court", False),
+])  # fmt: skip
+async def test_the_proposal_is_offered_only_to_big_requests(registry, alice, upstream, text_, expected):
+    c = await alice.conversation()
+    upstream.queue("Réponse.")
+    await alice.say(c["id"], text_)
+    offered = {t["function"]["name"] for t in upstream.chats[-1][1].get("tools") or []}
+    assert ("mission_propose" in offered) is expected
+
+
+def test_a_clear_yes_in_french():
+    from app.services.chat import MISSION_ACCEPT
+
+    yes = ["oui", "Oui.", "ok", "Lance la mission", "vas-y lance", "oui s'il te plaît", "Oui, bien sûr", "D'accord Aira",
+           "Aira, oui lance-la", "C'est parti !", "oui merci", "Oui tu peux la lancer"]  # fmt: skip
+    no = ["non", "ne lance pas la mission", "oui mais plus court", "pas maintenant", "la mission", "maintenant", "",
+          "ok et la météo ?"]  # fmt: skip
+    assert [x for x in yes if not MISSION_ACCEPT.fullmatch(x)] == []
+    assert [x for x in no if MISSION_ACCEPT.fullmatch(x)] == []

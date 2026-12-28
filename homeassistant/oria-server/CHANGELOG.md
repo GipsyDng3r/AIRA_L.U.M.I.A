@@ -1,5 +1,11 @@
 # Versions
 
+## 0.9.0
+
+- En mode automatique, Aira propose elle-même une mission quand une demande est trop grosse pour une seule réponse : elle affiche les étapes et demande si elle la lance. Rien ne démarre sans un accord, donné par le bouton, par écrit ou à la voix (« oui », « vas-y », « lance la mission »).
+- Toute autre réponse continue la conversation normalement, et Aira n'insiste pas.
+- Prend en charge l'ouverture d'applications sur le PC par le compagnon Windows, à partir de sa version 0.5.0.
+
 ## 0.8.3
 
 - Quand Aira annonce une image, elle existe : si le modèle oublie de la créer, Aira le lui rappelle, puis la dessine elle-même. Un échec est dit clairement.

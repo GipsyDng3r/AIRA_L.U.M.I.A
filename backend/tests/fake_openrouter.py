@@ -68,6 +68,7 @@ async def draw() -> dict[str, Any]:
 
 def reply(body: dict[str, Any]) -> Reply:
     system, last = str(body["messages"][0]["content"]), body["messages"][-1]
+    offered = {t["function"]["name"] for t in body.get("tools") or []}
     if "Tu tiens le résumé" in system:
         return Reply("**Projet** : un jeu de cartes, 54 cartes, livraison en mars.\n\n**En cours** : choisir le papier.")
     if "agent planificateur" in system:
@@ -101,6 +102,10 @@ def reply(body: dict[str, Any]) -> Reply:
         return Reply("", tools=[("web_search", {"query": "dernière version stable de Python"})])
     if last["role"] == "tool" and "web_search" in last["content"]:
         return Reply("La dernière version est **Python 3.15.3**, d'après [python.org](https://www.python.org/downloads/).")
+    if "business plan" in str(last["content"]) and last["role"] == "user" and "mission_propose" in offered:
+        steps = ["Étudier le marché local", "Chiffrer le lancement", "Rédiger le business plan"]
+        return Reply("", tools=[("mission_propose", {"title": "Business plan du café", "objective": "Un café-lecture.",
+                                                     "steps": steps})])  # fmt: skip
     if "PANNE" in str(last["content"]):
         return Reply(status=500)
     return Reply(ANSWER)

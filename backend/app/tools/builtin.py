@@ -10,6 +10,7 @@ import uuid
 from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
+from textwrap import shorten
 from typing import Any
 
 import httpx
@@ -288,6 +289,18 @@ async def image_create(ctx: ToolContext, a: dict[str, Any]) -> str:
     return f"Image « {name} » créée. Elle est déjà affichée à l'utilisateur sous ta réponse."
 
 
+async def mission_propose(ctx: ToolContext, a: dict[str, Any]) -> str:
+    """Ne lance rien : la conversation affiche la proposition et attend l'accord de l'utilisateur."""
+    # Un modèle bavard ne doit pas faire échouer la proposition : l'affichage est abrégé, l'équipe reçoit tout.
+    steps = [" ".join(s.split()) for s in a["steps"]]
+    ctx.proposal = {
+        "title": shorten(a["title"], 100, placeholder="…"),
+        "objective": a["objective"] + "\n\nÉtapes annoncées :\n" + "\n".join(f"- {s}" for s in steps),
+        "steps": [shorten(s, 140, placeholder="…") for s in steps],
+    }
+    return "Proposition affichée. Attends la réponse de l'utilisateur."
+
+
 async def workspace_write(ctx: ToolContext, a: dict[str, Any]) -> str:
     root = ctx.workspace
     path = inside(root, a["path"])
@@ -564,6 +577,17 @@ BUILTIN: dict[str, ToolSpec] = {
                        content={"type": "string", "maxLength": 200_000}, encoding=ENCODING)}),
             ["fichiers:ecrire"], "low", file_create, "Aucun programme exécutable n'est accepté.",
             untrusted_output=False, agents=WORKERS | {RESEARCH, "assistant"},
+        ),
+        ToolSpec(
+            "mission_propose", "Proposition d'une mission", "Propose de confier une grosse demande à une équipe d'agents "
+            "(recherche, code, analyse, vérification). Rien ne démarre sans l'accord de l'utilisateur.",
+            schema(["title", "objective", "steps"],
+                   title=string("Titre court de la mission", 300),
+                   objective=string("Tout ce que l'équipe doit savoir : but, contraintes, résultat attendu", 6000),
+                   steps={"type": "array", "minItems": 2, "maxItems": 10, "items": {"type": "string", "maxLength": 1000},
+                          "description": "3 à 5 grandes étapes de 12 mots au plus, compréhensibles par l'utilisateur"}),
+            ["missions:proposer"], "low", mission_propose, "Une mission consomme plus de crédits qu'une réponse.",
+            untrusted_output=False, agents=frozenset({"assistant"}),
         ),
         ToolSpec(
             "image_create", "Création d'une image", "Dessine une image ou retouche la précédente, et l'affiche à "

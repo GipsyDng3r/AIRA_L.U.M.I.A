@@ -46,6 +46,7 @@ class ToolContext:
     # Hors mission : fichiers produits pendant la réponse, que la conversation joindra (nom, contenu, texte source).
     outbox: list[tuple[str, bytes, str]] | None = None
     # Hors mission : crée une image (description, format, retouche de la précédente) et renvoie (contenu, extension).
+    proposal: dict[str, Any] | None = None  # mission proposée, que seul l'utilisateur peut lancer
     painter: Callable[[str, str, bool, bool | None], Awaitable[tuple[bytes, str]]] | None = None
 
     # Hors mission : demande en attente auprès du compagnon Windows.
