@@ -81,6 +81,7 @@ def upstream(monkeypatch):
     fake = Upstream()
     monkeypatch.setattr(images, "_offers", {})
     monkeypatch.setattr(llm, "_observed", {})
+    monkeypatch.setattr(llm, "_down", {})
     monkeypatch.setattr(weather, "_cache", {})
     monkeypatch.setattr(provider_registry, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)))
     return fake

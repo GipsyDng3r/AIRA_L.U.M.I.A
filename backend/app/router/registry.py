@@ -1,5 +1,6 @@
 """Registre dynamique : modèles, tarifs et capacités lus auprès des fournisseurs."""
 
+import asyncio
 import json
 import re
 from dataclasses import replace
@@ -102,29 +103,35 @@ async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
     providers = await get_providers(db)
     report: dict[str, dict[str, Any]] = {}
     listed: dict[str, list[ModelInfo]] = {}
+    names = [n for n in ALL_PROVIDERS if n in providers]
+    # Ensemble : sur une connexion difficile, les attentes de chaque fournisseur s'additionnaient.
+    answers = await asyncio.gather(*(providers[n].list_models() for n in names), return_exceptions=True)
+    found = dict(zip(names, answers, strict=True))
     for name in ALL_PROVIDERS:
-        if name not in providers:
+        if name not in found:
             await db.execute(update(ModelEntry).where(ModelEntry.provider == name).values(available=False))
             report[name] = {"configured": False, "ok": False, "models": 0}
             continue
-        try:
-            listed[name] = await providers[name].list_models()
-            report[name] = {"configured": True, "ok": True, "models": len(listed[name])}
-        except ProviderError as exc:
-            report[name] = {"configured": True, "ok": False, "models": 0, "error": exc.user_message}
+        answer = found[name]
+        if isinstance(answer, ProviderError):
+            report[name] = {"configured": True, "ok": False, "models": 0, "error": answer.user_message}
             # Ollama injoignable ou clé refusée : ces modèles ne sont réellement pas utilisables.
-            if name == "ollama" or exc.kind == "auth":
-                await db.execute(
-                    update(ModelEntry).where(ModelEntry.provider == name).values(available=False)
-                )
-        except Exception as exc:
-            log.error("registre_fournisseur_illisible", provider=name, **error_info(exc))
+            if name == "ollama" or answer.kind == "auth":
+                await db.execute(update(ModelEntry).where(ModelEntry.provider == name).values(available=False))
+        elif isinstance(answer, Exception):
+            log.error("registre_fournisseur_illisible", provider=name, **error_info(answer))
             report[name] = {"configured": True, "ok": False, "models": 0, "error": "Réponse inattendue."}
+        elif isinstance(answer, BaseException):
+            raise answer
+        else:
+            listed[name] = answer
+            report[name] = {"configured": True, "ok": True, "models": len(answer)}
 
     catalog = await public_catalog(listed)
     now = datetime.now(UTC)
     for name, models in listed.items():
         ready = finalize(models, catalog)
+        rows: dict[bool, list[dict[str, Any]]] = {True: [], False: []}  # avec ou sans tarif
         for m in ready:
             values: dict[str, Any] = {
                 "provider": m.provider, "model_id": m.model_id, "name": m.name[:260],
@@ -139,8 +146,12 @@ async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
                     "input_price": m.input_price, "output_price": m.output_price,
                     "price_source": m.price_source, "price_updated_at": now,
                 }  # fmt: skip
-            stmt = insert(ModelEntry).values(id=m.id, enabled=True, **values)
-            await db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=values))
+            rows["price_source" in values].append({"id": m.id, "enabled": True, **values})
+        for group in rows.values():
+            for i in range(0, len(group), 100):  # par lots : un aller-retour par modèle prenait des secondes
+                stmt = insert(ModelEntry).values(group[i : i + 100])
+                fresh = {k: stmt.excluded[k] for k in group[0] if k not in ("id", "enabled")}
+                await db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=fresh))
         report[name]["models"] = len(ready)
         seen = [m.id for m in ready]
         await db.execute(

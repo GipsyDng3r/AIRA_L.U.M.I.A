@@ -58,15 +58,23 @@ def escalate(
         exclude |= {m.id for m in models if m.provider == failed.provider}
     if error and error.kind == "context" and failed.context_window:
         exclude |= {m.id for m in models if (m.context_window or 0) <= failed.context_window}
+    others = {m.id for m in models if m.provider == failed.provider}
+    elsewhere = error is not None and error.kind in ("unavailable", "slow") and failed.provider != "openrouter"
+    if elsewhere:
+        constraints.prefer = None
     constraints.exclude, constraints.simple = exclude, None  # le relais se cherche partout
     # Insuffisance de qualité : viser plus haut. Panne : un équivalent suffit.
     floor = task_quality(failed, analysis) + 0.02 if error is None else 0.0
-    for minimum in (floor, 0.0):
+    # Un service en panne l'est souvent pour tous ses modèles, sauf OpenRouter qui réunit des hébergeurs indépendants.
+    # On essaie d'abord un autre fournisseur en ligne.
+    remote = any(m.provider != failed.provider and not m.is_local for m in models)
+    tries = [(floor, exclude | others)] if elsewhere and remote else []
+    for minimum, excluded in [*tries, (floor, exclude), (0.0, exclude)]:
         try:
             return select(
                 models, analysis, strategy,
                 Constraints(constraints.local_only, constraints.max_cost, constraints.prefer_fast,
-                            exclude, minimum, constraints.no_retention, constraints.prefer),
+                            excluded, minimum, constraints.no_retention, constraints.prefer),
             )  # fmt: skip
         except NoModelAvailable:
             continue

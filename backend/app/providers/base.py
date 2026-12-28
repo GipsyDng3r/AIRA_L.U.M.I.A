@@ -1,6 +1,9 @@
 """Contrat commun à tous les fournisseurs. Le reste de l'application ne connaît que ces types."""
 
+import asyncio
 import json
+import socket
+import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -9,6 +12,9 @@ from decimal import Decimal
 from typing import Any, Literal
 
 import httpx
+
+from app.core.background import spawn
+from app.core.logging import log
 
 
 @dataclass(slots=True)
@@ -175,6 +181,46 @@ def parse_arguments(raw: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {"__arguments_invalides__": True}
 
 
+class ConnectionTimer:
+    """Signale dans le journal une connexion lente, en séparant la résolution du nom, le réseau et le chiffrement."""
+
+    SLOW = 1.0
+
+    def __init__(self, provider: str):
+        self.provider, self.started = provider, 0.0
+
+    async def __call__(self, event: str, info: dict[str, Any]) -> None:
+        _, _, step = event.partition(".")
+        name, _, state = step.partition(".")
+        if name not in ("connect_tcp", "start_tls"):
+            return
+        if state == "started":
+            self.started = time.monotonic()
+            return
+        elapsed = time.monotonic() - self.started
+        if elapsed < self.SLOW and state != "failed":
+            return
+        log.warning("connexion_lente", provider=self.provider, step=name, state=state, ms=int(elapsed * 1000))
+        if name == "connect_tcp":
+            spawn(self._names())
+
+    async def _names(self) -> None:
+        """Une panne de résolution en IPv6 seulement est une cause fréquente d'attente fixe de 5 ou 10 secondes."""
+        host = {"onemin": "api.1min.ai", "openrouter": "openrouter.ai", "mistral": "api.mistral.ai"}.get(self.provider)
+        if host is None:
+            return
+        report: dict[str, str] = {}
+        for label, family in (("ipv4", socket.AF_INET), ("ipv6", socket.AF_INET6)):
+            started = time.monotonic()
+            try:
+                await asyncio.get_running_loop().getaddrinfo(host, 443, family=family, type=socket.SOCK_STREAM)
+                state = "ok"
+            except OSError as exc:
+                state = type(exc).__name__
+            report[label] = f"{state} {int((time.monotonic() - started) * 1000)} ms"
+        log.info("resolution_de_nom", provider=self.provider, **report)
+
+
 class Provider(ABC):
     name: str
     is_local = False
@@ -215,7 +261,8 @@ class Provider(ABC):
     async def _lines(self, path: str, payload: dict[str, Any]) -> AsyncIterator[str]:
         try:
             async with self.client.stream(
-                "POST", self.base_url + path, json=payload, headers=self.headers()
+                "POST", self.base_url + path, json=payload, headers=self.headers(),
+                extensions={"trace": ConnectionTimer(self.name)},
             ) as r:
                 if r.status_code >= 400:
                     body = (await r.aread()).decode(errors="replace")[:4000]

@@ -7,7 +7,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.database.session import session_maker
-from app.providers.base import ChatMessage, ChatRequest, ModelInfo, TextDelta, ToolCall, ToolDefinition
+from app.providers.base import ChatMessage, ChatRequest, ConnectionTimer, ModelInfo, TextDelta, ToolCall, ToolDefinition
 from app.providers.openai_compatible import MistralProvider, OneMinProvider, OpenAIProvider, OpenRouterProvider, _text
 from app.router.classifier import classify
 from app.router.registry import refresh_registry
@@ -161,3 +161,23 @@ async def test_patience_leaves_files_and_forced_models_alone(alice):
     assert llm._patience(fast, info, classify("Bonjour"), llm.MAX_ESCALATIONS, 8192, True) is None
     chosen = llm.CallContext(uuid.uuid4(), prefer_fast=True, forced_model="openrouter:a")
     assert llm._patience(chosen, info, classify("Bonjour"), 0, 8192, True) is None
+
+
+async def test_a_broken_gateway_is_left_at_once(mistral, alice, upstream):
+    await alice.patch("/api/v1/me", json={"simple_provider": "none"})
+    c = await alice.conversation()
+    upstream.down = {"api.1min.ai"}
+    first = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]
+    assert [a["model"].startswith("onemin:") for a in first["attempts"]] == [True, False]
+    # Pendant quelques minutes, la question suivante ne passe même plus par lui.
+    second = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]
+    assert len(second["attempts"]) == 1 and second["routing"]["provider"] != "onemin"
+
+
+async def test_a_slow_connection_is_logged(capfd, monkeypatch):
+    timer = ConnectionTimer("inconnu")
+    await timer("connection.connect_tcp.started", {})
+    await timer("connection.connect_tcp.complete", {})
+    assert "connexion_lente" not in capfd.readouterr().out
+    await timer("connection.connect_tcp.failed", {})
+    assert "connexion_lente" in capfd.readouterr().out

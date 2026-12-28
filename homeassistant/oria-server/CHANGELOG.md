@@ -1,5 +1,12 @@
 # Versions
 
+## 0.8.1
+
+- Quand 1minAI tombe en panne, Aira passe tout de suite à un autre fournisseur, puis laisse 1minAI de côté cinq minutes. Avant, elle essayait jusqu'à trois de ses modèles de suite, avec une dizaine de secondes perdues à chaque fois.
+- L'actualisation des modèles interroge tous les fournisseurs en même temps et enregistre par lots.
+- Les écrans qui chargent plusieurs informations à la fois réutilisent leurs connexions à la base.
+- Le journal précise la cause d'une panne ou d'une connexion lente, sans aucun contenu de conversation.
+
 ## 0.8.0
 
 - Réponses plus rapides : dans une conversation, les modèles qui répondent vite sont maintenant vraiment favorisés. Ce réglage existait, mais ne s'appliquait pas par défaut.

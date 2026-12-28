@@ -120,11 +120,15 @@ class CallFailed(OriaError):
 # Fournisseurs sans crédit : écartés un moment du choix automatique, plutôt que réessayés à chaque message.
 _exhausted: dict[str, float] = {}
 CREDIT_RETRY_SECONDS = 3 * 3600
+# Même principe après une panne, mais brièvement. OpenRouter n'est pas concerné : il réunit des hébergeurs indépendants.
+_down: dict[str, float] = {}
+DOWN_RETRY_SECONDS = 300
 
 
 def retry_credits() -> None:
     """L'utilisateur vient de changer une clé ou d'actualiser ses modèles : chaque fournisseur mérite un nouvel essai."""
     _exhausted.clear()
+    _down.clear()
 
 
 # Secondes de silence acceptées : question simple, demande plus lourde, stratégie « Qualité maximale ».
@@ -180,6 +184,7 @@ async def _plan(ctx: CallContext, analysis: Analysis, constraints: Constraints) 
     # Avant le choix du fournisseur des questions simples : sans crédit chez Mistral, OpenAI doit prendre sa place.
     now = time.monotonic()
     empty = {p for p, since in _exhausted.items() if now - since < CREDIT_RETRY_SECONDS}
+    empty |= {p for p, since in _down.items() if now - since < DOWN_RETRY_SECONDS}
     if empty and not ctx.forced_model:
         models = [m for m in models if m.provider not in empty] or models
     if user and user.settings.get("prefer_onemin", True):
@@ -345,6 +350,8 @@ async def run(
             error = exc
             if exc.kind == "credits":
                 _exhausted[model.provider] = time.monotonic()
+            elif exc.kind in ("unavailable", "slow") and model.provider != "openrouter" and not model.is_local:
+                _down[model.provider] = time.monotonic()
         except (asyncio.CancelledError, GeneratorExit):
             # Interruption par l'utilisateur : la dépense déjà engagée est tout de même comptée.
             settled = True
@@ -380,7 +387,9 @@ async def run(
             yield Result(text, decision, done.finish_reason, cost, done.tool_calls, done.extra, attempts, suggestion)
             return
 
-        log.warning("modele_insuffisant", model=model.id, attempt=attempt, kind=error.kind if error else "qualite")
+        log.warning("modele_insuffisant", model=model.id, attempt=attempt, kind=error.kind if error else "qualite",
+                    **({"http": error.status, "cause": type(error.__cause__).__name__} if error else {}),
+                    ms=attempts[-1]["ms"])  # fmt: skip
         constraints.max_cost = await _remaining(ctx)
         nxt = escalate(models, model, analysis, ctx.strategy, constraints, error) if attempt < MAX_ESCALATIONS else None
         if nxt is None or ctx.forced_model:
