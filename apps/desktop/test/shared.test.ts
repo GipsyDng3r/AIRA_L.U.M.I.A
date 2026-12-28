@@ -61,7 +61,7 @@ describe("afterCall", () => {
     expect(afterCall("Dis Oria.")).toBe("");
   });
   it("ne se déclenche pas sur une phrase voisine", () => {
-    for (const text of ["Dit au revoir à Victoria", "Il a dit Oriad", "la gloria du dimanche", "Dis, on rira bien", "l'histoire de Maria", "a dit oralement", "Oria est là"])
+    for (const text of ["Dit au revoir à Victoria", "Il a dit Oriad", "Il a dit Oria que la chambre", "j'ai dit Oria", "la gloria du dimanche", "Dis, on rira bien", "l'histoire de Maria", "a dit oralement", "Oria est là"])
       expect(afterCall(text), text).toBeNull();
   });
   it("comprend quand on la fait taire", () => {
