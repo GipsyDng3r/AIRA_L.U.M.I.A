@@ -1,6 +1,6 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
-import type { AvatarEvent, Calls, Settings, View } from "../shared/types";
+import type { AvatarEvent, Calls, Settings, Side, View } from "../shared/types";
 import * as companion from "./companion";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { clean, store, stored } from "./store";
@@ -56,6 +56,12 @@ function ready(): void {
   avatar.setIgnoreMouseEvents(true, { forward: true });
   chat = makeWindow("chat.html", CHAT);
 
+  chat.on("show", () => {
+    toAvatar({ type: "alert", on: false });
+    tellDock();
+  });
+  chat.on("hide", tellDock);
+
   setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
   });
@@ -78,11 +84,18 @@ function ready(): void {
 
   avatar.webContents.once("did-finish-load", () => {
     avatar.showInactive();
+    tellDock();
+    planHello();
     void companion.begin({
       publish: (state) => {
         for (const w of [avatar, chat]) if (!w.isDestroyed()) w.webContents.send("state", state);
       },
       avatar: toAvatar,
+      news: () => {
+        if (chat.isVisible()) return;
+        toAvatar({ type: "alert", on: true });
+        peek(9000);
+      },
       notify: (title, body) => {
         const n = new Notification({ title, body, icon, silent: companion.state.settings.voice });
         n.on("click", () => {
@@ -107,10 +120,16 @@ const toAvatar = (event: AvatarEvent) => {
 
 // --- Placement --------------------------------------------------------------
 
-function avatarBounds(at = stored().position) {
+function avatarBounds() {
+  const { position: at, dock } = stored();
   const height = HEIGHT[companion.state.settings.size];
   const width = Math.round((height * 2) / 3);
   const area = (at ? screen.getDisplayNearestPoint({ x: at.x + width / 2, y: at.y + height / 2 }) : screen.getPrimaryDisplay()).workArea;
+  if (dock) {
+    // Rangée, sa fenêtre longe le bord : c'est le dessin qui glisse dehors, jamais sur l'écran voisin.
+    const y = Math.min(area.y + area.height - height, Math.max(area.y, at?.y ?? area.y));
+    return { x: dock === "left" ? area.x : area.x + area.width - width, y: Math.round(y), width, height };
+  }
   const x = at?.x ?? area.x + area.width - width - 24;
   const y = at?.y ?? area.y + area.height - height;
   // Elle reste toujours au moins à moitié visible et attrapable.
@@ -128,8 +147,11 @@ function placeChat(): void {
   const a = avatar.getBounds();
   const area = screen.getDisplayMatching(a).workArea;
   const height = Math.min(CHAT.height, area.height - 16);
-  const left = a.x - CHAT.width + 20;
-  const x = left >= area.x ? left : a.x + a.width - 20;
+  const { dock } = stored();
+  // Sortie du bord, elle n'occupe qu'une partie de sa fenêtre.
+  const [from, to] = dock === "right" ? [a.x + a.width * 0.36, a.x + a.width] : dock ? [a.x, a.x + a.width * 0.64] : [a.x, a.x + a.width];
+  const left = from - CHAT.width + 20;
+  const x = left >= area.x ? left : to - 20;
   const y = a.y + a.height - height - 12;
   chat.setBounds({
     x: Math.round(Math.max(area.x, Math.min(area.x + area.width - CHAT.width, x))),
@@ -151,6 +173,49 @@ function toggleChat(): void {
 function showAll(): void {
   avatar.showInactive();
   openChat();
+}
+
+// --- Rangement au bord de l'écran --------------------------------------------
+
+let peekTimer: NodeJS.Timeout | null = null;
+function tellDock(): void {
+  toAvatar({ type: "dock", side: stored().dock, out: chat.isVisible() || peekTimer !== null });
+}
+function setDock(side: Side | null): void {
+  if (stored().dock === side) return;
+  store({ dock: side });
+  tellDock();
+}
+/** Se montre un moment, puis retourne au bord. Sans effet si elle n'est pas rangée. */
+function peek(ms: number): void {
+  if (!stored().dock || !avatar.isVisible()) return;
+  if (peekTimer) clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => {
+    peekTimer = null;
+    tellDock();
+  }, ms);
+  tellDock();
+}
+/** Un coucou toutes les 8 à 20 minutes, seulement si quelqu'un est devant le PC. */
+function planHello(): void {
+  const wait = Number(process.env.ORIA_COUCOU) || (8 + Math.random() * 12) * 60_000;
+  setTimeout(() => {
+    planHello();
+    if (!companion.state.settings.hello || !stored().dock || chat.isVisible() || powerMonitor.getSystemIdleTime() > 120) return;
+    peek(4500);
+    setTimeout(() => toAvatar({ type: "wave" }), 500);
+  }, wait);
+}
+/** Le bord contre lequel on l'a poussée, s'il n'y a pas d'autre écran derrière. */
+function edge(): Side | null {
+  const p = screen.getCursorScreenPoint();
+  const { bounds } = screen.getDisplayNearestPoint(p);
+  const b = avatar.getBounds();
+  const free = (x: number) => !screen.getAllDisplays().some(({ bounds: o }) => x >= o.x && x < o.x + o.width && p.y >= o.y && p.y < o.y + o.height);
+  const right = bounds.x + bounds.width;
+  if ((p.x >= right - 6 || b.x + b.width - right > b.width * 0.22) && free(right + 4)) return "right";
+  if ((p.x <= bounds.x + 6 || bounds.x - b.x > b.width * 0.22) && free(bounds.x - 4)) return "left";
+  return null;
 }
 
 /** ORIA suit la souris des yeux, où qu'elle soit sur l'écran. */
@@ -175,6 +240,7 @@ function dragStart(): void {
     const p = screen.getCursorScreenPoint();
     if (!mine.moved && Math.hypot(p.x - from.x, p.y - from.y) < 6) return;
     mine.moved = true;
+    setDock(null);
     // Taille répétée à chaque pas : sinon Windows l'agrandit peu à peu quand l'affichage est à 125 ou 150 %.
     avatar.setBounds({ x: b.x + p.x - from.x, y: b.y + p.y - from.y, width: b.width, height: b.height });
     if (chat.isVisible()) placeChat();
@@ -188,7 +254,9 @@ function dragEnd(quiet = false): void {
   drag = null;
   if (moved) {
     const { x, y } = avatar.getBounds();
+    const side = edge();
     store({ position: { x, y } });
+    setDock(side);
     place();
   } else if (!quiet) toggleChat();
 }
@@ -234,6 +302,16 @@ function menu(): Menu {
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
     })) },
+    stored().dock
+      ? { label: "Sortir du bord", click: () => { store({ position: null }); setDock(null); place(); } }
+      : { label: "Ranger sur le côté", click: () => {
+        const b = avatar.getBounds();
+        const { workArea: w } = screen.getDisplayMatching(b);
+        store({ position: { x: b.x, y: b.y } });
+        chat.hide();
+        setDock(b.x + b.width / 2 < w.x + w.width / 2 ? "left" : "right");
+        place();
+      } },
     { label: "Paramètres", click: () => openChat("settings") },
     { type: "separator" },
     avatar.isVisible()

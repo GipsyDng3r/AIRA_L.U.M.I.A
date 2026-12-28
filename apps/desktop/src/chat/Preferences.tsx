@@ -18,7 +18,7 @@ export function Preferences({ state }: { state: State }) {
   const [recording, setRecording] = useState(false);
   const { busy, run } = useAction();
   const set = (patch: Partial<Settings>) => void oria.call("settings", patch);
-  const check = (key: "voice" | "readAll" | "notifications" | "autostart", label: string) => (
+  const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
   return (
@@ -51,8 +51,10 @@ export function Preferences({ state }: { state: State }) {
           }}
         >{recording ? "Appuie sur les touches…" : pretty(s.shortcut)}</button>
       </div>
+      <p>Pousse ORIA contre le bord gauche ou droit de l'écran pour la ranger. Un clic la fait revenir.</p>
       {state.shortcutFailed && <p className="error">Ce raccourci est déjà pris par une autre application. Choisis-en un autre.</p>}
       {check("notifications", "Me prévenir quand une mission avance")}
+      {check("hello", "Rangée au bord, faire coucou de temps en temps")}
       {check("autostart", "Lancer ORIA au démarrage de Windows")}
 
       {state.server && (

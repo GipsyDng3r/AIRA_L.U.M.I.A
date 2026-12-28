@@ -12,6 +12,8 @@ interface Host {
   publish: (state: State) => void;
   avatar: (event: AvatarEvent) => void;
   notify: (title: string, body: string) => void;
+  /** Il y a du nouveau, que les notifications soient permises ou non. */
+  news: () => void;
 }
 interface Conversation {
   id: string;
@@ -36,7 +38,7 @@ let last: { text: string; accepted: boolean; attachments: Attachment[] } | null 
 let creating: Promise<string> | null = null;
 
 export const state: State = {
-  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, failure: null,
+  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", view: "chat", version: app.getVersion(),
 };
@@ -188,7 +190,8 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   const reader = new Reader(state.settings.readAll);
   hush();
   host.avatar({ type: "mood", mood: "pense" });
-  update({ live: "", failure: null });
+  host.avatar({ type: "spin", on: true });
+  update({ live: "", searching: null, failure: null });
   let text = "";
   const read = (final: boolean) => {
     if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
@@ -200,10 +203,18 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       if (event === "message") {
         if (last) last.accepted = true;
       } else if (event === "delta") {
-        if (!text) host.avatar({ type: "mood", mood: "calme" });
+        if (!text || state.searching !== null) {
+          host.avatar({ type: "mood", mood: "calme" });
+          host.avatar({ type: "spin", on: false });
+          update({ searching: null });
+        }
         text += (data as { text: string }).text;
         update({ live: text });
         read(false);
+      } else if (event === "search") {
+        host.avatar({ type: "mood", mood: "pense" });
+        host.avatar({ type: "spin", on: true });
+        update({ searching: String((data as { query?: unknown }).query ?? "").slice(0, 200) });
       } else if (event === "escalation") {
         // La réponse déjà commencée est abandonnée, ce qui en a été lu aussi.
         text = (data as { text?: string }).text ?? "";
@@ -229,7 +240,9 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       update({ failure: failure(e) });
     }
   } finally {
+    if (controller === mine || !controller) host.avatar({ type: "spin", on: false });
     if (controller === mine) {
+      update({ searching: null });
       await reload().catch(() => {
         if (text) update({ messages: [...state.messages, { id: `local-reply-${Date.now()}`, role: "assistant", content: text, status: "interrupted", attachments: [] }] });
       });
@@ -262,6 +275,7 @@ export async function watch(): Promise<void> {
   const news = missions.filter((m) => before[m.id] !== m.status && worthTelling(m.status));
   if (!news.length) return;
   if (state.settings.notifications) for (const m of news.slice(0, 3)) host.notify(m.title, statusLabel[m.status]);
+  host.news();
   if (state.live === null) announce(news);
   // Le rapport d'une mission lancée ici s'ajoute à la conversation.
   if (state.live === null) await reload().catch(() => {});

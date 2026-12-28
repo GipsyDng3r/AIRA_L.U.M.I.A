@@ -13,11 +13,13 @@ export interface Settings {
   speed: number;
   readAll: boolean;
   notifications: boolean;
+  /** Rangée au bord de l'écran, elle en sort de temps en temps pour faire coucou. */
+  hello: boolean;
   autostart: boolean;
 }
 export const defaults: Settings = {
   size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 1, speed: 1.05, readAll: false,
-  notifications: true, autostart: false,
+  notifications: true, hello: true, autostart: false,
 };
 export const VOICES = [
   { id: 1, label: "Vive et enjouée" },
@@ -63,6 +65,8 @@ export interface Failure {
   code: string;
   message: string;
 }
+/** Bord de l'écran où elle est rangée. */
+export type Side = "left" | "right";
 export type View = "chat" | "missions" | "settings";
 
 export interface State {
@@ -75,6 +79,8 @@ export interface State {
   messages: ChatMessage[];
   /** Réponse en cours d'écriture, ou null. */
   live: string | null;
+  /** Ce qu'elle cherche sur Internet en ce moment, ou null. */
+  searching: string | null;
   failure: Failure | null;
   pending: Attachment[];
   uploading: number;
@@ -93,6 +99,9 @@ export type AvatarEvent =
   | { type: "speech"; samples: Float32Array; rate: number }
   | { type: "hush" }
   | { type: "wave" }
+  | { type: "spin"; on: boolean }
+  | { type: "alert"; on: boolean }
+  | { type: "dock"; side: Side | null; out: boolean }
   | { type: "look"; x: number; y: number };
 
 /** Appels possibles depuis une fenêtre. Chaque argument est revérifié par le processus principal. */

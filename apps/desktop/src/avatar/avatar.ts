@@ -1,4 +1,4 @@
-import type { Bridge, Mood } from "../shared/types";
+import type { Bridge, Mood, Side } from "../shared/types";
 import { mouthAt, mouthTrack } from "./mouth";
 import { createStage, type Mouth, type Pose } from "./stage";
 
@@ -16,7 +16,10 @@ let mood: Mood = "calme";
 let moodTimer = 0;
 let waveUntil = 0;
 const target = { x: 0, y: 0 };
-const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, wave: 0, talk: 0 };
+const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, arm: 0, wave: 0, talk: 0, spin: 0, alert: 0, flip: 1, slide: 0, lean: 0 };
+const rings = { spin: false, alert: false };
+let dock: { side: Side | null; out: boolean } = { side: null, out: false };
+let gesture = 0;
 
 function setMood(next: Mood, ms?: number) {
   window.clearTimeout(moodTimer);
@@ -54,8 +57,10 @@ oria.onAvatar((e) => {
   else if (e.type === "speech") say(e.samples, e.rate);
   else if (e.type === "hush") quiet();
   else if (e.type === "look") Object.assign(target, { x: e.x, y: e.y });
+  else if (e.type === "spin" || e.type === "alert") rings[e.type] = e.on;
+  else if (e.type === "dock") dock = e;
   else if (e.type === "wave") {
-    waveUntil = performance.now() + 2200;
+    waveUntil = performance.now() + 2600;
     setMood("joie", 1600);
   }
 });
@@ -77,7 +82,18 @@ function frame(now: number) {
   pose.mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? "fermee" : null;
   pose.look.x = ease(pose.look.x, target.x, 0.12);
   pose.look.y = ease(pose.look.y, target.y, 0.12);
-  pose.wave = ease(pose.wave, now < waveUntil ? 1 : 0, 0.1);
+  // Le bras se lève d'abord, puis la main salue. En parlant, elle l'ouvre un peu de temps en temps.
+  if (!current) gesture = 0;
+  else if (Math.random() < 0.012) gesture = gesture ? 0 : 0.16 + Math.random() * 0.22;
+  const waving = now < waveUntil;
+  pose.arm = ease(pose.arm, waving ? 1 : gesture, waving ? 0.16 : 0.09);
+  pose.wave = ease(pose.wave, waving && pose.arm > 0.75 ? 1 : 0, 0.18);
+  pose.spin = ease(pose.spin, rings.spin ? 1 : 0, 0.1);
+  pose.alert = ease(pose.alert, rings.alert ? 1 : 0, 0.1);
+  const { side, out } = dock;
+  pose.flip = ease(pose.flip, side === "right" ? -1 : 1, 0.2);
+  pose.slide = ease(pose.slide, side ? (out ? 0.42 : 0.86) * (side === "right" ? 1 : -1) : 0, 0.13);
+  pose.lean = ease(pose.lean, side && out ? 0.12 : 0, 0.13);
   pose.talk = ease(pose.talk, current ? 1 : 0, 0.15);
   stage.draw(still.matches ? 0 : now / 1000, pose);
 }

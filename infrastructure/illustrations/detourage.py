@@ -1,8 +1,11 @@
 """Détoure ORIA pour le compagnon Windows : fond transparent, anneaux et lueurs conservés.
 
+Produit trois calques, du fond vers l'avant : le bout d'anneau caché par le bras (anneau.webp), ce bras seul (bras.webp), que
+l'application articule, et le reste du corps (oria.webp).
+
 Le modèle isnet-anime.onnx vient de https://github.com/danielgatis/rembg/releases/tag/v0.0.0
 Usage : uv run --with opencv-python-headless --with onnxruntime --with pillow detourage.py isnet-anime.onnx \
-            apps/web/src/assets/oria/heroine.webp apps/desktop/src/assets/oria.webp
+            apps/web/src/assets/oria/heroine.webp apps/desktop/src/assets
 """
 
 import sys
@@ -20,6 +23,46 @@ RINGS = [
     [(245, 490), (180, 550), (110, 640), (68, 720), (62, 775), (85, 805), (135, 812)],
 ]  # fmt: skip
 FINGERS = [(655, 120), (680, 88), (722, 88), (724, 112), (690, 140)]
+
+# Bras levé, sa racine cachée sous l'épaule, et la tresse qui passe devant.
+ARM = [(533, 270), (560, 258), (582, 236), (596, 212), (604, 184), (616, 158), (620, 90), (725, 82), (725, 120),
+       (672, 172), (671, 188), (659, 207), (655, 219), (647, 232), (633, 256), (608, 299), (574, 322), (537, 346)]
+ROOT = [(533, 282), (514, 288), (502, 300), (500, 314), (512, 325), (526, 334), (537, 338)]
+BRAID = [(495, 255), (510, 262), (522, 272), (533, 283), (546, 294), (558, 304), (567, 315), (572, 324), (588, 334),
+         (604, 356), (597, 372), (586, 390), (580, 370), (568, 366), (568, 338), (556, 328), (545, 318), (533, 306),
+         (515, 296), (498, 284)]  # fmt: skip
+
+
+def polygon(shape, points):
+    big = np.zeros((shape[0] * 4, shape[1] * 4), np.uint8)
+    cv2.fillPoly(big, [np.array(points) * 4], 255)
+    return cv2.resize(big, (shape[1], shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+
+
+def split(picture):
+    """Sépare le bras du corps, et reconstitue ce que chacun cachait : la manche sous la tresse, l'anneau derrière."""
+    shape = picture.shape[:2]
+    arm, braid = polygon(shape, ARM), polygon(shape, BRAID)
+    root = polygon(shape, ROOT)
+    under = ((braid > 0) & (np.maximum(arm, root) > 0)).astype(np.uint8)
+    sleeve = cv2.inpaint(picture[..., :3].copy(), cv2.dilate((braid > 0).astype(np.uint8), np.ones((9, 9), np.uint8)), 4, cv2.INPAINT_TELEA)
+    whole = np.maximum(arm * (1 - braid), np.maximum(root, arm * under))
+    limb = np.dstack([sleeve, np.where(under > 0, 255, picture[..., 3]) * whole]).astype(np.uint8)
+    body = picture.astype(np.float32)
+    body[..., 3] *= 1 - arm * (1 - braid)
+    # Le bout d'anneau bleu caché par le bras est la copie en miroir du violet, teinte échangée.
+    ring = cv2.GaussianBlur(polygon(shape, [(240, 185), (262, 178), (375, 278), (345, 325), (235, 240)]), (0, 0), 1)
+    a, b, c, d = (np.array(p, float) for p in ((243, 217), (350, 293), (647, 233), (540, 290)))
+    u, v = b - a, d - c
+    k = np.linalg.norm(v) / np.linalg.norm(u)
+    u, v = u / np.linalg.norm(u), v / np.linalg.norm(v)
+    basis = lambda e, s: np.array([[e[0], -e[1] * s], [e[1], e[0] * s]])  # noqa: E731
+    m = basis(v, -1) @ np.linalg.inv(basis(u, 1)) * k
+    source = picture.astype(np.float32) * np.dstack([np.ones((*shape, 3)), ring])
+    source[..., :3] *= source[..., 3:] / 255
+    source = np.dstack([source[..., 1] * 0.7, source[..., 0] * 0.85, source[..., 2], source[..., 3]])
+    back = cv2.warpAffine(source.astype(np.float32), np.column_stack([m, c - m @ a]), shape[::-1], flags=cv2.INTER_CUBIC)
+    return {"anneau": np.clip(back, 0, 255).astype(np.uint8), "bras": limb, "oria": body.astype(np.uint8)}
 
 
 def smoothstep(x, low, high):
@@ -69,4 +112,5 @@ def cut_out(model, rgb):
 
 if __name__ == "__main__":
     model, source, target = sys.argv[1:]
-    Image.fromarray(cut_out(model, np.array(Image.open(source).convert("RGB")))).save(target, quality=92, alpha_quality=100)
+    for name, layer in split(cut_out(model, np.array(Image.open(source).convert("RGB")))).items():
+        Image.fromarray(layer).save(f"{target}/{name}.webp", quality=92, alpha_quality=100)

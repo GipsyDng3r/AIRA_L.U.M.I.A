@@ -16,8 +16,11 @@ Aucun réglage n'est à changer sur le serveur, `CORS_ORIGINS` compris. Une nouv
 |---|---|
 | Clic sur ORIA, ou `Ctrl + Maj + Espace` | ouvre ou ferme la bulle |
 | Glisser ORIA | la déplace ; les clics à côté de sa silhouette passent aux fenêtres du dessous |
-| Clic droit sur ORIA, ou sur son icône près de l'horloge | voix, taille, paramètres, cacher, quitter |
+| Pousser ORIA contre le bord gauche ou droit de l'écran | la range : seuls ses anneaux dépassent ; un clic la fait ressortir avec la bulle, la glisser la libère |
+| Clic droit sur ORIA, ou sur son icône près de l'horloge | ranger sur le côté, voix, taille, paramètres, cacher, quitter |
 | Déposer, coller ou joindre un fichier dans la bulle | l'ajoute à la question (25 Mo au maximum) |
+
+Ses anneaux s'animent quand elle réfléchit ou cherche, et battent quand elle a une nouvelle à annoncer, jusqu'à l'ouverture de la bulle. Rangée au bord, elle sort saluer toutes les 8 à 20 minutes si quelqu'un utilise le PC ; cela se coupe dans les paramètres.
 
 Quand une mission se termine, échoue ou attend un accord, une notification s'affiche et ORIA l'annonce. Une action sensible se relit et s'autorise dans la bulle ; un plan se relit sur le site.
 

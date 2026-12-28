@@ -42,6 +42,8 @@ export async function startServer() {
       if (!retry) stored = [...stored, { id: `q${stored.length}`, role: "user", content, status: "complete", attachments: documents.filter((d) => document_ids.includes(d.id)) }];
       send("message", { id: "q" });
       await new Promise((r) => setTimeout(r, 700));
+      send("search", { query: "idées soirée" });
+      await new Promise((r) => setTimeout(r, 1500));
       if (fail.next) {
         send("error", { code: fail.next, message: "Limite de budget atteinte." });
         fail.next = "";

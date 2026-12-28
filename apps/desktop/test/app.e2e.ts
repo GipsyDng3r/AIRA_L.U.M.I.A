@@ -22,7 +22,7 @@ async function launch() {
   const exe = process.env.ORIA_EXE;
   app = await _electron.launch({
     ...(exe ? { executablePath: exe, args: [] } : { args: [".", ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
-    env: { ...(process.env as Record<string, string>), ORIA_DATA: data },
+    env: { ...(process.env as Record<string, string>), ORIA_DATA: data, ORIA_COUCOU: "10000" },
   });
   const find = async (name: string) => {
     for (;;) {
@@ -91,7 +91,8 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await chat.getByLabel("Message").fill("Une idée pour ce soir ?");
   await chat.getByLabel("Message").press("Enter");
   await chat.getByLabel("ORIA réfléchit").waitFor();
-  await avatar.screenshot({ path: join(shots, "avatar-pense.png"), omitBackground: true });
+  await chat.getByText("Je cherche « idées soirée »…").waitFor();
+  await avatar.screenshot({ path: join(shots, "avatar-cherche.png"), omitBackground: true });
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
   await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
   const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { seconds: number; peak: number }[] }).spoken);
@@ -170,6 +171,51 @@ it("règle la taille, la voix et le raccourci", async () => {
   await chat.screenshot({ path: join(shots, "reglages.png"), omitBackground: true });
   await avatar.screenshot({ path: join(shots, "avatar-grande.png"), omitBackground: true });
 });
+
+it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la bulle", async () => {
+  /** Colonnes de la fenêtre où ORIA est dessinée, de 0 à 1. */
+  const drawn = async (name: string) => {
+    const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
+    return avatar.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      pen.drawImage(img, 0, 0);
+      const { data } = pen.getImageData(0, 0, img.width, img.height);
+      const columns = Array.from({ length: img.width }, (_, x) => x).filter((x) => {
+        for (let y = 0; y < img.height; y++) if (data[(y * img.width + x) * 4 + 3]! > 128) return true;
+        return false;
+      });
+      return [columns[0]! / img.width, (columns.at(-1)! + 1) / img.width];
+    }, `data:image/png;base64,${png.toString("base64")}`);
+  };
+  const choose = async (label: string) => {
+    await app.evaluate(({ Menu }) => {
+      Menu.prototype.popup = function () {
+        (globalThis as unknown as { opened: Electron.Menu }).opened = this;
+      };
+    });
+    await avatar.evaluate(() => window.oria.call("menu"));
+    await app.evaluate((_, l) => (globalThis as unknown as { opened: Electron.Menu }).opened.items.find((i) => i.label === l)!.click(), label);
+  };
+  await choose("Ranger sur le côté");
+  await expect.poll(chatVisible).toBe(false);
+  const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+  const at = (await windows()).find((w) => w.url.includes("avatar"))!.bounds;
+  expect(at.x + at.width).toBe(area.x + area.width);
+  // Seuls ses anneaux dépassent…
+  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 6000 }).toBeGreaterThan(0.8);
+  // … puis elle vient saluer (si quelqu'un est devant le PC : le poste d'essai ne bouge pas la souris).
+  await app.evaluate(({ powerMonitor }) => void (powerMonitor.getSystemIdleTime = () => 0));
+  await expect.poll(async () => (await drawn("coucou"))[0], { timeout: 15_000 }).toBeLessThan(0.45);
+  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 9000 }).toBeGreaterThan(0.8);
+  await avatar.evaluate(() => (window.oria.call("dragStart"), window.oria.call("dragEnd")));
+  await expect.poll(chatVisible).toBe(true);
+  await expect.poll(async () => (await drawn("sortie"))[0]).toBeLessThan(0.5);
+  await choose("Sortir du bord");
+  await expect.poll(async () => (await drawn("libre"))[1]).toBeLessThan(0.97);
+}, 60_000);
 
 it("retrouve la session et la conversation au redémarrage", async () => {
   const saved = readFileSync(join(data, "oria.json"), "utf8");
