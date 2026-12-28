@@ -164,12 +164,18 @@ test("mobile : navigation, thème clair et aucun débordement horizontal", async
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(390);
     await shot(page, `20-mobile-${path || "chat"}`);
+    if (path === "historique") {
+      await page.getByRole("tab", { name: "Archives" }).click();
+      await expect(page.getByText("Aucune archive")).toBeVisible();
+      await shot(page, "20-mobile-archives");
+    }
   }
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
   await shot(page, "21-mobile-menu");
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("heading", { name: "Se connecter" })).toBeVisible();
+  await shot(page, "22-mobile-connexion");
 });
 
 test("aucune erreur JavaScript ni violation de politique de sécurité", () => expect(errors).toEqual([]));

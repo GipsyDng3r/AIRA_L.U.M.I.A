@@ -86,9 +86,9 @@ function Details({ meta, routing }: { meta: MessageMeta; routing: Routing }) {
 }
 
 /** Une prise de parole d'ORIA. Sur téléphone, son portrait passe au-dessus pour laisser toute la largeur au texte. */
-export const Spoken = ({ mood, className, children, ...props }: { mood: Mood } & React.ComponentProps<"article">) => (
+export const Spoken = ({ mood, talking, className, children, ...props }: { mood: Mood; talking?: boolean } & React.ComponentProps<"article">) => (
   <article className={cn("gap-3.5 sm:flex", className)} {...props}>
-    <Face mood={mood} className="mb-2" />
+    <Face mood={mood} talking={talking} className="mb-2" />
     <div className="min-w-0 flex-1 sm:pt-1.5">{children}</div>
   </article>
 );
@@ -128,7 +128,7 @@ export function MessageView({ message: m, onRetry }: { message: Message; onRetry
 
 export function LiveView({ live }: { live: Live }) {
   return (
-    <Spoken mood={live.text ? "calme" : "pense"} aria-label={t("Réponse en cours")} aria-busy>
+    <Spoken mood={live.text ? "calme" : "pense"} talking={!!live.text} aria-label={t("Réponse en cours")} aria-busy>
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
           <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />

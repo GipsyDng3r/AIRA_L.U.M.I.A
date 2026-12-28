@@ -8,6 +8,8 @@ import { toastError } from "@/stores/ui";
 import { FileChip } from "./MessageView";
 
 interface Props {
+  /** Début de demande proposé sur l'accueil : le curseur se place à la suite. */
+  initial?: string;
   running: boolean;
   localOnly: boolean;
   maxFiles: number;
@@ -16,8 +18,8 @@ interface Props {
   children: ReactNode;
 }
 
-export function Composer({ running, localOnly, maxFiles, onSend, onStop, children }: Props) {
-  const [text, setText] = useState("");
+export function Composer({ initial = "", running, localOnly, maxFiles, onSend, onStop, children }: Props) {
+  const [text, setText] = useState(initial);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [stopDictation, setStopDictation] = useState<(() => void) | null>(null);
@@ -31,6 +33,11 @@ export function Composer({ running, localOnly, maxFiles, onSend, onStop, childre
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
   }, [text]);
+  useEffect(() => {
+    if (!initial) return;
+    area.current?.focus();
+    area.current?.setSelectionRange(initial.length, initial.length);
+  }, [initial]);
   useEffect(() => () => stopDictation?.(), [stopDictation]);
 
   const add = (list: Iterable<File>) => {
@@ -80,7 +87,7 @@ export function Composer({ running, localOnly, maxFiles, onSend, onStop, childre
         e.preventDefault();
         add(e.dataTransfer.files);
       }}
-      className="panel rounded-2xl shadow-[5px_5px_0_var(--drop)] transition-colors focus-within:border-primary"
+      className="glass rounded-2xl transition-colors focus-within:border-primary"
     >
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-3 pt-3">
@@ -110,9 +117,9 @@ export function Composer({ running, localOnly, maxFiles, onSend, onStop, childre
         }}
         placeholder={t("Écris ta demande")}
         aria-label={t("Ta demande")}
-        className="block max-h-55 w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-base leading-relaxed outline-none placeholder:text-muted/80 focus-visible:outline-none sm:text-[15px]"
+        className="block max-h-55 w-full resize-none bg-transparent px-5 pt-4 pb-2 text-base leading-relaxed outline-none placeholder:text-muted/80 focus-visible:outline-none sm:text-[15px]"
       />
-      <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
+      <div className="flex flex-wrap items-center gap-1 px-2.5 pb-2.5">
         <input ref={picker} type="file" multiple hidden onChange={(e) => {
           add(e.target.files ?? []);
           e.target.value = "";

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
-@import "@fontsource/dela-gothic-one/latin-400.css";
+@import "@fontsource-variable/outfit";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -9,55 +9,58 @@
   --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: light;
-  --background: #f3f2fa;
-  --surface: #ffffff;
-  --raised: #e8e6f4;
-  --foreground: #17162b;
-  --muted: #5a5972;
-  --border: #cac7dd;
-  --ink: #17162b;
-  --tone: #17162b26;
-  --primary: #6d3df0;
-  --primary-soft: #6d3df014;
-  --secondary: #1a68c9;
+  --background: #f5f4fd;
+  --surface: #ffffffd9;
+  --solid: #ffffff;
+  --raised: #e9e6fa;
+  --foreground: #1a1833;
+  --muted: #5d5b78;
+  --border: #1a183321;
+  --field: #1a183373;
+  --primary: #6234e0;
+  --primary-soft: #6d3df01a;
+  --secondary: #1a62bd;
   --on-primary: #ffffff;
+  --fill: linear-gradient(120deg, #7a45f5, #4a63ee);
   --good: #14733f;
   --warn: #8a5a00;
   --danger: #c22a3b;
-  --drop: #17162b;
-  --halo-from: #cbb8ff;
-  --halo-to: #a9d4ff;
+  --aurora-1: #a57bff47;
+  --aurora-2: #5fb4ff40;
+  --lift: 0 1px 2px #2a1f6614, 0 12px 32px -12px #2a1f6633;
+  --glow: 0 8px 24px -8px #6d3df099;
 }
 .dark {
   color-scheme: dark;
-  --background: #0a0a18;
-  --surface: #121226;
-  --raised: #1c1c38;
-  --foreground: #eeeefa;
-  --muted: #a0a0bd;
-  --border: #2e2e50;
-  --ink: #4e4b7c;
-  --tone: #a274ff3d;
-  --primary: #a274ff;
-  --primary-soft: #a274ff1f;
-  --secondary: #5cb8ff;
-  --on-primary: #0d0720;
-  --good: #4ccb85;
-  --warn: #e7b04a;
-  --danger: #ff7180;
-  --drop: #5a34c4;
-  --halo-from: #7a4df0;
-  --halo-to: #3d8fe0;
+  --background: #0a0a16;
+  --surface: #1a1a33a6;
+  --solid: #15152a;
+  --raised: #ffffff14;
+  --foreground: #f1f0fb;
+  --muted: #a9a8c6;
+  --border: #ffffff1a;
+  --field: #ffffff61;
+  --primary: #b093ff;
+  --primary-soft: #a274ff26;
+  --secondary: #7cc4ff;
+  --good: #5bd692;
+  --warn: #efbd5f;
+  --danger: #ff8290;
+  --aurora-1: #7a3dff52;
+  --aurora-2: #1f7dff3d;
+  --lift: 0 1px 0 #ffffff0d inset, 0 16px 40px -16px #000000b3;
+  --glow: 0 8px 28px -8px #7a45f5cc;
 }
 
 @theme inline {
-  --font-display: "Dela Gothic One", "Inter Variable", system-ui, sans-serif;
-  --radius-md: 3px;
-  --radius-lg: 4px;
-  --radius-xl: 5px;
-  --radius-2xl: 6px;
-  --color-ink: var(--ink);
-  --color-drop: var(--drop);
+  --font-display: "Outfit Variable", "Inter Variable", system-ui, sans-serif;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 26px;
+  --radius-3xl: 32px;
+  --color-solid: var(--solid);
+  --color-field: var(--field);
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -82,7 +85,10 @@
   * { border-color: var(--border); }
   html, body, #root { height: 100%; }
   body {
-    background: var(--background);
+    background:
+      radial-gradient(60rem 34rem at 100% -8rem, var(--aurora-1), transparent 70%),
+      radial-gradient(46rem 30rem at -12rem 108%, var(--aurora-2), transparent 70%),
+      var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: 15px;
@@ -94,64 +100,39 @@
   button, [role="button"], select, summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  h1, h2, h3 { text-wrap: balance; }
-  ::selection { background: var(--primary); color: var(--on-primary); }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+  .font-display { font-weight: 650; }
+  ::selection { background: #7a45f5; color: #fff; }
   * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 }
 
 @layer components {
-/* --- Vocabulaire manga : case encrée, trame de points, lignes de vitesse, bulle --------------------- */
+/* --- Surfaces : verre teinté, angles ronds, lumière douce venue des anneaux d'ORIA ------------------ */
 
-.panel { border: 2px solid var(--ink); background: var(--surface); }
-.panel-drop { box-shadow: 4px 4px 0 var(--drop); }
+.panel { border: 1px solid var(--border); background: var(--surface); box-shadow: var(--lift); }
+.glass { border: 1px solid var(--border); background: color-mix(in srgb, var(--solid) 86%, transparent); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--lift); }
+.fill { background: var(--fill); color: var(--on-primary); }
+.bubble { border-radius: 24px 24px 8px 24px; background: var(--fill); color: #fff; box-shadow: var(--glow); }
 
-.tone { position: relative; isolation: isolate; }
-.tone::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(circle, var(--tone) 1.6px, transparent 1.9px) 0 0 / 9px 9px;
-  mask: linear-gradient(200deg, #000, transparent 38%);
+/* ORIA animée : le dessin d'origine reste entier, seuls de petits calques bougent par-dessus. */
+.oria-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.oria-blink { opacity: 0; animation: oria-blink 5.2s step-end infinite; }
+.oria-talk-half { animation: oria-talk 0.46s step-end infinite; }
+.oria-talk-closed { animation: oria-talk 0.74s step-end -0.3s infinite; }
+.oria-figure { animation: oria-float 6s ease-in-out infinite; }
+.oria-neon { mix-blend-mode: screen; animation: oria-neon 3.2s ease-in-out infinite; }
+.oria-star {
+  position: absolute; width: 5%; aspect-ratio: 1; translate: -50% -50%; pointer-events: none;
+  background: radial-gradient(circle, #dff0ff, #7ab8ff66 25%, transparent 65%);
+  animation: oria-star 3.5s ease-in-out infinite;
 }
-
-/* Lignes de concentration : rayons irréguliers qui laissent le centre libre pour le texte. */
-.speed-lines { position: relative; isolation: isolate; overflow: hidden; }
-.speed-lines::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    repeating-conic-gradient(from 3deg at 50% 50%, var(--tone) 0 0.35deg, transparent 0.35deg 4.7deg),
-    repeating-conic-gradient(from 0deg at 50% 50%, var(--tone) 0 0.7deg, transparent 0.7deg 7.3deg),
-    repeating-conic-gradient(from 1deg at 50% 50%, var(--tone) 0 0.2deg, transparent 0.2deg 3.1deg);
-  mask: radial-gradient(ellipse 60% 52% at 50% 50%, transparent 52%, #000 96%);
-  animation: burst 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+.oria-fade { mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent); }
 }
-/* Fond de ses portraits : trame sur dégradé, pour que ses cheveux sombres ressortent dans les deux thèmes. */
-.halo {
-  background:
-    radial-gradient(circle, #ffffff40 1.4px, transparent 1.7px) 0 0 / 8px 8px,
-    linear-gradient(160deg, var(--halo-from), var(--halo-to));
-}
-/* Bulle dont la pointe vise ORIA, en bas (téléphone) ou à droite (grand écran). */
-.bubble { position: relative; border: 2px solid var(--ink); background: var(--surface); border-radius: 18px; }
-.bubble::before, .bubble::after { content: ""; position: absolute; right: 20px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
-.bubble::before { bottom: -14px; width: 20px; height: 14px; background: var(--ink); }
-.bubble::after { bottom: -8.5px; right: 22px; width: 13.5px; height: 9.5px; background: var(--surface); }
-.bubble-oria::before, .bubble-oria::after { top: auto; bottom: auto; clip-path: polygon(0 100%, 100% 100%, 100% 0); }
-.bubble-oria::before { top: -14px; right: 50%; }
-.bubble-oria::after { top: -8.5px; right: calc(50% + 2px); }
-@media (width >= 40rem) {
-  .bubble-oria::before, .bubble-oria::after { clip-path: polygon(0 0, 100% 0, 0 100%); }
-  .bubble-oria::before { top: 24px; right: -20px; width: 20px; height: 16px; }
-  .bubble-oria::after { top: 26px; right: -13px; width: 13.5px; height: 10.5px; }
-}
-}
-@keyframes burst { from { opacity: 0; scale: 1.25; } }
+@keyframes oria-blink { 0%, 55%, 58%, 95%, 98% { opacity: 0; } 56%, 96% { opacity: 1; } }
+@keyframes oria-talk { 0%, 100% { opacity: 1; } 45% { opacity: 0; } }
+@keyframes oria-float { 0%, 100% { transform: scale(1.03) translateY(0.5%); } 50% { transform: scale(1.03) translateY(-0.7%); } }
+@keyframes oria-neon { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } }
+@keyframes oria-star { 0%, 100% { opacity: 0; transform: scale(0.5); } 50% { opacity: 1; transform: scale(1.3); } }
 
 .safe-top { padding-top: var(--safe-top); }
 .safe-bottom { padding-bottom: var(--safe-bottom); }
@@ -181,5 +162,7 @@
 .hljs-deletion { color: var(--danger); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .oria-layer, .oria-figure, .oria-star { animation: none !important; }
+  .oria-talk-half, .oria-talk-closed, .oria-neon, .oria-star { opacity: 0; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

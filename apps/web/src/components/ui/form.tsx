@@ -4,10 +4,10 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const field =
-  "w-full rounded-lg border-2 border-ink/70 bg-surface px-3 text-[15px] placeholder:text-muted/70 transition-colors hover:border-muted/50 focus:border-primary focus:outline-none focus-visible:outline-2 disabled:opacity-50";
+  "w-full rounded-lg border border-field bg-surface px-4 text-[15px] placeholder:text-muted/70 transition-colors hover:border-muted focus:border-primary focus:outline-none focus-visible:outline-2 disabled:opacity-50";
 
 export const Input = ({ className, ...props }: ComponentProps<"input">) => (
-  <input className={cn(field, "h-10", className)} {...props} />
+  <input className={cn(field, "h-12", className)} {...props} />
 );
 
 export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) => (
@@ -17,10 +17,10 @@ export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) =>
 /** Liste native : clavier, lecteur d'écran et sélecteur Android sont gérés par le système. */
 export const Select = ({ className, children, ...props }: ComponentProps<"select">) => (
   <span className={cn("relative block", className)}>
-    <select className={cn(field, "h-10 appearance-none truncate pr-9")} {...props}>
+    <select className={cn(field, "h-12 appearance-none truncate pr-9")} {...props}>
       {children}
     </select>
-    <ChevronDown className="pointer-events-none absolute top-3 right-3 size-4 text-muted" aria-hidden />
+    <ChevronDown className="pointer-events-none absolute top-4 right-4 size-4 text-muted" aria-hidden />
   </span>
 );
 
@@ -49,9 +49,9 @@ export function SwitchRow({ label, hint, ...props }: { label: string; hint?: Rea
 
 export const Switch = ({ className, ...props }: ComponentProps<typeof RadixSwitch.Root>) => (
   <RadixSwitch.Root
-    className={cn("relative h-6 w-10 shrink-0 rounded-full bg-border transition-colors data-[state=checked]:bg-primary disabled:opacity-50", className)}
+    className={cn("relative h-7 w-12 shrink-0 rounded-full bg-field transition-colors data-[state=checked]:bg-[#7a45f5] disabled:opacity-50", className)}
     {...props}
   >
-    <RadixSwitch.Thumb className="block size-4.5 translate-x-0.75 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-4.75" />
+    <RadixSwitch.Thumb className="block size-5.5 translate-x-0.75 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-5.75" />
   </RadixSwitch.Root>
 );

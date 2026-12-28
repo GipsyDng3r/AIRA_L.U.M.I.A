@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import heroine from "@/assets/oria/heroine.webp";
-import { Face, Kana, Wordmark, type Mood } from "@/components/Oria";
+import { Face, Figure, Kana, Wordmark, type Mood } from "@/components/Oria";
 import { Button } from "@/components/ui/button";
 import { Load, Notice } from "@/components/ui/display";
 import { Field, Input } from "@/components/ui/form";
@@ -12,14 +12,17 @@ import { useSession } from "@/stores/session";
 function Frame({ title, text, mood, children }: { title: string; text?: string; mood?: Mood; children: ReactNode }) {
   return (
     <main className="h-full overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,0.8fr)]">
-      <div className="relative h-[38vh] min-h-56 overflow-hidden border-b-[3px] border-ink bg-[#14123a] lg:h-auto lg:border-r-[3px] lg:border-b-0">
-        <img src={heroine} alt={t("ORIA, une jeune magicienne aux cheveux indigo, tend la main")} width={832} height={1248} className="absolute inset-0 size-full object-cover object-[50%_8%] lg:object-[50%_12%]" />
-        <Kana className="absolute top-[calc(var(--safe-top)+1rem)] right-4 h-32 text-white drop-shadow-[3px_3px_0_#5a34c4] lg:top-8 lg:right-8 lg:h-72" />
+      <div className="relative h-[44vh] min-h-64 overflow-hidden rounded-b-3xl bg-[#14123a] lg:m-3 lg:h-auto lg:rounded-3xl">
+        <img src={heroine} alt="" className="absolute inset-0 size-full scale-125 object-cover blur-2xl" />
+        <div role="img" aria-label={t("ORIA, une jeune magicienne aux cheveux indigo, tend la main")} className="oria-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
+          <Figure mood={mood} className="size-full" />
+        </div>
+        <Kana className="absolute top-[calc(var(--safe-top)+1rem)] right-4 h-24 text-white/85 drop-shadow-lg lg:top-8 lg:right-8 lg:h-56" />
       </div>
-      <div className="tone flex flex-col justify-center px-5 pt-6 pb-[max(2.5rem,var(--safe-bottom))] lg:min-h-full lg:px-12 lg:py-10">
+      <div className="flex flex-col justify-center px-5 pt-6 pb-[max(2.5rem,var(--safe-bottom))] lg:min-h-full lg:px-12 lg:py-10">
         <div className="mx-auto w-full max-w-sm">
           <Wordmark className="h-14 lg:h-20" />
-          <div className="panel panel-drop mt-5 rounded-xl p-5 sm:p-6">
+          <div className="panel mt-6 rounded-2xl p-6 sm:p-7">
             <div className="flex items-center gap-3">
               {mood && <Face mood={mood} className="size-14" />}
               <h1 className="font-display text-2xl leading-tight">{title}</h1>

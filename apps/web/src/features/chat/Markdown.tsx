@@ -25,7 +25,7 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
   const ref = useRef<HTMLPreElement>(null);
   const language = (children as { props?: { className?: string } } | undefined)?.props?.className?.match(/language-(\S+)/)?.[1];
   return (
-    <div className="overflow-hidden rounded-lg border-2 border-ink bg-raised/60">
+    <div className="overflow-hidden rounded-xl border border-border bg-raised/60">
       <div className="flex items-center justify-between border-b border-border pl-4 text-xs text-muted">
         {language ?? t("texte")}
         <CopyButton text={() => ref.current?.innerText ?? ""} />

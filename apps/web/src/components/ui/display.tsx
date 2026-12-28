@@ -9,16 +9,16 @@ import { Button, IconButton } from "./button";
 
 export type Tone = "neutral" | "primary" | "good" | "warn" | "danger";
 const tones: Record<Tone, string> = {
-  neutral: "border-border text-muted",
-  primary: "border-primary/35 bg-primary-soft text-primary",
-  good: "border-good/35 text-good",
-  warn: "border-warn/40 text-warn",
-  danger: "border-danger/40 text-danger",
+  neutral: "border-border bg-raised text-muted",
+  primary: "border-primary/25 bg-primary-soft text-primary",
+  good: "border-good/25 bg-good/10 text-good",
+  warn: "border-warn/25 bg-warn/10 text-warn",
+  danger: "border-danger/25 bg-danger/10 text-danger",
 };
 
 export const Badge = ({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: Tone }) => (
   <span
-    className={cn("inline-flex max-w-full items-center gap-1 rounded-md border-[1.5px] px-1.5 py-0.5 text-xs font-semibold [&_svg]:size-3 [&_svg]:shrink-0", tones[tone], className)}
+    className={cn("inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium [&_svg]:size-3 [&_svg]:shrink-0", tones[tone], className)}
     {...props}
   />
 );
@@ -46,7 +46,7 @@ const noticeIcon = { neutral: Info, primary: Info, good: CircleCheck, warn: Tria
 export function Notice({ tone = "neutral", children, action, className }: { tone?: Tone; children: ReactNode; action?: ReactNode; className?: string }) {
   const Icon = noticeIcon[tone];
   return (
-    <div role={tone === "danger" ? "alert" : undefined} className={cn("flex flex-wrap items-start gap-3 rounded-lg border-2 bg-surface px-3.5 py-3 text-sm", tones[tone], className)}>
+    <div role={tone === "danger" ? "alert" : undefined} className={cn("flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3.5 text-sm", tones[tone], className)}>
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1 basis-52 text-foreground">{children}</div>
       {action && <div className="flex flex-wrap gap-2">{action}</div>}
@@ -57,12 +57,12 @@ export function Notice({ tone = "neutral", children, action, className }: { tone
 /** Rien à afficher : ORIA le dit elle-même, dans une case. */
 export function Empty({ title, mood = "calme", children, action }: { title: string; mood?: Mood; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="panel grid overflow-hidden rounded-xl sm:grid-cols-[13rem_1fr]">
-      <Face mood={mood} className="size-full max-h-52 rounded-none border-0 border-b-2 sm:border-r-2 sm:border-b-0" />
-      <div className="self-center px-5 py-6 sm:px-8">
+    <div className="panel flex flex-col gap-5 rounded-2xl px-6 py-8 text-center sm:flex-row sm:items-center sm:gap-7 sm:text-left">
+      <Face mood={mood} className="size-36 self-center" />
+      <div className="min-w-0">
         <p className="font-display text-lg">{title}</p>
         {children && <p className="mt-1.5 max-w-md text-sm text-muted">{children}</p>}
-        {action && <div className="mt-5 flex">{action}</div>}
+        {action && <div className="mt-5 flex justify-center sm:justify-start">{action}</div>}
       </div>
     </div>
   );
@@ -104,12 +104,12 @@ export function Meter({ percent, label }: { percent: number; label: string }) {
 export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void }) {
   return (
     <RadixTabs.Root value={value} onValueChange={onChange}>
-      <RadixTabs.List className="flex gap-1 overflow-x-auto border-b border-border">
+      <RadixTabs.List className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface p-1 [scrollbar-width:none]">
         {tabs.map((x) => (
           <RadixTabs.Trigger
             key={x.id}
             value={x.id}
-            className="-mb-px border-b-4 border-transparent px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground"
+            className="rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap text-muted transition-colors hover:text-foreground data-[state=active]:bg-primary-soft data-[state=active]:text-primary"
           >
             {x.label}
           </RadixTabs.Trigger>
@@ -125,7 +125,7 @@ export function Toasts() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-3 z-60 flex flex-col items-center gap-2 safe-top sm:left-auto sm:w-96">
       {toasts.map((x) => (
-        <div key={x.id} className="pointer-events-auto w-full animate-in shadow-[4px_4px_0_var(--drop)]">
+        <div key={x.id} className="pointer-events-auto w-full animate-in rounded-xl bg-solid shadow-2xl">
           <Notice tone={toastTone[x.tone]} action={<IconButton label={t("Fermer")} className="-my-1.5 -mr-2" onClick={() => dismiss(x.id)}><X /></IconButton>}>
             {x.text}
           </Notice>

@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 import { toastError } from "@/stores/ui";
 import { Button, IconButton } from "./button";
 
-const backdrop = "fixed inset-0 z-40 bg-black/60 animate-in";
+const backdrop = "fixed inset-0 z-40 bg-black/50 backdrop-blur-sm animate-in";
 const panel =
-  "fixed z-50 flex max-h-[88dvh] w-full flex-col border-ink bg-surface animate-in focus:outline-none inset-x-0 bottom-0 rounded-t-2xl border-t-2 safe-bottom sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border-2 sm:shadow-[8px_8px_0_var(--drop)]";
+  "fixed z-50 flex max-h-[88dvh] w-full flex-col border-border bg-solid shadow-2xl animate-in focus:outline-none inset-x-0 bottom-0 rounded-t-2xl border-t safe-bottom sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border";
 
 interface DialogProps {
   open: boolean;
@@ -82,7 +82,7 @@ export function Confirm({ title, description, action, onConfirm, children }: Con
   );
 }
 
-const floating = "z-50 rounded-xl border-2 border-ink bg-surface p-1.5 shadow-[4px_4px_0_var(--drop)] animate-in";
+const floating = "z-50 glass rounded-xl p-1.5 animate-in";
 
 export function Menu({ trigger, children, align = "end" }: { trigger: ReactNode; children: ReactNode; align?: "start" | "end" }) {
   return (

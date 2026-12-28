@@ -20,7 +20,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const recent = useGet<{ items: Conversation[] }>(["conversations", "recent"], "/conversations?limit=12");
   const waiting = approvals.data?.length ?? 0;
   return (
-    <div className="tone flex h-full flex-col bg-surface">
+    <div className="flex h-full flex-col">
       <Link to="/" onClick={onNavigate} className="block w-fit px-4 pt-4 pb-3">
         <Wordmark />
       </Link>
@@ -33,8 +33,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             onClick={onNavigate}
             className={({ isActive }) =>
               cn(
-                "flex min-h-9 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors focus-visible:-outline-offset-2",
-                isActive ? "bg-primary font-semibold text-on-primary [clip-path:polygon(0_0,100%_0,calc(100%-10px)_100%,0_100%)]" : "text-muted hover:bg-raised hover:text-foreground",
+                "flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors focus-visible:-outline-offset-2",
+                isActive ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-raised hover:text-foreground",
               )
             }
           >
@@ -86,11 +86,11 @@ export function Shell() {
   const inChat = pathname === "/" || pathname.startsWith("/c/");
   return (
     <div className="flex h-full safe-top">
-      <aside className="hidden w-64 shrink-0 border-r-2 border-ink lg:block"><Sidebar /></aside>
+      <aside className="hidden w-68 shrink-0 p-3 pr-0 lg:block"><div className="panel h-full overflow-hidden rounded-2xl"><Sidebar /></div></aside>
       <Dialog.Root open={sidebarOpen} onOpenChange={setSidebar}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60 animate-in lg:hidden" />
-          <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r-2 border-ink bg-surface safe-top focus:outline-none lg:hidden">
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm animate-in lg:hidden" />
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 w-76 max-w-[85vw] rounded-r-2xl border-r border-border bg-solid safe-top focus:outline-none lg:hidden">
             <Dialog.Title className="sr-only">{t("Menu")}</Dialog.Title>
             <Dialog.Close asChild>
               <IconButton label={t("Fermer le menu")} className="absolute top-4 right-3 z-10"><X /></IconButton>
@@ -99,7 +99,7 @@ export function Shell() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         {!online && (
           <p role="status" className="flex items-center justify-center gap-2 border-b border-warn/40 bg-surface px-4 py-2 text-sm text-warn">
             <WifiOff className="size-4" aria-hidden /> {t("Hors connexion. Les données déjà chargées restent lisibles.")}
@@ -107,18 +107,18 @@ export function Shell() {
         )}
         <main className="min-h-0 flex-1"><Outlet /></main>
         {!inChat && (
-          <nav aria-label={t("Navigation rapide")} className="flex border-t-2 border-ink bg-surface safe-bottom lg:hidden">
+          <nav aria-label={t("Navigation rapide")} className="glass absolute inset-x-3 bottom-[max(0.75rem,var(--safe-bottom))] z-30 flex rounded-full p-1.5 lg:hidden">
             {mobileNav.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === "/"}
-                className={({ isActive }) => cn("flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px]", isActive ? "text-primary" : "text-muted")}
+                className={({ isActive }) => cn("flex min-h-13 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] transition-colors", isActive ? "bg-primary-soft font-medium text-primary" : "text-muted")}
               >
                 <Icon className="size-5" aria-hidden /> {label}
               </NavLink>
             ))}
-            <button type="button" onClick={() => setSidebar(true)} className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] text-muted">
+            <button type="button" onClick={() => setSidebar(true)} className="flex min-h-13 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] text-muted">
               <MenuIcon className="size-5" aria-hidden /> {t("Menu")}
             </button>
           </nav>
@@ -136,11 +136,11 @@ export function MenuButton() {
 
 export function Page({ title, description, action, children }: { title: string; description?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="tone h-full overflow-y-auto">
-      <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-8 sm:py-8">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl space-y-5 px-4 pt-6 pb-[calc(6.5rem+var(--safe-bottom))] sm:px-8 sm:pt-10 lg:pb-10">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 basis-72">
-            <h1 className="font-display text-2xl sm:text-3xl">{title}</h1>
+            <h1 className="font-display text-3xl sm:text-4xl">{title}</h1>
             {description && <p className="mt-1 max-w-prose text-sm text-muted">{description}</p>}
           </div>
           {action && <div className="flex flex-wrap gap-2">{action}</div>}

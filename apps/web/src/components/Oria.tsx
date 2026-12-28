@@ -1,20 +1,94 @@
-import { useId } from "react";
-import calme from "@/assets/oria/calme.webp";
-import desolee from "@/assets/oria/desolee.webp";
-import joie from "@/assets/oria/joie.webp";
-import pense from "@/assets/oria/pense.webp";
+import { useEffect, useId, useRef, useState } from "react";
+import heroine from "@/assets/oria/heroine.webp";
+import boucheFermee from "@/assets/oria/bouche-fermee.webp";
+import boucheGrimace from "@/assets/oria/bouche-grimace.webp";
+import boucheMi from "@/assets/oria/bouche-mi.webp";
+import bouchePense from "@/assets/oria/bouche-pense.webp";
+import neons from "@/assets/oria/neons.webp";
+import sourcilsHauts from "@/assets/oria/sourcils-hauts.webp";
+import sourcilsTristes from "@/assets/oria/sourcils-tristes.webp";
+import tete from "@/assets/oria/tete.webp";
+import yeuxClos from "@/assets/oria/yeux-clos.webp";
+import yeuxRieurs from "@/assets/oria/yeux-rieurs.webp";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** Humeur d'ORIA. Décorative : le texte voisin dit toujours la même chose. */
 export type Mood = "calme" | "pense" | "joie" | "desolee";
-const faces: Record<Mood, string> = { calme, pense, joie, desolee };
+/** Calques posés sur le visage d'origine : seuls les yeux, la bouche et les sourcils changent. */
+const expressions: Record<Mood, string[]> = {
+  calme: [],
+  pense: [bouchePense, sourcilsHauts],
+  joie: [yeuxRieurs, sourcilsHauts],
+  desolee: [boucheGrimace, sourcilsTristes],
+};
 
-/** Son visage dans une petite case, à côté de ce qu'elle dit. */
-export const Face = ({ mood = "calme", className }: { mood?: Mood; className?: string }) => (
-  <span className={cn("halo block size-12 shrink-0 overflow-hidden rounded-lg border-2 border-ink", className)}>
-    <img src={faces[mood]} alt="" width={400} height={400} className="size-full object-cover object-top" />
+/** Yeux, bouche et sourcils. Elle cligne des yeux, et sa bouche bouge quand elle parle. */
+function Expression({ mood, talking }: { mood: Mood; talking?: boolean }) {
+  return (
+    <>
+      {Object.entries(expressions).flatMap(([m, layers]) =>
+        layers.map((src) => <img key={m + src} src={src} alt="" className={cn("oria-layer transition-opacity duration-200", m !== mood && "opacity-0")} />),
+      )}
+      {mood !== "joie" && <img src={yeuxClos} alt="" className="oria-layer oria-blink" />}
+      {talking && (mood === "calme" || mood === "joie") && (
+        <>
+          <img src={boucheMi} alt="" className="oria-layer oria-talk-half" />
+          <img src={boucheFermee} alt="" className="oria-layer oria-talk-closed" />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Son visage entier dans un médaillon, à côté de ce qu'elle dit. */
+export const Face = ({ mood = "calme", talking, className }: { mood?: Mood; talking?: boolean; className?: string }) => (
+  <span aria-hidden className={cn("relative block size-14 shrink-0 self-start overflow-hidden rounded-full bg-[#14123a] ring-2 ring-primary/40", className)}>
+    <img src={tete} alt="" width={560} height={560} className="size-full object-cover" />
+    <Expression mood={mood} talking={talking} />
   </span>
 );
+
+const stars = [[29.7, 5.8], [86.5, 6.3], [27.5, 23], [77.6, 23.5], [12.3, 36], [92.5, 32.7], [71.9, 75], [96.6, 57.3]] as const;
+
+/** ORIA en pied, dans l'illustration complète : elle flotte, ses anneaux pulsent et les étoiles scintillent. */
+export function Figure({ mood = "calme", talking, className }: { mood?: Mood; talking?: boolean; className?: string }) {
+  return (
+    <span aria-hidden className={cn("oria-figure relative block aspect-[2/3]", className)}>
+      <img src={heroine} alt="" width={832} height={1248} className="size-full" />
+      {/* Cadrage de la tête dans l'illustration : voir HEAD dans infrastructure/illustrations/expressions.py. */}
+      <span className="absolute top-[4.808%] left-[37.5%] block aspect-square w-[33.654%]"><Expression mood={mood} talking={talking} /></span>
+      <img src={neons} alt="" className="oria-layer oria-neon" />
+      {stars.map(([x, y], i) => <i key={x} className="oria-star" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.7}s` }} />)}
+    </span>
+  );
+}
+
+/** ORIA sur l'accueil : elle salue en arrivant, sourit de temps en temps et rit quand on la touche. */
+export function Greeter({ className }: { className?: string }) {
+  const [mood, setMood] = useState<Mood>("calme");
+  const [talking, setTalking] = useState(true);
+  const timer = useRef<number>(undefined);
+  const laugh = (ms: number) => {
+    window.clearTimeout(timer.current);
+    setMood("joie");
+    timer.current = window.setTimeout(() => setMood("calme"), ms);
+  };
+  useEffect(() => {
+    const greeting = window.setTimeout(() => setTalking(false), 2200);
+    const smile = window.setInterval(() => laugh(1800), 11000);
+    return () => {
+      window.clearTimeout(greeting);
+      window.clearInterval(smile);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+  return (
+    <button type="button" aria-label={t("Faire rire ORIA")} onClick={() => laugh(1600)} className={cn("relative block overflow-hidden rounded-3xl bg-[#14123a] shadow-[var(--glow)] ring-1 ring-white/15 transition-transform active:scale-[0.98]", className)}>
+      <Figure mood={mood} talking={talking} className="w-full" />
+    </button>
+  );
+}
 
 /** Le O d'ORIA : une planète avec sa mèche rebelle, et l'orbite de sa broche. */
 function Planet() {

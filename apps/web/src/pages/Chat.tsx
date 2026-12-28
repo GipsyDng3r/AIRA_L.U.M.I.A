@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, X } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import salut from "@/assets/oria/salut.webp";
-import { Face, Kana } from "@/components/Oria";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Face, Greeter } from "@/components/Oria";
 import { MenuButton } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Loading, Meter, Notice } from "@/components/ui/display";
@@ -23,6 +22,12 @@ import { INCOGNITO, useChat, type Draft, type IncognitoFile } from "@/stores/cha
 import { useSession } from "@/stores/session";
 import { toastError } from "@/stores/ui";
 
+const ideas = [
+  { label: t("Créer un PDF"), start: t("Crée un PDF sur") },
+  { label: t("Faire un tableau Excel"), start: t("Fais-moi un tableau Excel de") },
+  { label: t("Résumer un document"), start: t("Résume ce document :") },
+  { label: t("Expliquer simplement"), start: t("Explique-moi simplement") },
+];
 const incognitoMode = (mode: Draft["mode"]) => (mode === "chat" ? "chat" : "auto");
 
 export function Chat() {
@@ -118,6 +123,10 @@ export function Chat() {
     await chat.retry(key);
   };
 
+  // Une idée ne vaut que pour la visite en cours : revenir à l'accueil redonne une saisie vide.
+  const { key: visit } = useLocation();
+  const [picked, setPicked] = useState({ visit, text: "" });
+  const idea = picked.visit === visit ? picked.text : "";
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   useEffect(() => {
@@ -141,7 +150,7 @@ export function Chat() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex min-h-14 items-center gap-2 border-b-2 border-ink px-3 sm:px-5">
+      <header className="flex min-h-16 items-center gap-2 px-3 sm:px-5">
         <MenuButton />
         <h1 className="min-w-0 flex-1 truncate font-medium">{c?.title ?? (isIncognito ? t("Session incognito") : t("Nouvelle conversation"))}</h1>
         {working[0] && (
@@ -166,16 +175,19 @@ export function Chat() {
           const el = e.currentTarget;
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className={cn("min-h-0 flex-1 overflow-y-auto", empty && "speed-lines")}
+        className={cn("min-h-0 flex-1 overflow-y-auto")}
       >
         <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-7 px-4 py-6 sm:px-6">
           {id && !c && <Loading />}
           {empty && !(id && !c) && (
             <div className="mt-auto flex flex-col-reverse sm:my-auto sm:grid sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-end sm:gap-x-6">
               <div className="space-y-4 sm:self-center sm:pb-6">
-              <div className="bubble bubble-oria px-5 py-4 sm:px-6 sm:py-5">
-                <h2 className="font-display text-2xl leading-tight sm:text-3xl"><span className="block">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
+              <div className="text-center sm:text-left">
+                <h2 className="font-display text-3xl leading-tight sm:text-5xl"><span className="block bg-(image:--fill) bg-clip-text text-transparent dark:brightness-150">{user.display_name ? t("Salut {name} !", { name: user.display_name }) : t("Salut !")}</span> {t("On commence par quoi ?")}</h2>
               </div>
+              <ul className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                {ideas.map((x) => <li key={x.label}><Button size="sm" variant="outline" className="font-normal" onClick={() => setPicked({ visit, text: x.start })}>{x.label}</Button></li>)}
+              </ul>
               {models.data && !models.data.items.some((m) => m.enabled) && (
                 <Notice tone="warn" action={<Button size="sm" asChild><Link to="/modeles">{t("Configurer les modèles")}</Link></Button>}>
                   {t("Aucun modèle n'est disponible pour l'instant. Enregistre ta clé OpenRouter pour commencer.")}
@@ -188,9 +200,8 @@ export function Chat() {
               )}
               {config.privacy === "local" && <Notice tone="good">{t("Tout reste sur ton serveur : aucun appel à OpenRouter ni à une autre API externe.")}</Notice>}
               </div>
-              <div className="relative mx-auto w-52 sm:w-60">
-                <Kana className="absolute top-2 -right-16 h-40 text-primary sm:hidden" />
-                <img src={salut} alt="" width={520} height={693} className="panel panel-drop relative w-full rounded-xl" />
+              <div className="relative mx-auto mb-2 w-52 sm:mb-0 sm:w-60">
+                <Greeter className="w-full" />
               </div>
             </div>
           )}
@@ -224,7 +235,7 @@ export function Chat() {
             ))}
           </ul>
         )}
-        <Composer key={key} running={!!live} localOnly={config.privacy === "local"} maxFiles={isIncognito ? 5 : 20} onSend={send} onStop={() => chat.stop(key)}>
+        <Composer key={`${key}${idea}`} initial={idea ? `${idea} ` : ""} running={!!live} localOnly={config.privacy === "local"} maxFiles={isIncognito ? 5 : 20} onSend={send} onStop={() => chat.stop(key)}>
           <ModePicker mode={config.mode} strategy={config.strategy} incognito={isIncognito} onChange={change} />
           <ModelPicker value={config.forced_model} localOnly={config.privacy === "local"} onChange={(forced_model) => change({ forced_model })} />
           <PrivacyPicker

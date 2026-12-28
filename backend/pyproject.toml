@@ -27,6 +27,9 @@ dependencies = [
   "structlog>=25",
   "langgraph-checkpoint-postgres>=3.3.0",
   "psycopg[binary,pool]>=3.3.11",
+  "fpdf2>=2.8",
+  "python-pptx>=1.0",
+  "markdown-it-py>=4",
 ]
 
 [dependency-groups]
