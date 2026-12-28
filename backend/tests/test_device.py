@@ -16,7 +16,7 @@ def names(body):
 
 
 async def exchange(user, upstream, call, answer, ask=ASK, other=None):
-    """Une question où ORIA appelle un outil du PC, et la réponse du compagnon."""
+    """Une question où Aira appelle un outil du PC, et la réponse du compagnon."""
     upstream.queue(Reply("", tools=[call]), "Voilà.")
     c = await user.conversation()
     asking = asyncio.create_task(user.say(c["id"], ask, **READY))

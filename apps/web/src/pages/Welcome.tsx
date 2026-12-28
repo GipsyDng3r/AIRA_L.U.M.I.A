@@ -11,8 +11,8 @@ import { useSession } from "@/stores/session";
 function Frame({ title, text, mood, children }: { title: string; text?: string; mood?: Mood; children: ReactNode }) {
   return (
     <main className="h-full overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,0.8fr)]">
-      <div className="relative h-[44vh] min-h-64 overflow-hidden rounded-b-3xl bg-[linear-gradient(#0c101e,#15192c_30%,#222b45_65%,#323a5c)] lg:m-3 lg:h-auto lg:rounded-3xl">
-        <div role="img" aria-label={t("Aira, une fée blonde en robe noire, salue de la main")} className="oria-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
+      <div className="relative h-[44vh] min-h-64 overflow-hidden rounded-b-3xl bg-[linear-gradient(#281f21,#1b1b26_30%,#1a1d30_65%,#121524)] lg:m-3 lg:h-auto lg:rounded-3xl">
+        <div role="img" aria-label={t("Aira, une fée blonde en robe noire, bras croisés, sourit")} className="oria-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
           <Figure mood={mood} className="size-full" />
         </div>
         <Kana className="absolute top-[calc(var(--safe-top)+1rem)] right-4 h-24 text-white/85 drop-shadow-lg lg:top-8 lg:right-8 lg:h-56" />
