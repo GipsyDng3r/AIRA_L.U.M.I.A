@@ -33,6 +33,7 @@ export async function startServer() {
       documents.push(doc);
       return json(doc, 201);
     }
+    if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
     if (path === "/missions") return json([mission]);
     if (path === "/approvals") return json([]);
     if (path === "/conversations/c1/messages") {

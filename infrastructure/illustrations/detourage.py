@@ -5,10 +5,12 @@ l'application articule, et le reste du corps (oria.webp).
 
 Le modèle isnet-anime.onnx vient de https://github.com/danielgatis/rembg/releases/tag/v0.0.0
 Usage : uv run --with opencv-python-headless --with onnxruntime --with pillow detourage.py isnet-anime.onnx \
-            apps/web/src/assets/oria/heroine.webp apps/desktop/src/assets
+            apps/web/src/assets/oria/heroine.webp apps/desktop/src/assets/grise
+Pareil pour tenues/soleil.webp et tenues/pluie.webp, vers les dossiers du même nom.
 """
 
 import sys
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -22,12 +24,24 @@ RINGS = [
     [(345, 290), (285, 245), (225, 210), (160, 192), (105, 200), (82, 240), (92, 310), (135, 400), (200, 490)],
     [(245, 490), (180, 550), (110, 640), (68, 720), (62, 775), (85, 805), (135, 812)],
 ]  # fmt: skip
+# Sans manteau derrière lui, ce bout d'anneau se découpe aussi sur le ciel.
+FRONT = [(135, 812), (190, 800), (250, 778), (320, 746)]
 FINGERS = [(655, 120), (680, 88), (722, 88), (724, 112), (690, 140)]
 
 # Bras levé, sa racine cachée sous l'épaule, et la tresse qui passe devant.
 ARM = [(533, 270), (560, 258), (582, 236), (596, 212), (604, 184), (616, 158), (620, 90), (725, 82), (725, 120),
        (672, 172), (671, 188), (659, 207), (655, 219), (647, 232), (633, 256), (608, 299), (574, 322), (537, 346)]
 ROOT = [(533, 282), (514, 288), (502, 300), (500, 314), (512, 325), (526, 334), (537, 338)]
+# Le même contour pour les autres tenues, dont la pose et le visage sont ceux de l'original.
+ARMS = {
+    "heroine": ARM,
+    "pluie": [(533, 274), (546, 263), (572, 256), (575, 234), (588, 208), (597, 186), (606, 178), (612, 156), (620, 88), (725, 82),
+              (725, 120), (672, 166), (668, 191), (658, 210), (655, 228), (650, 250), (642, 276), (629, 301), (611, 314),
+              (591, 324), (573, 335), (539, 354)],
+    "soleil": [(533, 275), (548, 265), (571, 254), (582, 226), (592, 218), (599, 214), (605, 204), (621, 168), (626, 143),
+               (632, 94), (640, 82), (725, 82), (725, 120), (662, 170), (642, 215), (634, 238), (638, 252), (634, 288),
+               (616, 303), (575, 333), (537, 354)],
+}  # fmt: skip
 BRAID = [(495, 255), (510, 262), (522, 272), (533, 283), (546, 294), (558, 304), (567, 315), (572, 324), (588, 334),
          (604, 356), (597, 372), (586, 390), (580, 370), (568, 366), (568, 338), (556, 328), (545, 318), (533, 306),
          (515, 296), (498, 284)]  # fmt: skip
@@ -39,10 +53,10 @@ def polygon(shape, points):
     return cv2.resize(big, (shape[1], shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
 
 
-def split(picture):
+def split(picture, outline):
     """Sépare le bras du corps, et reconstitue ce que chacun cachait : la manche sous la tresse, l'anneau derrière."""
     shape = picture.shape[:2]
-    arm, braid = polygon(shape, ARM), polygon(shape, BRAID)
+    arm, braid = polygon(shape, outline), polygon(shape, BRAID)
     root = polygon(shape, ROOT)
     under = ((braid > 0) & (np.maximum(arm, root) > 0)).astype(np.uint8)
     sleeve = cv2.inpaint(picture[..., :3].copy(), cv2.dilate((braid > 0).astype(np.uint8), np.ones((9, 9), np.uint8)), 4, cv2.INPAINT_TELEA)
@@ -82,12 +96,12 @@ def segment(model, rgb):
     return cv2.resize(out[top : top + sh, left : left + sw], (w, h), interpolation=cv2.INTER_CUBIC).clip(0, 1)
 
 
-def cut_out(model, rgb):
+def cut_out(model, rgb, rings=RINGS):
     light = rgb.max(-1).astype(np.float32) / 255
     seen = segment(model, rgb)
     alpha = smoothstep(seen, 0.35, 0.8)
     band = np.zeros(light.shape, np.uint8)
-    for line in RINGS:
+    for line in rings:
         cv2.polylines(band, [np.array(line)], False, 255, 46, cv2.LINE_AA)
     near = cv2.GaussianBlur(band, (0, 0), 4).astype(np.float32) / 255
     # Dans l'anneau, le métal est opaque et le ciel, plus sombre, s'efface.
@@ -112,5 +126,8 @@ def cut_out(model, rgb):
 
 if __name__ == "__main__":
     model, source, target = sys.argv[1:]
-    for name, layer in split(cut_out(model, np.array(Image.open(source).convert("RGB")))).items():
+    Path(target).mkdir(parents=True, exist_ok=True)
+    outfit = Path(source).stem
+    picture = cut_out(model, np.array(Image.open(source).convert("RGB")), RINGS if outfit == "heroine" else [*RINGS, FRONT])
+    for name, layer in split(picture, ARMS[outfit]).items():
         Image.fromarray(layer).save(f"{target}/{name}.webp", quality=92, alpha_quality=100)

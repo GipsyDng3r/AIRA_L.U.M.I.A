@@ -1,4 +1,5 @@
 import type { Bridge, Mood, Side } from "../shared/types";
+import { createMic } from "./mic";
 import { mouthAt, mouthTrack } from "./mouth";
 import { createStage, type Mouth, type Pose } from "./stage";
 
@@ -52,13 +53,46 @@ function quiet() {
   playing = [];
 }
 
+// --- Écoute : une pastille reste visible tant que le micro est ouvert -------
+const badge = document.querySelector<HTMLElement>("#ear")!;
+const caption = badge.querySelector("span")!;
+const mic = createMic(oria, (on) => (badge.hidden = !on));
+
+function hearing(text: string | null) {
+  const began = text !== null && !badge.classList.contains("hearing");
+  badge.classList.toggle("hearing", text !== null);
+  caption.textContent = text === null ? "" : text || "Je t'écoute…";
+  if (!began) return;
+  setMood("joie", 1200);
+  // Deux notes brèves : elle a reconnu son nom.
+  void audio.resume();
+  [660, 990].forEach((frequency, i) => {
+    const at = audio.currentTime + i * 0.09;
+    const [tone, volume] = [new OscillatorNode(audio, { frequency }), new GainNode(audio, { gain: 0 })];
+    volume.gain.setValueAtTime(0, at);
+    volume.gain.linearRampToValueAtTime(0.09, at + 0.015);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(at);
+    tone.stop(at + 0.25);
+  });
+}
+
 oria.onAvatar((e) => {
   if (e.type === "mood") setMood(e.mood, e.ms);
   else if (e.type === "speech") say(e.samples, e.rate);
   else if (e.type === "hush") quiet();
   else if (e.type === "look") Object.assign(target, { x: e.x, y: e.y });
   else if (e.type === "spin" || e.type === "alert") rings[e.type] = e.on;
-  else if (e.type === "dock") dock = e;
+  else if (e.type === "dock") {
+    dock = e;
+    badge.classList.toggle("left", e.side === "left");
+    badge.classList.toggle("right", e.side === "right");
+  } else if (e.type === "outfit") void stage.wear(e.outfit);
+  else if (e.type === "mic") {
+    if (!e.on) hearing(null);
+    void mic(e.on);
+  } else if (e.type === "hearing") hearing(e.text);
   else if (e.type === "wave") {
     waveUntil = performance.now() + 2600;
     setMood("joie", 1600);

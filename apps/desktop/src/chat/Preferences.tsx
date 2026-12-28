@@ -18,7 +18,9 @@ export function Preferences({ state }: { state: State }) {
   const [recording, setRecording] = useState(false);
   const { busy, run } = useAction();
   const set = (patch: Partial<Settings>) => void oria.call("settings", patch);
-  const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart", label: string) => (
+  const [city, setCity] = useState(s.city);
+  const { ear } = state;
+  const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
   return (
@@ -32,6 +34,30 @@ export function Preferences({ state }: { state: State }) {
       {check("readAll", "Lire aussi les longues réponses en entier")}
       <button onClick={() => void oria.call("tryVoice")}>Écouter</button>
       {state.voiceError && <p className="error">{state.voiceError}</p>}
+
+      <h2>Écoute</h2>
+      {check("listen", "Répondre quand je dis « Dis ORIA »")}
+      {ear.status === "download" && <p role="status">Installation de l'écoute : {ear.progress} %</p>}
+      {ear.status === "start" && <p role="status">Ouverture du micro…</p>}
+      {ear.status === "error" && <p className="error">{ear.message}</p>}
+      <p>
+        {s.listen
+          ? "Un micro reste affiché aux pieds d'ORIA tant qu'elle écoute. Le son est lu sur ce PC et n'est pas gardé. Seule la question qui suit « Dis ORIA » part vers ton serveur."
+          : "Le micro est coupé. La première activation télécharge 57 Mo."}
+      </p>
+
+      <h2>Tenue</h2>
+      <label className="line"><span>Tenue d'ORIA</span>
+        <select value={s.outfit} onChange={(e) => set({ outfit: e.target.value as Settings["outfit"] })}><option value="auto">Selon la météo</option><option value="soleil">Plage</option><option value="grise">Manteau</option><option value="pluie">Pull et bottes</option></select>
+      </label>
+      {s.outfit === "auto" && (
+        <>
+          <label className="line"><span>Ma ville</span>
+            <input value={city} maxLength={80} placeholder="Celle de ton compte" onChange={(e) => setCity(e.target.value)} onBlur={() => city.trim() !== s.city && set({ city })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+          </label>
+          {state.weather && <p role="status">{state.weather}</p>}
+        </>
+      )}
 
       <h2>Présence</h2>
       <label className="line"><span>Taille d'ORIA</span>
@@ -64,7 +90,7 @@ export function Preferences({ state }: { state: State }) {
           {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => oria.call("logout"))}>Se déconnecter</button>}
         </>
       )}
-      <small className="note">Compagnon ORIA {state.version}. La voix est calculée sur ce PC avec Supertonic 3.</small>
+      <small className="note">Compagnon ORIA {state.version}. La voix est calculée sur ce PC avec Supertonic 3, et l'écoute avec Kroko ASR.</small>
     </div>
   );
 }

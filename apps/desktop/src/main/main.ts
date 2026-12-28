@@ -2,10 +2,12 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notific
 import { join } from "node:path";
 import type { AvatarEvent, Calls, Settings, Side, View } from "../shared/types";
 import * as companion from "./companion";
+import { isHush } from "../shared/wake";
+import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { clean, store, stored } from "./store";
 
-const SITE = "https://gipsydng3r.github.io/NexusAI/";
+const SITE = "https://gipsydng3r.github.io/ORIA/";
 const HEIGHT = { petite: 330, moyenne: 460, grande: 640 };
 const CHAT = { width: 400, height: 600 };
 
@@ -49,8 +51,12 @@ function makeWindow(page: string, options: Electron.BrowserWindowConstructorOpti
 }
 
 function ready(): void {
-  // Aucune page n'a besoin d'une autorisation (micro, caméra, position…).
-  session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false));
+  // Une seule autorisation : le micro, pour l'avatar, quand l'écoute est activée.
+  session.defaultSession.setPermissionRequestHandler((page, permission, answer, details) => {
+    const { mediaTypes = [] } = details as Electron.MediaAccessPermissionRequest;
+    const micOnly = permission === "media" && mediaTypes.length > 0 && mediaTypes.every((t) => t === "audio");
+    answer(micOnly && page === avatar.webContents && companion.state.settings.listen);
+  });
   Menu.setApplicationMenu(null);
   avatar = makeWindow("avatar.html", { ...avatarBounds(), focusable: false });
   avatar.setIgnoreMouseEvents(true, { forward: true });
@@ -64,6 +70,27 @@ function ready(): void {
 
   setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
+  });
+  setupListener({
+    changed: (ear) => companion.update({ ear }),
+    mic: (on) => toAvatar({ type: "mic", on }),
+    heard: (reply) => {
+      if (reply.type === "call") {
+        hush();
+        toAvatar({ type: "hearing", text: "" });
+        peek(12_000);
+      } else if (reply.type === "words") toAvatar({ type: "hearing", text: reply.text });
+      else toAvatar({ type: "hearing", text: null });
+      if (reply.type !== "question") return;
+      if (isHush(reply.text)) return companion.stop();
+      companion.update({ view: "chat" });
+      if (!chat.isVisible()) {
+        // Sans prendre le clavier : on était peut-être en train d'écrire ailleurs.
+        placeChat();
+        chat.showInactive();
+      }
+      void companion.ask(reply.text);
+    },
   });
   ipcMain.handle("call", async (event: IpcMainInvokeEvent, name: keyof Calls, ...args: unknown[]) => {
     if (event.sender !== avatar.webContents && event.sender !== chat.webContents) throw new Error("Appel refusé.");
@@ -82,6 +109,14 @@ function ready(): void {
   tray.on("click", () => (avatar.isVisible() ? toggleChat() : showAll()));
   tray.on("right-click", () => tray.popUpContextMenu(menu()));
 
+  // La page de l'avatar se recharge si la carte graphique est réinitialisée.
+  let loaded = false;
+  avatar.webContents.on("did-finish-load", () => {
+    if (!loaded) return void (loaded = true);
+    tellDock();
+    void companion.dress();
+    if (companion.state.ear.status === "on") toAvatar({ type: "mic", on: true });
+  });
   avatar.webContents.once("did-finish-load", () => {
     avatar.showInactive();
     tellDock();
@@ -105,6 +140,7 @@ function ready(): void {
         n.show();
       },
     }).then(() => {
+      if (companion.state.settings.listen) void setListening(true);
       if (companion.state.phase !== "ready" && companion.state.phase !== "offline") openChat();
     });
   });
@@ -289,6 +325,8 @@ function change(patch: Partial<Settings>): void {
     companion.update({});
   }
   if (!settings.voice) hush();
+  if (settings.listen !== before.listen) void setListening(settings.listen);
+  if (settings.outfit !== before.outfit || settings.city !== before.city) void companion.dress();
   if (settings.autostart !== before.autostart && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
 }
 
@@ -299,6 +337,7 @@ function menu(): Menu {
     { label: "Mes missions", enabled: phase === "ready", click: () => openChat("missions") },
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
+    { label: "Écouter « Dis ORIA »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
     })) },
@@ -358,6 +397,10 @@ const calls: Calls = {
     speak("Salut ! Moi, c'est ORIA. Dis-moi ce que je peux faire pour toi.");
   },
   hideChat: () => chat.hide(),
+  micOpened: (ok) => micOpened(ok === true),
+  hear: (samples, rate) => {
+    if (samples instanceof Float32Array && samples.length < 100_000 && rate >= 8000 && rate <= 192_000) hear(samples, rate);
+  },
   hit: (over) => avatar.setIgnoreMouseEvents(over !== true, { forward: true }),
   dragStart: () => dragStart(),
   dragEnd: () => dragEnd(),

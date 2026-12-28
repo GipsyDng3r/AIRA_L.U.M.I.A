@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
+import { outfitFor, type Weather } from "../shared/weather";
 import { api, ApiError, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
@@ -40,7 +41,7 @@ let creating: Promise<string> | null = null;
 export const state: State = {
   phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
-  voiceError: "", view: "chat", version: app.getVersion(),
+  voiceError: "", ear: { status: "off", progress: 0, message: "" }, weather: "", view: "chat", version: app.getVersion(),
 };
 
 let scheduled: NodeJS.Timeout | null = null;
@@ -72,6 +73,7 @@ export async function begin(h?: Host): Promise<void> {
       update({ phase: "signed-out" });
     });
     setInterval(() => void tick(), 10_000);
+    setInterval(() => void dress(), 30 * 60_000);
   }
   const { server } = stored();
   update({ server });
@@ -89,6 +91,7 @@ async function enter(found: User): Promise<void> {
   user = found;
   update({ phase: "ready", name: found.display_name, prefersIncognito: found.settings.default_privacy === "incognito", failure: null });
   host.avatar({ type: "wave" });
+  void dress();
   await Promise.allSettled([reload(), watch()]);
 }
 
@@ -171,6 +174,13 @@ export async function send(text: string): Promise<void> {
   await answer({ content, document_ids: attachments.map((f) => f.id) });
 }
 
+/** Question posée à la voix. Elle interrompt la réponse en cours. */
+export async function ask(text: string): Promise<void> {
+  if (state.live !== null) stop();
+  for (let i = 0; i < 50 && state.live !== null; i++) await new Promise((done) => setTimeout(done, 100));
+  await send(text);
+}
+
 export async function retry(confirm: boolean): Promise<void> {
   if (!last || state.live !== null) return;
   await answer({
@@ -251,6 +261,30 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         update({ live: null });
       }
     }
+  }
+}
+
+// --- Tenue ------------------------------------------------------------------
+
+/** Tenue du jour : celle des réglages, ou celle du temps qu'il fait ici ou, sans ville, dans celle réglée sur le serveur. */
+export async function dress(): Promise<void> {
+  const { outfit, city } = state.settings;
+  if (outfit !== "auto") {
+    host.avatar({ type: "outfit", outfit });
+    return update({ weather: "" });
+  }
+  if (state.phase !== "ready") return;
+  try {
+    const now = await api.get<Weather>(city ? `/weather?place=${encodeURIComponent(city)}` : "/weather");
+    // Les réglages ont pu changer pendant la demande.
+    if (state.settings.outfit !== "auto" || state.settings.city !== city) return;
+    host.avatar({ type: "outfit", outfit: outfitFor(now) });
+    update({ weather: `${now.place} : ${Math.round(now.temperature)} °C` });
+  } catch (e) {
+    if (!city) {
+      host.avatar({ type: "outfit", outfit: "grise" });
+      update({ weather: "" });
+    } else update({ weather: e instanceof ApiError && e.status === 404 ? "Météo introuvable : vérifie le nom de la ville, et que ton serveur est à jour." : "La météo ne répond pas pour le moment." });
   }
 }
 

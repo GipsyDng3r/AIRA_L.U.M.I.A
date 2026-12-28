@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { mouthAt, mouthTrack } from "../src/avatar/mouth";
 import { Reader, speakable } from "../src/shared/speech";
 import { parseSse } from "../src/shared/sse";
+import { afterCall, isHush } from "../src/shared/wake";
+import { outfitFor } from "../src/shared/weather";
 
 describe("speakable", () => {
   it("retire ce qui ne se lit pas", () => {
@@ -50,4 +52,27 @@ it("la bouche s'ouvre quand le son est fort et se ferme dans le silence", () => 
   expect(mouthAt(track, 0.2)).toBe("ouverte");
   expect(mouthAt(track, 0.9)).toBe("fermee");
   expect(mouthAt(track, 5)).toBe("fermee");
+});
+
+describe("afterCall", () => {
+  it("reconnaît son nom, comme le modèle l'écrit", () => {
+    for (const call of ["Dis Oria", "Dit Oria", "Disoria", "Dioria", "Doria", "Dit Zoria", "disent Oria", "Bon, je finis ça, dites Oria", "Hé ORIA", "Salut, Oria"])
+      expect(afterCall(`${call}, quel temps fait-il à Nîmes ?`), call).toBe("quel temps fait-il à Nîmes ?");
+    expect(afterCall("Dis Oria.")).toBe("");
+  });
+  it("ne se déclenche pas sur une phrase voisine", () => {
+    for (const text of ["Dit au revoir à Victoria", "Il a dit Oriad", "la gloria du dimanche", "Dis, on rira bien", "l'histoire de Maria", "a dit oralement", "Oria est là"])
+      expect(afterCall(text), text).toBeNull();
+  });
+  it("comprend quand on la fait taire", () => {
+    expect(["Stop.", "Tais-toi !", "Arrête", "C’est bon"].every(isHush)).toBe(true);
+    expect(isHush("arrête la mission")).toBe(false);
+  });
+});
+
+describe("outfitFor", () => {
+  it("suit le temps", () => {
+    const at = (code: number, is_day = true) => outfitFor({ place: "", code, temperature: 10, is_day });
+    expect([at(0), at(2), at(3), at(45), at(61), at(73), at(95), at(0, false)]).toEqual(["soleil", "soleil", "grise", "grise", "pluie", "pluie", "pluie", "grise"]);
+  });
 });

@@ -45,6 +45,9 @@ export function clean(s: Settings): Settings {
     notifications: bool("notifications"),
     hello: bool("hello"),
     autostart: bool("autostart"),
+    listen: bool("listen"),
+    outfit: ["auto", "grise", "soleil", "pluie"].includes(s.outfit) ? s.outfit : defaults.outfit,
+    city: typeof s.city === "string" ? s.city.trim().slice(0, 80) : defaults.city,
   };
 }
 

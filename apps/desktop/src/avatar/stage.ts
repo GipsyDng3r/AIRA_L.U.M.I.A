@@ -11,10 +11,16 @@ import sourcilsHauts from "../../../web/src/assets/oria/sourcils-hauts.webp";
 import sourcilsTristes from "../../../web/src/assets/oria/sourcils-tristes.webp";
 import yeuxClos from "../../../web/src/assets/oria/yeux-clos.webp";
 import yeuxRieurs from "../../../web/src/assets/oria/yeux-rieurs.webp";
-import anneau from "../assets/anneau.webp";
-import bras from "../assets/bras.webp";
-import corps from "../assets/oria.webp";
-import type { Mood } from "../shared/types";
+import anneauGrise from "../assets/grise/anneau.webp";
+import brasGrise from "../assets/grise/bras.webp";
+import corpsGrise from "../assets/grise/oria.webp";
+import anneauPluie from "../assets/pluie/anneau.webp";
+import brasPluie from "../assets/pluie/bras.webp";
+import corpsPluie from "../assets/pluie/oria.webp";
+import anneauSoleil from "../assets/soleil/anneau.webp";
+import brasSoleil from "../assets/soleil/bras.webp";
+import corpsSoleil from "../assets/soleil/oria.webp";
+import type { Mood, Outfit } from "../shared/types";
 
 const W = 832;
 const H = 1248;
@@ -117,6 +123,13 @@ export interface Pose {
   talk: number;
 }
 
+/** Calques de chaque tenue : corps, bras, bout d'anneau que le bras cachait. */
+const outfits: Record<Outfit, string[]> = {
+  grise: [corpsGrise, brasGrise, anneauGrise],
+  pluie: [corpsPluie, brasPluie, anneauPluie],
+  soleil: [corpsSoleil, brasSoleil, anneauSoleil],
+};
+
 const load = async (src: string) => {
   const img = new Image();
   img.src = src;
@@ -126,7 +139,7 @@ const load = async (src: string) => {
 
 export async function createStage(canvas: HTMLCanvasElement) {
   const layers = [boucheFermee, boucheMi, yeuxClos, ...new Set(Object.values(expressions).flat())];
-  const [bodyImage, armImage, ringImage, neonImage, ...faces] = await Promise.all([corps, bras, anneau, neons, ...layers].map(load));
+  const [neonImage, ...faces] = await Promise.all([neons, ...layers].map(load));
   const picture = new Map(layers.map((src, i) => [src, faces[i]!]));
 
   const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
@@ -167,20 +180,20 @@ export async function createStage(canvas: HTMLCanvasElement) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  const texture = (unit: number, name: string, source: TexImageSource) => {
+  const texture = (unit: number, name: string, source?: TexImageSource) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]] as const)
       gl.texParameteri(gl.TEXTURE_2D, k, v);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    if (source) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     if (name) gl.uniform1i(at(name), unit);
   };
   const face = Object.assign(document.createElement("canvas"), { width: FACE, height: FACE });
   const pen = face.getContext("2d")!;
-  texture(0, "body", bodyImage!);
+  texture(0, "body");
   texture(1, "neon", neonImage!);
-  texture(3, "", armImage!);
-  texture(4, "", ringImage!);
+  texture(3, "");
+  texture(4, "");
   texture(2, "face", face);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -188,18 +201,34 @@ export async function createStage(canvas: HTMLCanvasElement) {
   // Silhouette réduite, pour savoir si la souris touche ORIA ou le vide autour d'elle.
   const small = Object.assign(document.createElement("canvas"), { width: W / 4, height: H / 4 });
   const smallPen = small.getContext("2d", { willReadFrequently: true })!;
-  smallPen.scale(0.25, 0.25);
-  smallPen.drawImage(ringImage!, 0, 0);
-  smallPen.drawImage(bodyImage!, 0, 0);
-  smallPen.translate(...SHOULDER);
-  smallPen.rotate(REST.shoulder + REST.elbow / 2);
-  smallPen.translate(-SHOULDER[0], -SHOULDER[1]);
-  smallPen.drawImage(armImage!, 0, 0);
-  const alpha = smallPen.getImageData(0, 0, small.width, small.height).data;
+  let alpha: Uint8ClampedArray;
+  let worn: Outfit | null = null;
+
+  async function wear(outfit: Outfit) {
+    if (outfit === worn) return;
+    worn = outfit;
+    const [body, arm, ring] = (await Promise.all(outfits[outfit].map(load))) as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
+    if (worn !== outfit) return; // changée entre-temps
+    for (const [unit, image] of [[0, body], [3, arm], [4, ring]] as const) {
+      gl!.activeTexture(gl!.TEXTURE0 + unit);
+      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image);
+    }
+    smallPen.setTransform(0.25, 0, 0, 0.25, 0, 0);
+    smallPen.clearRect(0, 0, W, H);
+    smallPen.drawImage(ring, 0, 0);
+    smallPen.drawImage(body, 0, 0);
+    smallPen.translate(...SHOULDER);
+    smallPen.rotate(REST.shoulder + REST.elbow / 2);
+    smallPen.translate(-SHOULDER[0], -SHOULDER[1]);
+    smallPen.drawImage(arm, 0, 0);
+    alpha = smallPen.getImageData(0, 0, small.width, small.height).data;
+  }
+  await wear("grise");
 
   let shown = "";
   let place = { flip: 1, slide: 0, lean: 0 };
   return {
+    wear,
     /** x et y vont de 0 à 1 dans la fenêtre. */
     touches(x: number, y: number): boolean {
       // Le chemin inverse du dessin : décalage, retournement, puis inclinaison.

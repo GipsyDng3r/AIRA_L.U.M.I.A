@@ -1,5 +1,7 @@
 /** Ce que les fenêtres voient de l'application. Les jetons de session n'en font jamais partie. */
 export type Mood = "calme" | "pense" | "joie" | "desolee";
+/** Sa tenue suit le temps qu'il fait. */
+export type Outfit = "grise" | "soleil" | "pluie";
 export type Phase = "loading" | "server" | "offline" | "signed-out" | "ready";
 export type MissionStatus =
   | "queued" | "running" | "awaiting_plan" | "awaiting_approval" | "paused" | "completed" | "failed" | "cancelled";
@@ -16,10 +18,15 @@ export interface Settings {
   /** Rangée au bord de l'écran, elle en sort de temps en temps pour faire coucou. */
   hello: boolean;
   autostart: boolean;
+  /** Micro ouvert : elle répond à « Dis ORIA ». */
+  listen: boolean;
+  /** Tenue imposée, ou « auto » pour suivre la météo de `city`. */
+  outfit: "auto" | Outfit;
+  city: string;
 }
 export const defaults: Settings = {
   size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 1, speed: 1.05, readAll: false,
-  notifications: true, hello: true, autostart: false,
+  notifications: true, hello: true, autostart: false, listen: false, outfit: "auto", city: "",
 };
 export const VOICES = [
   { id: 1, label: "Vive et enjouée" },
@@ -65,6 +72,12 @@ export interface Failure {
   code: string;
   message: string;
 }
+export interface Ear {
+  status: "off" | "download" | "start" | "on" | "error";
+  /** Téléchargement, en pourcentage. */
+  progress: number;
+  message: string;
+}
 /** Bord de l'écran où elle est rangée. */
 export type Side = "left" | "right";
 export type View = "chat" | "missions" | "settings";
@@ -89,6 +102,9 @@ export interface State {
   settings: Settings;
   shortcutFailed: boolean;
   voiceError: string;
+  ear: Ear;
+  /** Météo de la ville choisie, ou pourquoi elle manque. */
+  weather: string;
   view: View;
   version: string;
 }
@@ -102,6 +118,10 @@ export type AvatarEvent =
   | { type: "spin"; on: boolean }
   | { type: "alert"; on: boolean }
   | { type: "dock"; side: Side | null; out: boolean }
+  | { type: "outfit"; outfit: Outfit }
+  | { type: "mic"; on: boolean }
+  /** Ce qu'elle entend après « Dis ORIA », ou null quand elle n'écoute plus de question. */
+  | { type: "hearing"; text: string | null }
   | { type: "look"; x: number; y: number };
 
 /** Appels possibles depuis une fenêtre. Chaque argument est revérifié par le processus principal. */
@@ -126,6 +146,8 @@ export interface Calls {
   openLink: (url: string) => void;
   tryVoice: () => void;
   hideChat: () => void;
+  micOpened: (ok: boolean) => void;
+  hear: (samples: Float32Array, rate: number) => void;
   hit: (over: boolean) => void;
   dragStart: () => void;
   dragEnd: () => void;

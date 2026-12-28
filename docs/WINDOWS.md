@@ -17,7 +17,8 @@ Aucun réglage n'est à changer sur le serveur, `CORS_ORIGINS` compris. Une nouv
 | Clic sur ORIA, ou `Ctrl + Maj + Espace` | ouvre ou ferme la bulle |
 | Glisser ORIA | la déplace ; les clics à côté de sa silhouette passent aux fenêtres du dessous |
 | Pousser ORIA contre le bord gauche ou droit de l'écran | la range : seuls ses anneaux dépassent ; un clic la fait ressortir avec la bulle, la glisser la libère |
-| Clic droit sur ORIA, ou sur son icône près de l'horloge | ranger sur le côté, voix, taille, paramètres, cacher, quitter |
+| Dire « Dis ORIA », puis sa question | elle écoute, affiche ce qu'elle comprend et répond ; « Dis ORIA, stop » la fait taire |
+| Clic droit sur ORIA, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, taille, paramètres, cacher, quitter |
 | Déposer, coller ou joindre un fichier dans la bulle | l'ajoute à la question (25 Mo au maximum) |
 
 Ses anneaux s'animent quand elle réfléchit ou cherche, et battent quand elle a une nouvelle à annoncer, jusqu'à l'ouverture de la bulle. Rangée au bord, elle sort saluer toutes les 8 à 20 minutes si quelqu'un utilise le PC ; cela se coupe dans les paramètres.
@@ -28,10 +29,21 @@ Quand une mission se termine, échoue ou attend un accord, une notification s'af
 
 Les réponses sont lues par [Supertonic 3](https://github.com/supertone-inc/supertonic), qui tourne sur le PC : ni abonnement, ni envoi du texte à un service. Cinq voix féminines sont proposées dans les paramètres. Le code, les tableaux et les adresses ne sont pas lus. Au-delà de 500 caractères, ORIA renvoie à l'écran, sauf réglage contraire. La licence du modèle interdit de s'en servir pour tromper ou usurper une identité.
 
+## Écoute
+
+« Dis ORIA » s'active dans les paramètres. La première fois, le PC télécharge le modèle français de [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) (57 Mo), gratuit pour un usage non commercial et donc non fourni avec l'installateur. Un micro reste affiché aux pieds d'ORIA tant qu'il est ouvert ; le menu du clic droit le coupe.
+
+Quiconque parle près du PC peut l'appeler, une vidéo aussi. Une action sensible demande toujours un clic.
+
+## Tenue
+
+Par défaut, sa tenue suit la météo : plage par ciel dégagé en journée, pull et bottes s'il pleut ou s'il neige, manteau le reste du temps. La ville se règle dans les paramètres ; sans elle, celle du compte est prise. Il faut ORIA Server 0.5.0 ou plus récent. Une tenue peut aussi être imposée.
+
 ## Sécurité
 
 - Les fenêtres n'ont accès ni aux jetons ni au réseau : tout passe par le processus principal, qui vérifie chaque appel.
 - Le jeton de session est chiffré par Windows pour ton compte utilisateur. Le mot de passe n'est jamais enregistré.
+- Le son du micro est lu sur le PC, sans être enregistré ni envoyé. Seul le texte de la question posée après « Dis ORIA » part vers ton serveur. L'écoute est coupée tant que tu ne l'actives pas.
 - Le compagnon ne clique pas, n'ouvre pas d'application et ne lit pas l'écran.
 
 ## Limites
