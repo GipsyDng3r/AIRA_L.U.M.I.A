@@ -476,14 +476,10 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.getByRole("button", { name: "Oublier Notepad" }).click();
     await expect.poll(() => chat.getByText("Ce qu'Aira a appris de tes logiciels").count()).toBe(0);
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
-
-    // Elle se ferme seule : oubliée, elle retiendrait la sortie de l'essai.
-    ps("Start-Process cmd -ArgumentList '/c title Invite & ping -n 30 127.0.0.1 >nul'");
-    expect(await act("pc_type", { window: "Invite", text: "dir" })).toContain("terminaux");
   } finally {
     console.log("MENAGE");
-    // Seulement l'invite ouverte ici : l'essai lui-même tourne dans un autre cmd. Un programme déjà fermé n'est pas une erreur.
-    ps("$all = @(Get-Process notepad,msedge -ErrorAction SilentlyContinue) + @(Get-Process cmd,WindowsTerminal -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*Invite*'); $all | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
+    // Pas d'invite de commandes ici : ouverte dans la console de la machine d'essai, elle la fige. Voir windows.test.ts.
+    ps("Get-Process notepad,msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
     console.log("RANGE");
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
