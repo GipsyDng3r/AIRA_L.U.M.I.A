@@ -1,5 +1,11 @@
 # Versions
 
+## 0.8.3
+
+- Quand Aira annonce une image, elle existe : si le modèle oublie de la créer, Aira le lui rappelle, puis la dessine elle-même. Un échec est dit clairement.
+- Une image d'Aira part maintenant de son vrai dessin : même visage, mêmes ailes, mêmes anneaux, dans un style sobre.
+- Un modèle imposé qui ne sait pas dessiner laisse sa place, le temps de l'image.
+
 ## 0.8.2
 
 - Quand un éditeur refuse un modèle à travers OpenRouter, par exemple Mistral avec une offre gratuite, Aira passe à un modèle d'un autre éditeur. Avant, elle affichait à tort « clé absente ou refusée » et s'arrêtait.

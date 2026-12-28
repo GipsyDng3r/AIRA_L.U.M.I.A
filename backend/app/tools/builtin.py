@@ -280,7 +280,7 @@ async def image_create(ctx: ToolContext, a: dict[str, Any]) -> str:
         raise OriaError("Les images se créent dans une conversation.")
     if len(ctx.outbox) >= MAX_IMAGES:
         raise OriaError(f"{MAX_IMAGES} images au maximum par réponse.")
-    data, ext = await ctx.painter(a["prompt"], a.get("format", "1:1"), a.get("edit", False))
+    data, ext = await ctx.painter(a["prompt"], a.get("format", "1:1"), a.get("edit", False), a.get("aira"))
     stem = clean_name(re.sub(r"[./\\]", " ", a.get("title", "image")) + ".png")[:-4]
     taken = {f[0].rsplit(".", 1)[0] for f in ctx.outbox}
     name = next(n for n in [stem, *(f"{stem} {i}" for i in range(2, 99))] if n not in taken) + f".{ext}"
@@ -553,7 +553,9 @@ BUILTIN: dict[str, ToolSpec] = {
                    title=string("Titre court, sans extension", 80),
                    format={"type": "string", "enum": IMAGE_FORMATS, "description": "Largeur:hauteur, 1:1 par défaut"},
                    edit={"type": "boolean", "description": "true pour partir de l'image que l'utilisateur vient de "
-                         "joindre ou, à défaut, de la dernière image de la conversation"}),
+                         "joindre ou, à défaut, de la dernière image de la conversation"},
+                   aira={"type": "boolean", "description": "true si l'image te montre, toi, Aira : ton apparence est "
+                         "alors ajoutée d'office. Décris seulement la scène, l'action et le cadrage"}),
             ["images:creer"], "low", image_create, "La description part chez OpenRouter. Compte dans le budget.",
             untrusted_output=False, agents=frozenset({"assistant"}),
         ),

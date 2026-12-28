@@ -26,7 +26,7 @@ from app.documents.service import content_path, read_document, remove_files, sea
 from app.memory.service import context_memories
 from app.models import Conversation, Document, Message, Mission, User
 from app.privacy.policy import rules
-from app.providers.base import ChatMessage, Image, TextDelta, Thinking
+from app.providers.base import ChatMessage, Image, TextDelta, Thinking, ToolCall
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
@@ -87,7 +87,8 @@ FILE_HINT = re.compile(
 )
 IMAGE_PROMPT = (
     "Pour toute image demandée, appelle l'outil image_create sans demander de précisions inutiles, puis présente l'image "
-    "en une phrase. N'écris ni lien ni balise d'image : elle s'affiche seule."
+    "en une phrase. Ne dis jamais qu'une image est prête ou en cours sans avoir appelé l'outil. Pour une image de toi, mets "
+    "aira à true. N'écris ni lien ni balise d'image : elle s'affiche seule."
 )
 IMAGE_HINT = re.compile(
     r"\b(images?|illustr\w*|dessin\w*|photos?|logos?|affiches?|posters?|portraits?|avatars?|ic[ôo]nes?|banni[èe]res?|"
@@ -102,6 +103,24 @@ IMAGE_REQUEST = re.compile(
     r"avatars?|ic[ôo]nes?|banni[èe]res?|stickers?|autocollants?|fonds? d.[ée]cran|wallpapers?|waifus?|chibis?|croquis|"
     r"pictures?)\b",
     re.I | re.S,
+)
+# Une image d'Aira elle-même : elle part alors de son vrai dessin.
+SELF_PORTRAIT = re.compile(
+    r"\b(images?|photos?|dessins?|portraits?|illustrations?|selfies?|avatars?)\s+(de toi|avec toi|d.aira|of you)\b|"
+    r"\bdessine[- ](toi|aira)\b|\b(ton|un|your) (auto)?(portrait|selfie)\b|\btoi[- ]m[êe]me\b|\byourself\b|"
+    r"\btoi (à|a|au|aux|en|sur|dans|devant)\b",
+    re.I,
+)
+# Aira annonce une image : elle doit exister.
+IMAGE_CLAIM = re.compile(
+    r"\b(me|te|la|le) voi(ci|là)\b|\bvoi(ci|là) (l.|ton |ta |une? |mon |ma )?(image|dessin|photo|portrait|illustration)|"
+    r"\bje (la |le |l.|te |vais |m.)*(r[ée])?(g[ée]n[èée]r|dessin|cr[ée]|refai|prépar)\w*|"
+    r"\bimage (est )?(prête|créée|générée)",
+    re.I,
+)
+IMAGE_REMINDER = (
+    "[Rappel du système] Aucune image n'a été créée : l'annoncer ne suffit pas. Si l'utilisateur en attend une, appelle "
+    "image_create maintenant, sans rien écrire. Sinon, réponds seulement « rien »."
 )
 PC_ROUNDS = 16  # ranger un dossier demande plus d'allers-retours
 MAX_ROUNDS = 8  # appels au modèle pour une même réponse, recherches et création de fichiers comprises
@@ -282,7 +301,7 @@ async def _converse(
     outbox: list[tuple[str, bytes, str]] = []
     attached = list(messages[-1].images)
 
-    async def painter(description: str, ratio: str, edit: bool) -> tuple[bytes, str]:
+    async def painter(description: str, ratio: str, edit: bool, aira: bool | None) -> tuple[bytes, str]:
         source: list[Image] = []
         if edit:
             made = [(n, d) for n, d, _ in outbox if _image_mime(n, d)]
@@ -294,6 +313,8 @@ async def _converse(
                 source = [found]
             else:
                 raise OriaError("Aucune image à retoucher : demande à l'utilisateur de la joindre.")
+        elif aira or (aira is None and SELF_PORTRAIT.search(request)):
+            source, description = [images.portrait()], images.IDENTITY + description
         try:
             painted = await images.paint(ctx, description, ratio, source)
         except BudgetBlocked as exc:
@@ -309,6 +330,8 @@ async def _converse(
     # Une conversation n'a pas de carte de validation : l'outil n'est proposé que s'il est autorisé d'avance.
     recent = [m.content for m in messages if m.role == "user"][-3:]
     offered: dict[str, ToolSpec] = {}
+    # La demande d'image en cours, même si le dernier message est seulement « où est l'image ? ».
+    request = next((x for x in reversed(recent) if IMAGE_REQUEST.search(x)), "")
 
     def offer(name: str, sample: dict[str, Any], instructions: str) -> bool:
         # Une adresse d'exemple ne doit pas passer pour une adresse forgée : seul le réglage de l'outil compte ici.
@@ -349,6 +372,8 @@ async def _converse(
         and offer("image_create", {"prompt": "a", "title": "a"}, IMAGE_PROMPT)
         and bool(IMAGE_REQUEST.search(prompt))
     )
+    if drawing and ctx.forced_model and not await llm.can_use_tools(ctx.forced_model):
+        ctx = replace(ctx, forced_model=None)  # ce modèle ne peut pas dessiner : un autre s'en charge, pour cette réponse
     if wanted and APP_REQUEST.search(prompt):
         yield "building", {}
     if wanted:
@@ -357,6 +382,8 @@ async def _converse(
     optional = not (wanted or drawing or lookup or on_pc) or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
     reply.prepared_ms = reply.elapsed()
     lookups = 0
+    reminded: llm.Result | None = None  # réponse qui annonçait une image sans l'avoir créée
+    tried = False
     rounds = PC_ROUNDS if on_pc else MAX_ROUNDS
     for turn in range(rounds):
         before, sent = reply.text, len(outbox)
@@ -369,6 +396,8 @@ async def _converse(
             async for ev in stream:
                 if isinstance(ev, llm.Result):
                     result = ev
+                    continue
+                if reminded and isinstance(ev, TextDelta):
                     continue
                 if isinstance(ev, TextDelta):
                     if before and reply.text == before:
@@ -387,6 +416,17 @@ async def _converse(
                     yield out
         assert result is not None
         reply.cost, reply.attempts = result.cost.plus(reply.cost), reply.attempts + result.attempts
+        promised = "image_create" in offered and not tried and bool(drawing or IMAGE_CLAIM.search(result.text))
+        if not result.tool_calls and promised and not reminded and turn < rounds - 2:
+            reminded = result
+            messages += [ChatMessage("assistant", result.text), ChatMessage("user", IMAGE_REMINDER)]
+            continue
+        if not result.tool_calls and reminded:
+            if tried or not (request and IMAGE_CLAIM.search(reminded.text)):
+                yield reminded
+                return
+            # Dernier recours : le serveur dessine lui-même ce que la personne a demandé.
+            result.tool_calls = [ToolCall("dessin", "image_create", {"prompt": request[:2000], "title": "Image"})]
         if not result.tool_calls or turn == rounds - 1:
             yield result
             return
@@ -395,6 +435,7 @@ async def _converse(
             called = time.monotonic()
             if spec := offered.get(call.name):
                 if call.name == "image_create":
+                    tried = True
                     yield "painting", {}
                 seen = len(tool_ctx.sources)
                 if call.name in online:
@@ -433,6 +474,11 @@ async def _converse(
             shown = await keep(name, data, source)
             reply.files.append({k: v for k, v in shown.items() if k != "data_b64"})
             yield "file", shown
+        if reminded and tried:
+            if len(outbox) > sent:  # la réponse déjà affichée est devenue vraie
+                yield reminded
+                return
+            reminded = None  # l'échec, lui, doit être expliqué
 
 
 async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn) -> AsyncIterator[SseEvent]:

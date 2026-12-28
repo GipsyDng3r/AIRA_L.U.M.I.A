@@ -18,7 +18,7 @@ from app.core.background import spawn
 from app.core.errors import BudgetBlocked, NoModelAvailable, OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
-from app.models import UsageRecord, User
+from app.models import ModelEntry, UsageRecord, User
 from app.privacy.policy import enforce, rules
 from app.providers.base import (
     ChatMessage,
@@ -162,6 +162,12 @@ def _patience(
         return QUALITY_PATIENCE
     # Un long contexte se lit moins vite.
     return (LIGHT_PATIENCE if light else PATIENCE) + analysis.input_tokens / 4000
+
+
+async def can_use_tools(model_id: str) -> bool:
+    async with session_maker()() as db:
+        entry = await db.get(ModelEntry, model_id)
+    return entry is None or "tools" in entry.capabilities
 
 
 def _simple(ctx: CallContext, analysis: Analysis) -> bool:

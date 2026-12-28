@@ -6,6 +6,8 @@ import json
 import httpx
 import pytest
 
+from app.services import images
+from app.services.chat import SELF_PORTRAIT
 from tests.conftest import event
 from tests.test_chat_privacy import SECRET, everything_stored
 from tests.upstream import PNG, Reply
@@ -108,3 +110,44 @@ async def test_local_mode_never_draws_outside(local_registry, alice, upstream):
     upstream.queue(draw(), Reply("Impossible en mode local."))
     await alice.say(c["id"], "Dessine un chat")
     assert not upstream.drawings and not event([], "file")
+
+
+BEACH = "génére une image de toi a la plage"
+
+
+async def test_an_announced_image_is_really_created(registry, alice, upstream):
+    c = await alice.conversation()
+    upstream.queue(Reply("Me voici à la plage !"), draw("On a sunny beach, waving"), "Jamais lu.")
+    events = await alice.say(c["id"], BEACH)
+    assert event(events, "file")["kind"] == "image"
+    assert "".join(d["text"] for e, d in events if e == "delta") == "Me voici à la plage !"
+    body = upstream.drawings[0]
+    assert body["prompt"].startswith(images.IDENTITY) and body["prompt"].endswith("waving")
+    assert body["input_references"][0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+
+
+async def test_the_server_draws_when_the_model_never_does(registry, alice, upstream):
+    c = await alice.conversation()
+    upstream.queue("Je ne sais pas encore.", "rien")
+    assert not event(await alice.say(c["id"], BEACH), "file")
+    # Capture du 28 décembre 2026 : la relance promettait l'image, sans suite.
+    upstream.queue("Elle ne s'est pas affichée, désolée ! Je la régénère tout de suite.", "rien")
+    assert event(await alice.say(c["id"], "ou est l'image?"), "file")
+    assert upstream.drawings[0]["prompt"] == images.IDENTITY + BEACH
+
+
+async def test_a_failed_drawing_is_admitted(registry, alice, upstream):
+    c = await alice.conversation()
+    upstream.images.extend(httpx.Response(503, json={}) for _ in range(3))
+    upstream.queue("Voici ton chat !", draw("A cat"), "Je n'ai pas réussi à le dessiner.")
+    events = await alice.say(c["id"], "Dessine un chat")
+    assert not event(events, "file")
+    assert "Je n'ai pas réussi" in "".join(d["text"] for e, d in events if e == "delta")
+
+
+@pytest.mark.parametrize("text, expected", [
+    (BEACH, True), ("Dessine-toi en hiver", True), ("fais ton portrait", True), ("une photo d'Aira à Paris", True),
+    ("Aira, dessine un chat", False), ("Dessine un chat pour moi", False),
+])  # fmt: skip
+def test_self_portrait_requests(text, expected):
+    assert bool(SELF_PORTRAIT.search(text)) == expected

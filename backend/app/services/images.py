@@ -1,10 +1,12 @@
 """Création et retouche d'images par OpenRouter, avec les mêmes règles de confidentialité et de budget que le texte."""
 
 import asyncio
+import base64
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from app.billing import service as billing
@@ -34,6 +36,21 @@ NO_RETENTION = ("google/gemini-3.1-flash-lite-image", "microsoft/mai-image-2.7-f
 SELECTABLE = tuple(dict.fromkeys([m for group in CHOICES.values() for m in group] + list(NO_RETENTION)))
 OFFER_SECONDS = 3600
 _offers: dict[str, tuple[float, ImageOffer]] = {}
+
+
+PORTRAIT = Path(__file__).resolve().parents[1] / "assets" / "aira.jpg"
+# Placé avant la scène demandée. Aira reste reconnaissable, adulte et dans un registre sobre, quelle que soit la demande.
+IDENTITY = (
+    "The reference picture shows Aira, an adult anime woman. Draw this same character: same face, blue eyes, blonde hair in "
+    "two buns with black ribbons, large white angel wings, and two thin glowing neon rings, one blue and one violet, around "
+    "her. Same clean anime art style. Keep her outfit from the reference, unless the scene calls for other clothes: then "
+    "choose a modest, covering one suited to it, such as a long summer dress at the beach. Natural, relaxed pose, tasteful "
+    "and non-suggestive framing. No text. Scene: "
+)
+
+
+def portrait() -> Image:
+    return Image("image/jpeg", base64.b64encode(PORTRAIT.read_bytes()).decode())
 
 
 @dataclass(slots=True)
