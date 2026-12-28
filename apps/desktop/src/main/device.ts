@@ -1,9 +1,10 @@
-/** Demandes d'Aira sur les fichiers du PC : contrôle, accord affiché, journal et coupure. */
+/** Demandes d'Aira sur le PC, fichiers, applications et saisie : contrôle, accord affiché, journal et coupure. */
 import { app, dialog, shell, type BrowserWindow } from "electron";
 import { basename, sep } from "node:path";
 import type { Demand, Folder, JournalEntry } from "../shared/types";
-import { checkFolder, list, planDelete, planMove, planWrite, read, Refused, search, type Change } from "./files";
+import { checkFolder, list, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
 import { store, stored } from "./store";
+import { cleanText, findApp, findWindow, launchApp, typeInto } from "./windows";
 
 export interface DeviceAnswer {
   text?: string;
@@ -106,11 +107,11 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille" }[tool];
-  const subject = String(args.path ?? args.query ?? args.folder ?? "").slice(0, 300);
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie" }[tool];
+  const subject = String(args.path ?? args.query ?? args.folder ?? args.app ?? args.window ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
-    if (!host.enabled()) throw new Refused("L'utilisateur a coupé l'accès à ses fichiers.");
+    if (!host.enabled()) throw new Refused("L'utilisateur a coupé l'accès à son PC.");
     if (signal.aborted) throw new Refused("Demande annulée.");
     return stored().folders;
   };
@@ -136,6 +137,33 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       open();
       log(label, shown);
       return { name, data_b64: data.toString("base64") };
+    }
+    if (tool === "pc_open") {
+      const { real, shown, file } = await toShow(open(), field(args, "path"), (name) => app.getPath(name as Parameters<typeof app.getPath>[0]));
+      open();
+      // La barre finale désigne le dossier, même si un programme du même nom se trouve à côté.
+      if (file) shell.showItemInFolder(real);
+      else if (await shell.openPath(real.endsWith(sep) ? real : real + sep)) throw new Refused("Windows n'a pas pu ouvrir ce dossier.");
+      log(label, shown);
+      return { text: file ? `L'Explorateur montre « ${shown} » dans son dossier.` : `« ${shown} » est ouvert dans l'Explorateur, devant l'utilisateur.` };
+    }
+    if (tool === "pc_launch") {
+      const found = await findApp(field(args, "app", 120));
+      if (!(await ask({ kind: "launch", path: found.name, detail: "" }, signal))) throw new Refused("L'utilisateur a refusé.");
+      open();
+      await launchApp(found);
+      log(label, found.name);
+      return { text: `« ${found.name} » se lance.` };
+    }
+    if (tool === "pc_type") {
+      const text = cleanText(field(args, "text", 5000));
+      const pane = await findWindow(typeof args.window === "string" ? args.window.slice(0, 200) : "", () => app.getAppMetrics().map((m) => m.pid), signal);
+      const accepted = await ask({ kind: "type", path: pane.title, after: text, detail: "Le texte ira là où se trouve le curseur dans cette fenêtre. Aira n'appuie pas sur Entrée." }, signal);
+      if (!accepted) throw new Refused("L'utilisateur a refusé.");
+      open();
+      await typeInto(pane, text);
+      log(label, pane.title);
+      return { text: `Texte saisi dans « ${pane.title} ». La touche Entrée n'a pas été pressée : l'utilisateur envoie ou enregistre lui-même.` };
     }
     const trash = (path: string) => shell.trashItem(path);
     const change: Change = tool === "pc_write" ? await planWrite(open(), field(args, "path"), field(args, "content", 200_000), trash)

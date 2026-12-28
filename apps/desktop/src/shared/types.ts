@@ -88,7 +88,7 @@ export interface JournalEntry {
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete";
+  kind: "access" | "write" | "move" | "delete" | "launch" | "type";
   path: string;
   to?: string;
   before?: string;
@@ -117,6 +117,8 @@ export interface State {
   live: string | null;
   /** Ce qu'elle cherche sur Internet en ce moment, ou null. */
   searching: string | null;
+  /** Fichiers et images reçus pendant la réponse en cours. */
+  made: Attachment[];
   failure: Failure | null;
   pending: Attachment[];
   uploading: number;
