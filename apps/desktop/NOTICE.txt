@@ -1,0 +1,9 @@
+Compagnon ORIA - composants tiers
+
+Voix : Supertonic 3, (c) 2025 Supertone Inc.
+  Code sous licence MIT. Modèle sous licence OpenRAIL-M, dont les restrictions d'usage s'appliquent :
+  https://huggingface.co/Supertone/supertonic-3
+  Il est interdit, entre autres, de s'en servir pour tromper, usurper une identité ou nuire à quelqu'un.
+Moteur vocal : sherpa-onnx, licence Apache 2.0, https://github.com/k2-fsa/sherpa-onnx
+Application : Electron, licence MIT, https://www.electronjs.org
+Polices : Inter et Outfit, licence SIL Open Font 1.1

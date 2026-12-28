@@ -1,0 +1,288 @@
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { join } from "node:path";
+import type { AvatarEvent, Calls, Settings, View } from "../shared/types";
+import * as companion from "./companion";
+import { hush, setupSpeaker, speak } from "./speaker";
+import { clean, store, stored } from "./store";
+
+const SITE = "https://gipsydng3r.github.io/NexusAI/";
+const HEIGHT = { petite: 330, moyenne: 460, grande: 640 };
+const CHAT = { width: 400, height: 600 };
+
+let avatar: BrowserWindow;
+let chat: BrowserWindow;
+let tray: Tray;
+let quitting = false;
+
+app.setAppUserModelId("io.github.gipsydng3r.oria.desktop");
+if (process.env.ORIA_DATA) app.setPath("userData", process.env.ORIA_DATA); // essais automatiques
+if (!app.requestSingleInstanceLock()) app.quit();
+else void app.whenReady().then(ready);
+app.on("second-instance", () => {
+  avatar?.showInactive();
+  openChat();
+});
+app.on("window-all-closed", () => {});
+app.on("before-quit", () => (quitting = true));
+
+function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
+  const w = new BrowserWindow({
+    show: false, frame: false, transparent: true, backgroundColor: "#00000000", resizable: false, maximizable: false,
+    minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, title: "ORIA",
+    ...options,
+    webPreferences: {
+      preload: join(__dirname, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false,
+      autoplayPolicy: "no-user-gesture-required", backgroundThrottling: false,
+      // Windows fournit son propre correcteur ; ailleurs, Electron irait chercher un dictionnaire chez Google.
+      spellcheck: process.platform === "win32",
+    },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.on("will-navigate", (e) => e.preventDefault());
+  // Fermer une fenêtre la cache : ORIA se quitte depuis son menu.
+  w.on("close", (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    w.hide();
+  });
+  void w.loadFile(join(__dirname, "ui", page));
+  return w;
+}
+
+function ready(): void {
+  // Aucune page n'a besoin d'une autorisation (micro, caméra, position…).
+  session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false));
+  Menu.setApplicationMenu(null);
+  avatar = makeWindow("avatar.html", { ...avatarBounds(), focusable: false });
+  avatar.setIgnoreMouseEvents(true, { forward: true });
+  chat = makeWindow("chat.html", CHAT);
+
+  setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
+    if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
+  });
+  ipcMain.handle("call", async (event: IpcMainInvokeEvent, name: keyof Calls, ...args: unknown[]) => {
+    if (event.sender !== avatar.webContents && event.sender !== chat.webContents) throw new Error("Appel refusé.");
+    if (!Object.hasOwn(calls, name)) throw new Error("Appel inconnu.");
+    // Le message d'erreur voyage comme une valeur : Electron préfixerait sinon le texte affiché.
+    try {
+      return { value: await (calls[name] as (...a: unknown[]) => unknown)(...args) };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  });
+
+  const icon = nativeImage.createFromPath(join(__dirname, "ui", "icon.png"));
+  tray = new Tray(icon.resize({ width: 32, height: 32, quality: "best" }));
+  tray.setToolTip("ORIA");
+  tray.on("click", () => (avatar.isVisible() ? toggleChat() : showAll()));
+  tray.on("right-click", () => tray.popUpContextMenu(menu()));
+
+  avatar.webContents.once("did-finish-load", () => {
+    avatar.showInactive();
+    void companion.begin({
+      publish: (state) => {
+        for (const w of [avatar, chat]) if (!w.isDestroyed()) w.webContents.send("state", state);
+      },
+      avatar: toAvatar,
+      notify: (title, body) => {
+        const n = new Notification({ title, body, icon, silent: companion.state.settings.voice });
+        n.on("click", () => {
+          companion.update({ view: "missions" });
+          openChat();
+        });
+        n.show();
+      },
+    }).then(() => {
+      if (companion.state.phase !== "ready" && companion.state.phase !== "offline") openChat();
+    });
+  });
+  registerShortcut();
+  screen.on("display-metrics-changed", place);
+  screen.on("display-removed", place);
+  setInterval(look, 120);
+}
+
+const toAvatar = (event: AvatarEvent) => {
+  if (avatar && !avatar.isDestroyed()) avatar.webContents.send("avatar", event);
+};
+
+// --- Placement --------------------------------------------------------------
+
+function avatarBounds(at = stored().position) {
+  const height = HEIGHT[companion.state.settings.size];
+  const width = Math.round((height * 2) / 3);
+  const area = (at ? screen.getDisplayNearestPoint({ x: at.x + width / 2, y: at.y + height / 2 }) : screen.getPrimaryDisplay()).workArea;
+  const x = at?.x ?? area.x + area.width - width - 24;
+  const y = at?.y ?? area.y + area.height - height;
+  // Elle reste toujours au moins à moitié visible et attrapable.
+  return {
+    x: Math.round(Math.min(area.x + area.width - width / 2, Math.max(area.x - width / 2, x))),
+    y: Math.round(Math.min(area.y + area.height - height / 2, Math.max(area.y - height / 4, y))),
+    width, height,
+  };
+}
+function place(): void {
+  avatar.setBounds(avatarBounds());
+  placeChat();
+}
+function placeChat(): void {
+  const a = avatar.getBounds();
+  const area = screen.getDisplayMatching(a).workArea;
+  const height = Math.min(CHAT.height, area.height - 16);
+  const left = a.x - CHAT.width + 20;
+  const x = left >= area.x ? left : a.x + a.width - 20;
+  const y = a.y + a.height - height - 12;
+  chat.setBounds({
+    x: Math.round(Math.max(area.x, Math.min(area.x + area.width - CHAT.width, x))),
+    y: Math.round(Math.max(area.y + 8, Math.min(area.y + area.height - height - 8, y))),
+    width: CHAT.width, height,
+  });
+}
+
+function openChat(view?: View): void {
+  if (view) companion.update({ view });
+  placeChat();
+  chat.show();
+  chat.focus();
+}
+function toggleChat(): void {
+  if (chat.isVisible()) chat.hide();
+  else openChat();
+}
+function showAll(): void {
+  avatar.showInactive();
+  openChat();
+}
+
+/** ORIA suit la souris des yeux, où qu'elle soit sur l'écran. */
+let lastLook = "";
+function look(): void {
+  if (!avatar.isVisible()) return;
+  const p = screen.getCursorScreenPoint();
+  const key = `${p.x},${p.y}`;
+  if (key === lastLook) return;
+  lastLook = key;
+  const b = avatar.getBounds();
+  const near = (d: number) => Math.max(-1, Math.min(1, d / 500));
+  toAvatar({ type: "look", x: near(p.x - (b.x + b.width / 2)), y: near(p.y - (b.y + b.height * 0.17)) });
+}
+
+let drag: { timer: NodeJS.Timeout; moved: boolean } | null = null;
+function dragStart(): void {
+  dragEnd(true);
+  const from = screen.getCursorScreenPoint();
+  const b = avatar.getBounds();
+  const mine = { moved: false, timer: setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    if (!mine.moved && Math.hypot(p.x - from.x, p.y - from.y) < 6) return;
+    mine.moved = true;
+    // Taille répétée à chaque pas : sinon Windows l'agrandit peu à peu quand l'affichage est à 125 ou 150 %.
+    avatar.setBounds({ x: b.x + p.x - from.x, y: b.y + p.y - from.y, width: b.width, height: b.height });
+    if (chat.isVisible()) placeChat();
+  }, 16) };
+  drag = mine;
+}
+function dragEnd(quiet = false): void {
+  if (!drag) return;
+  clearInterval(drag.timer);
+  const { moved } = drag;
+  drag = null;
+  if (moved) {
+    const { x, y } = avatar.getBounds();
+    store({ position: { x, y } });
+    place();
+  } else if (!quiet) toggleChat();
+}
+
+// --- Réglages ---------------------------------------------------------------
+
+function registerShortcut(): boolean {
+  globalShortcut.unregisterAll();
+  let ok = false;
+  try {
+    ok = globalShortcut.register(companion.state.settings.shortcut, () => {
+      if (chat.isVisible() && chat.isFocused()) chat.hide();
+      else showAll();
+    });
+  } catch {
+    // Combinaison invalide : signalée comme une combinaison déjà prise.
+  }
+  companion.state.shortcutFailed = !ok;
+  return ok;
+}
+
+function change(patch: Partial<Settings>): void {
+  const before = companion.state.settings;
+  const settings = clean({ ...before, ...patch });
+  store({ settings });
+  companion.update({ settings });
+  if (settings.size !== before.size) place();
+  if (settings.shortcut !== before.shortcut) {
+    registerShortcut();
+    companion.update({});
+  }
+  if (!settings.voice) hush();
+  if (settings.autostart !== before.autostart && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
+}
+
+function menu(): Menu {
+  const { settings, phase } = companion.state;
+  return Menu.buildFromTemplate([
+    { label: "Parler à ORIA", click: () => showAll() },
+    { label: "Mes missions", enabled: phase === "ready", click: () => openChat("missions") },
+    { type: "separator" },
+    { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
+    { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
+      label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
+    })) },
+    { label: "Paramètres", click: () => openChat("settings") },
+    { type: "separator" },
+    avatar.isVisible()
+      ? { label: "Cacher ORIA", click: () => { avatar.hide(); chat.hide(); hush(); } }
+      : { label: "Montrer ORIA", click: () => avatar.showInactive() },
+    { label: "Quitter", click: () => app.quit() },
+  ]);
+}
+
+const text = (v: unknown, max = 200_000): string => {
+  if (typeof v !== "string" || v.length > max) throw new Error("Valeur refusée.");
+  return v;
+};
+
+const calls: Calls = {
+  state: () => companion.state,
+  connect: (address) => companion.connect(text(address, 500)),
+  login: (email, password) => companion.signIn(text(email, 300), text(password, 200)),
+  logout: () => companion.signOut(),
+  retryConnection: () => companion.begin(),
+  send: (content) => companion.send(text(content)),
+  retry: (confirm) => companion.retry(confirm === true),
+  stop: () => companion.stop(),
+  newConversation: () => companion.newConversation(),
+  attach: (name, data) => {
+    openChat("chat");
+    return companion.attach(text(name, 255), data);
+  },
+  detach: (id) => companion.detach(text(id, 100)),
+  download: (file) => companion.download(file, chat),
+  picture: (id) => companion.picture(text(id, 100)) as unknown as string,
+  decide: (id, approve) => companion.decide(text(id, 100), approve === true),
+  settings: (patch) => change(patch),
+  view: (view) => {
+    if (["chat", "missions", "settings"].includes(view)) companion.update({ view });
+  },
+  openSite: (path) => void shell.openExternal(`${SITE}#/${text(path, 200).replace(/[^\w/-]/g, "")}`),
+  openLink: (url) => {
+    const target = new URL(text(url, 4000));
+    if (target.protocol === "https:" || target.protocol === "http:") void shell.openExternal(target.href);
+  },
+  tryVoice: () => {
+    hush();
+    speak("Salut ! Moi, c'est ORIA. Dis-moi ce que je peux faire pour toi.");
+  },
+  hideChat: () => chat.hide(),
+  hit: (over) => avatar.setIgnoreMouseEvents(over !== true, { forward: true }),
+  dragStart: () => dragStart(),
+  dragEnd: () => dragEnd(),
+  menu: () => menu().popup({ window: avatar }),
+} as { [K in keyof Calls]: (...a: Parameters<Calls[K]>) => ReturnType<Calls[K]> | Promise<ReturnType<Calls[K]>> } as Calls;

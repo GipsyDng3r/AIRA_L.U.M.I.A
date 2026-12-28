@@ -1,0 +1,73 @@
+/** Réglages et session, dans le dossier de l'utilisateur Windows. */
+import { app, safeStorage } from "electron";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { defaults, VOICES, type MissionStatus, type Settings } from "../shared/types";
+
+interface Saved {
+  server: string;
+  /** Jeton de renouvellement, chiffré par Windows pour cet utilisateur. */
+  session: string;
+  conversation: string;
+  position: { x: number; y: number } | null;
+  settings: Settings;
+  /** Dernier état annoncé de chaque mission, pour prévenir aussi de ce qui s'est fini PC éteint. */
+  missions: Record<string, MissionStatus> | null;
+}
+
+const file = () => join(app.getPath("userData"), "oria.json");
+let volatileToken: string | null = null;
+
+function read(): Saved {
+  const empty: Saved = { server: "", session: "", conversation: "", position: null, settings: defaults, missions: null };
+  try {
+    const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
+    return { ...empty, ...saved, settings: clean({ ...defaults, ...saved.settings }) };
+  } catch {
+    return empty;
+  }
+}
+
+/** Ne garde que des réglages connus et valides. */
+export function clean(s: Settings): Settings {
+  const bool = (k: keyof Settings) => (typeof s[k] === "boolean" ? s[k] : defaults[k]) as boolean;
+  return {
+    size: ["petite", "moyenne", "grande"].includes(s.size) ? s.size : defaults.size,
+    shortcut: typeof s.shortcut === "string" && s.shortcut.length < 60 ? s.shortcut : defaults.shortcut,
+    speaker: VOICES.some((v) => v.id === s.speaker) ? s.speaker : defaults.speaker,
+    speed: Number.isFinite(s.speed) ? Math.min(1.4, Math.max(0.8, s.speed)) : defaults.speed,
+    voice: bool("voice"),
+    readAll: bool("readAll"),
+    notifications: bool("notifications"),
+    autostart: bool("autostart"),
+  };
+}
+
+let saved: Saved | null = null;
+export const stored = (): Readonly<Saved> => (saved ??= read());
+
+export function store(patch: Partial<Saved>): void {
+  saved = { ...stored(), ...patch };
+  mkdirSync(app.getPath("userData"), { recursive: true });
+  // Écriture puis renommage : une coupure ne laisse pas un fichier à moitié écrit.
+  writeFileSync(`${file()}.tmp`, JSON.stringify(saved, null, 2), { mode: 0o600 });
+  renameSync(`${file()}.tmp`, file());
+}
+
+export function refreshToken(): string | null {
+  if (volatileToken) return volatileToken;
+  const { session } = stored();
+  if (!session) return null;
+  try {
+    return safeStorage.decryptString(Buffer.from(session, "base64"));
+  } catch {
+    return null;
+  }
+}
+
+export function setRefreshToken(token: string | null): void {
+  const safe = safeStorage.isEncryptionAvailable();
+  // Sans chiffrement disponible, la session dure le temps que l'application reste ouverte.
+  volatileToken = token && !safe ? token : null;
+  store({ session: token && safe ? safeStorage.encryptString(token).toString("base64") : "" });
+}

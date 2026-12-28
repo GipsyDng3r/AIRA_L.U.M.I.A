@@ -1,0 +1,22 @@
+appId: io.github.gipsydng3r.oria.desktop
+productName: ORIA
+directories: { output: release, buildResources: build }
+files: [dist/**, package.json, "!**/*.{md,map,d.ts}"]
+extraResources:
+  - { from: voice, to: voice }
+  - { from: NOTICE.txt, to: NOTICE.txt }
+# Un module natif ne se charge pas depuis une archive.
+asarUnpack: ["node_modules/sherpa-onnx*/**"]
+npmRebuild: false
+electronLanguages: [fr, en-US]
+win:
+  target: [{ target: nsis, arch: x64 }]
+  icon: build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ORIA-Setup-${version}.${ext}
+  shortcutName: ORIA
+  runAfterFinish: true
+  # La session et les réglages partent avec l'application.
+  deleteAppDataOnUninstall: true
