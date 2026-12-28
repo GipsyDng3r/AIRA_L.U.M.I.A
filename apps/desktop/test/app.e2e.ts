@@ -325,7 +325,11 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
     server.device.calls = [["pc_open", { path: "dossier utilisateur" }], ["pc_open", { path: name }], ["pc_open", { path: "C:/Windows/System32/calc.exe" }]];
     server.paint.next = true;
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
-    const drawing = chat.getByText("Je dessine…").waitFor();
+    const drawing = (async () => {
+      await chat.getByText("Je dessine…").waitFor();
+      await chat.getByAltText("plage.png").waitFor();
+      return chat.getByRole("button", { name: "Envoyer" }).count();
+    })();
     await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Ouvre mon dossier utilisateur"));
     await expect.poll(() => server.device.answers.length, { timeout: 15_000 }).toBe(from + 3);
     const [home, own, program] = server.device.answers.slice(from);
@@ -335,9 +339,7 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
     expect(program!.error).toContain("autorisé");
     await expect.poll(async () => (await shown()).split(/\r?\n/).map((p) => p.replace(/[\\/]$/, "")), { timeout: 15_000 }).toEqual(expect.arrayContaining([homedir(), folder]));
 
-    await drawing;
-    await chat.getByAltText("plage.png").waitFor();
-    expect(await chat.getByRole("button", { name: "Envoyer" }).count()).toBe(0); // la réponse n'est pas finie
+    expect(await drawing).toBe(0); // la réponse n'est pas finie
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     await chat.getByAltText("plage.png").waitFor();
     await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
