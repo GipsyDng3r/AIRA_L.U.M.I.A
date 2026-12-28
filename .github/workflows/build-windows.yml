@@ -47,6 +47,10 @@ jobs:
           Get-ChildItem "$env:ProgramFiles\Blender Foundation", "$env:ProgramFiles\OrcaSlicer" | Select-Object Name
           "ORIA_3D=$env:ProgramFiles\OrcaSlicer" >> $env:GITHUB_ENV
       - run: npm run test:app
+        timeout-minutes: 7
+      - if: always()
+        shell: powershell
+        run: Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-Table -Wrap | Out-String -Width 220
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: captures, path: apps/desktop/test-results, retention-days: 14 }
