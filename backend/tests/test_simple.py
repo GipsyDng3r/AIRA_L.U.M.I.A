@@ -8,6 +8,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.database.session import session_maker
+from app.providers import credit
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
@@ -37,7 +38,6 @@ async def mistral(upstream, settings, monkeypatch):
     effort = {"supported_efforts": ["max", "high", "low"]}
     upstream.catalog.append(model("mistralai/mistral-5-nano", 0.00000004, 0.0000001, 45, reasoning=effort))
     settings(mistral_api_key=SecretStr("cle"), onemin_api_key=SecretStr("cle"))
-    monkeypatch.setattr(llm, "_exhausted", {})
     monkeypatch.setattr(MistralProvider, "PAUSE", 0)
     async with session_maker()() as db:
         return await refresh_registry(db)
@@ -229,7 +229,7 @@ async def test_a_model_refused_to_this_account_is_replaced(registry, alice, upst
 async def test_providers_set_aside_remain_a_last_resort(mistral, alice, upstream, monkeypatch):
     now = time.monotonic()
     monkeypatch.setattr(llm, "_down", {"onemin": now})
-    monkeypatch.setattr(llm, "_exhausted", {"mistral": now})
+    credit.refused("mistral")
     c = await alice.conversation()
     upstream.queue(Reply(status=401), Reply(status=402), "Rétabli.", "Rétabli.")
     done = event(await alice.say(c["id"], "Bonjour"), "done")["meta"]

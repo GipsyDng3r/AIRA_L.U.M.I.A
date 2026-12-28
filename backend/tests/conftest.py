@@ -37,6 +37,7 @@ from app.core.redis import get_redis  # noqa: E402
 from app.database.session import session_maker  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models import Base, User  # noqa: E402
+from app.providers import credit  # noqa: E402
 from app.providers import registry as provider_registry  # noqa: E402
 from app.router.registry import refresh_registry  # noqa: E402
 from app.services import images, llm  # noqa: E402
@@ -83,6 +84,7 @@ def upstream(monkeypatch):
     monkeypatch.setattr(llm, "_observed", {})
     monkeypatch.setattr(llm, "_down", {})
     monkeypatch.setattr(llm, "_refused", {})
+    credit.forget()
     monkeypatch.setattr(weather, "_cache", {})
     monkeypatch.setattr(provider_registry, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)))
     return fake

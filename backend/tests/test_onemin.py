@@ -7,7 +7,6 @@ from app.database.session import session_maker
 from app.providers.base import ChatMessage, ChatRequest, ProviderError, ToolCall, ToolDefinition
 from app.providers.openai_compatible import OneMinProvider
 from app.router.registry import refresh_registry
-from app.services import llm
 from tests.conftest import event
 from tests.test_registry_providers import entries
 from tests.upstream import Reply
@@ -18,7 +17,6 @@ HOST = "api.1min.ai"
 @pytest.fixture
 async def onemin(upstream, settings, monkeypatch):
     settings(onemin_api_key=SecretStr("cle"))
-    monkeypatch.setattr(llm, "_exhausted", {})
     async with session_maker()() as db:
         return await refresh_registry(db)
 
