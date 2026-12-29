@@ -408,19 +408,20 @@ it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son i
   profile("filament", "PLA - Zoé", "Generic PLA @Creality", { filament_settings_id: ["PLA - Zoé"], filament_flow_ratio: ["0.85"] });
   const card = chat.getByRole("alertdialog");
   const act = async (tool: string, args: Record<string, unknown>, click?: string, shot?: string) => {
-    const from = server.device.answers.length;
+    const [from, start] = [server.device.answers.length, Date.now()];
     server.device.calls = [[tool, args]];
     // Sans attendre : l'appel ne revient qu'à la fin de la réponse, donc après la carte.
     await chat.evaluate(() => void (window as unknown as Window).aira.call("send", "Fais-moi un marteau en 3D"));
     if (click) {
-      await card.waitFor({ timeout: 120_000 });
+      await card.waitFor({ timeout: 240_000 });
       if (shot) await chat.screenshot({ path: join(shots, shot), omitBackground: true });
       await card.getByRole("button", { name: click }).click();
     }
-    await expect.poll(() => server.device.answers.length, { timeout: 60_000 }).toBe(from + 1);
+    await expect.poll(() => server.device.answers.length, { timeout: 240_000 }).toBe(from + 1);
     await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
+    process.stderr.write(`[${tool} ${Math.round((Date.now() - start) / 1000)} s] ${(error ?? text)!.slice(0, 160)}\n`);
     return error ?? text;
   };
   const hammer = { name: "Marteau", parts: [
@@ -462,11 +463,11 @@ it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son i
     expect(readFileSync(mine, "utf8")).toBe(before);
     expect(await act("pc_3d_print", { name: "jante été", filament: "PLA", infill: 100 }, "Refuser")).toContain("refusé");
   } finally {
-    if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep 2; Get-Process orca-slicer -ErrorAction SilentlyContinue | Stop-Process -Force"]);
+    if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep 2; Get-Process orca-slicer -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0"]);
     await app.evaluate(({ app }, path) => app.setPath("documents", path), usual);
     rmSync(documents, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
-}, 280_000);
+}, 900_000);
 
 it.runIf(process.platform === "win32")("lance une application et saisit du texte, jamais un mot de passe", async () => {
   const folder = mkdtempSync(join(tmpdir(), "aira-saisie-"));

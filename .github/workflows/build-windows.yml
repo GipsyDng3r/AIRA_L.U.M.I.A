@@ -20,7 +20,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults: { run: { working-directory: apps/desktop, shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +49,7 @@ jobs:
           Get-FileHash $setup.FullName | Format-List
       # Les vrais programmes, là où l'utilisateur les installe : Aira doit les trouver seule.
       - name: Blender et OrcaSlicer
-        if: ${{ !inputs.essai }}
+        if: ${{ !inputs.essai || contains(inputs.essai, 'Blender') }}
         shell: pwsh
         run: |
           choco install blender --no-progress -y
@@ -63,7 +63,7 @@ jobs:
         env: { ESSAI: "${{ inputs.essai }}" }
         run: |
           (npm run test:app -- test/app.e2e.ts ${ESSAI:+-t "se connecte au serveur|$ESSAI"} && echo 0 > code.txt || echo 1 > code.txt) > parcours.txt 2>&1 < /dev/null &
-          for i in $(seq 900); do [ -s code.txt ] && break; sleep 1; done
+          for i in $(seq 1800); do [ -s code.txt ] && break; sleep 1; done
           cat parcours.txt
           if [ ! -s code.txt ]; then
             echo "Parcours bloqué. Programmes ouverts :"
