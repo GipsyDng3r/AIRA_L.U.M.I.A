@@ -1,7 +1,8 @@
 import type { Bridge, Mood, Side } from "../shared/types";
 import { createMic } from "./mic";
-import { mouthAt, mouthTrack } from "./mouth";
-import { createStage, type Mouth, type Pose } from "./stage";
+import { createMotion } from "./motion";
+import { type Mouth, mouthAt, mouthTrack } from "./mouth";
+import { createStage, type Look } from "./stage";
 
 declare global {
   interface Window {
@@ -15,9 +16,9 @@ const stage = await createStage(canvas);
 // --- Humeur, regard et salut ------------------------------------------------
 let mood: Mood = "calme";
 let moodTimer = 0;
-let waveUntil = 0;
 const target = { x: 0, y: 0 };
-const pose: Pose = { mood, blink: false, mouth: null, look: { x: 0, y: 0 }, arm: 0, wave: 0, talk: 0, flap: 0, spin: 0, alert: 0, flip: 1, slide: 0, lean: 0 };
+const motion = createMotion();
+const view: Look = Object.assign(motion.pose, { mood, spin: 0, alert: 0, flip: 1, slide: 0, lean: 0 });
 const rings = { spin: false, alert: false };
 let dock: { side: Side | null; out: boolean } = { side: null, out: false };
 
@@ -104,49 +105,35 @@ oria.onAvatar((e) => {
     void mic(e.on);
   } else if (e.type === "hearing") hearing(e.text);
   else if (e.type === "wave") {
-    waveUntil = performance.now() + 2600;
+    motion.wave();
     if (e.text) quip(e.text);
     setMood("joie", 1600);
   }
 });
 
-// --- Boucle d'animation, à 30 images par seconde pour ménager le PC ---------
-let nextBlink = 2000;
-/** De temps en temps, elle ébroue ses ailes. */
-let nextFlap = 8000;
-let flapUntil = 0;
+// --- Boucle d'animation : fluide quand elle bouge, à 30 images par seconde au repos pour ménager le PC ---
 let previous = 0;
+/** Mouvements réduits dans Windows : elle garde la pose, seuls la bouche et les yeux bougent. */
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const ease = (from: number, to: number, share: number) => from + (to - from) * share;
+const ease = (from: number, to: number, seconds: number, dt: number) => from + (to - from) * (1 - Math.exp(-dt / seconds));
 
 function frame(now: number) {
   requestAnimationFrame(frame);
-  if (now - previous < 31) return;
+  const passed = now - previous;
+  if (passed < (motion.lively ? 14 : 31)) return;
   previous = now;
-  if (now > nextBlink + 130) nextBlink = now + 1800 + Math.random() * 4200;
+  const dt = Math.min(0.1, passed / 1000);
   const current = playing.find((p) => audio.currentTime >= p.start && audio.currentTime < p.end);
-  pose.mood = mood;
-  pose.blink = now > nextBlink;
-  pose.mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? "fermee" : null;
-  pose.look.x = ease(pose.look.x, target.x, 0.12);
-  pose.look.y = ease(pose.look.y, target.y, 0.12);
-  // Elle décroise les bras, puis salue de la main.
-  const waving = now < waveUntil;
-  pose.arm = ease(pose.arm, waving ? 1 : 0, 0.2);
-  pose.wave = ease(pose.wave, waving && pose.arm > 0.75 ? 1 : 0, 0.18);
-  if (now > nextFlap) {
-    flapUntil = now + 900;
-    nextFlap = now + 14_000 + Math.random() * 26_000;
-  }
-  pose.flap = ease(pose.flap, waving || now < flapUntil ? 1 : 0, 0.12);
-  pose.spin = ease(pose.spin, rings.spin ? 1 : 0, 0.1);
-  pose.alert = ease(pose.alert, rings.alert ? 1 : 0, 0.1);
+  const mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? { open: 0, wide: 0 } : null;
   const { side, out } = dock;
-  pose.flip = ease(pose.flip, side === "right" ? -1 : 1, 0.2);
-  pose.slide = ease(pose.slide, side ? (out ? 0.42 : 0.86) * (side === "right" ? 1 : -1) : 0, 0.13);
-  pose.lean = ease(pose.lean, side && out ? 0.12 : 0, 0.13);
-  pose.talk = ease(pose.talk, current ? 1 : 0, 0.15);
-  stage.draw(still.matches ? 0 : now / 1000, pose);
+  motion.update(dt, { mood, mouth, look: target, docked: side !== null, still: still.matches });
+  view.mood = mood;
+  view.spin = ease(view.spin, rings.spin ? 1 : 0, 0.3, dt);
+  view.alert = ease(view.alert, rings.alert ? 1 : 0, 0.3, dt);
+  view.flip = ease(view.flip, side === "right" ? -1 : 1, 0.14, dt);
+  view.slide = ease(view.slide, side ? (out ? 0.42 : 0.86) * (side === "right" ? 1 : -1) : 0, 0.22, dt);
+  view.lean = ease(view.lean, side && out ? 0.12 : 0, 0.22, dt);
+  stage.draw(still.matches ? 0 : motion.time, view);
 }
 requestAnimationFrame(frame);
 
@@ -180,10 +167,8 @@ canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   void oria.call("menu");
 });
-canvas.addEventListener("dblclick", () => {
-  setMood("joie", 1600);
-  flapUntil = performance.now() + 1200;
-});
+// Un double-clic la fait danser ; un autre l'arrête.
+canvas.addEventListener("dblclick", () => (motion.dancing ? motion.rest() : motion.dance()));
 
 // --- Fichiers déposés sur elle ----------------------------------------------
 window.addEventListener("dragover", (e) => {
