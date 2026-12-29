@@ -115,6 +115,16 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `GET` | `/api/v1/documents/{document_id}/image` |  |
 | `GET` | `/api/v1/documents/{document_id}/file` | Télécharge un fichier créé par Aira. Toujours en pièce jointe : son contenu n'est jamais affiché ici. |
 
+### Google
+
+| Méthode | Chemin | Remarque |
+|---|---|---|
+| `GET` | `/api/v1/google/callback` | Retour de Google. Sans session : seul l'état à usage unique désigne l'utilisateur. |
+| `GET` | `/api/v1/google` | État de la connexion. Le code secret et l'accès ne sont jamais renvoyés. |
+| `DELETE` | `/api/v1/google` | Retire l'accès chez Google et oublie le projet. |
+| `PUT` | `/api/v1/google/project` | Le code secret est chiffré et n'est jamais renvoyé par l'API. |
+| `POST` | `/api/v1/google/link` | Adresse de la page d'accord de Google, valable dix minutes. |
+
 ### Incognito
 
 | Méthode | Chemin | Remarque |
