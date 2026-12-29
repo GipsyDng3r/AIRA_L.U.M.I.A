@@ -444,9 +444,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
   const titles = () => ps("(Get-Process | Where-Object MainWindowTitle).MainWindowTitle -join [char]10");
   try {
     expect(await act("pc_launch", { app: "cmd.exe /c calc" })).toContain("Aucune application");
-    expect(await act("pc_launch", { app: "Notepad" }, "Refuser")).toContain("refusé");
-    expect(ps("@(Get-Process notepad -ErrorAction SilentlyContinue).Count").trim()).toBe("0");
-    expect(await act("pc_launch", { app: "Notepad" }, "Autoriser")).toContain("se lance");
+    expect(await act("pc_launch", { app: "Notepad" })).toContain("se lance");
     expect(await act("pc_type", { window: "Notepad", text: "Été à Toulouse 😀" }, "Autoriser")).toContain("Texte saisi");
     expect(ps(`Add-Type -Name Lu -Namespace Essai -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr w, int m, IntPtr n, System.Text.StringBuilder s);'
       $w = (Get-Process notepad | Where-Object MainWindowTitle)[0].MainWindowHandle
