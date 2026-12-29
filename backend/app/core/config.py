@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
 
     environment: Literal["development", "test", "production"] = "development"
-    app_version: str = "0.10.1"
+    app_version: str = "0.10.2"
     log_level: str = "INFO"
 
     # Secrets serveur
@@ -78,6 +78,10 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     # Hôtes privés explicitement autorisés pour les serveurs MCP (ex. « mcp-notes:8000 »).
     mcp_allowed_private_hosts: str = ""
+
+    # Maison. L'application Home Assistant les fournit d'elle-même ; ailleurs, un jeton d'accès longue durée.
+    home_assistant_url: str | None = None
+    home_assistant_token: SecretStr | None = None
 
     data_dir: Path = Path("./data")
     max_upload_bytes: int = 25 * 1024 * 1024

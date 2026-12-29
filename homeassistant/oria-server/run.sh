@@ -16,6 +16,10 @@ install -d -m 700 -o oria -g oria /data/files
 install -d -m 700 -o tailscale -g tailscale /data/tailscale /run/tailscale
 install -d -m 755 -o postgres -g postgres /run/postgresql
 
+# Gardé hors de l'environnement, dont héritent tous les services.
+home_token=${SUPERVISOR_TOKEN:-}
+unset SUPERVISOR_TOKEN HASSIO_TOKEN
+
 hostname=$(option hostname); hostname=${hostname:-oria}
 auth_key=$(option tailscale_auth_key)
 extra_origins=$(option extra_origins)
@@ -87,7 +91,9 @@ export HOME=/tmp
 unset DATABASE_PASSWORD
 as oria python -m app.migrate
 # Seul Tailscale, dans ce conteneur, peut joindre ce port : ses en-têtes X-Forwarded-* sont donc fiables.
-service oria uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-server-header \
+# Le jeton de la maison ne va qu'au serveur, pas au worker ni à Tailscale.
+HOME_ASSISTANT_URL="${home_token:+http://supervisor/core}" HOME_ASSISTANT_TOKEN="$home_token" \
+  service oria uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-server-header \
   --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 20 &
 pids[serveur]=$!
 service oria python -m app.worker &

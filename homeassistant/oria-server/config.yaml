@@ -1,5 +1,5 @@
 name: AIRA Server
-version: "0.10.1"
+version: "0.10.2"
 slug: oria_server
 description: Le serveur d'Aira, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
 url: https://github.com/GipsyDng3r/ORIA
@@ -13,6 +13,8 @@ boot: auto
 timeout: 60
 backup: cold
 tmpfs: true
+# Piloter la maison : Aira passe par le Supervisor, sans jeton à créer. Le serveur limite lui-même ce qu'elle peut faire.
+homeassistant_api: true
 options:
   hostname: oria
 schema:

@@ -49,6 +49,9 @@ class ToolContext:
     proposal: dict[str, Any] | None = None  # mission proposée, que seul l'utilisateur peut lancer
     painter: Callable[[str, str, bool, bool | None], Awaitable[tuple[bytes, str]]] | None = None
 
+    # Hors mission, pour l'administrateur : ce que la réponse dira et fera dans la maison (app.tools.home.Plan).
+    home: Any = None
+    cautious: bool = False  # un texte extérieur a été lu : il a pu souffler l'ordre, donc rien ne se fait sans accord
     # Hors mission : demande en attente auprès du compagnon Windows.
     device_request: str | None = None
 

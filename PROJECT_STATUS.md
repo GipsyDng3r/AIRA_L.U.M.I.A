@@ -5,7 +5,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 | Phase | État | Vérification |
 |---|---|---|
 | 0. Audit et préparation | Terminée | Environnement et versions contrôlés |
-| 1. Socle | Terminée | 332 tests backend sur de vrais PostgreSQL et Redis, images Docker construites, sauvegarde puis restauration essayées |
+| 1. Socle | Terminée | 359 tests backend sur de vrais PostgreSQL et Redis, images Docker construites, sauvegarde puis restauration essayées |
 | 2. Interface | Terminée | Types, lint, 18 tests, 12 parcours complets dans Chrome (ordinateur et mobile, thèmes sombre et clair) |
 | 3. Modèles et routeur | Terminée | Testée avec des fournisseurs simulés |
 | 4. Mémoire et confidentialité | Terminée | Testée, y compris l'absence de trace en incognito |
