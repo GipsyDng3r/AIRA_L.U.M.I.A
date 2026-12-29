@@ -1,6 +1,10 @@
 Compagnon Aira - composants tiers
 
-Voix : Supertonic 3, (c) 2025 Supertone Inc.
+Voix Estelle : modèle français de Pocket TTS, (c) Kyutai, licence CC BY 4.0, https://huggingface.co/kyutai/pocket-tts
+  Programme sous licence MIT, https://github.com/kyutai-labs/pocket-tts
+  Enregistrement d'origine : Kyutai, CC0, https://huggingface.co/kyutai/tts-voices
+  Il est interdit, entre autres, de s'en servir pour imiter la voix de quelqu'un sans son accord ou pour tromper.
+Autres voix : Supertonic 3, (c) 2025 Supertone Inc.
   Code sous licence MIT. Modèle sous licence OpenRAIL-M, dont les restrictions d'usage s'appliquent :
   https://huggingface.co/Supertone/supertonic-3
   Il est interdit, entre autres, de s'en servir pour tromper, usurper une identité ou nuire à quelqu'un.

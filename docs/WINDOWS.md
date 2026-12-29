@@ -30,7 +30,7 @@ Quand une mission se termine, échoue ou attend un accord, une notification s'af
 
 ## Voix
 
-Les réponses sont lues par [Supertonic 3](https://github.com/supertone-inc/supertonic), qui tourne sur le PC : ni abonnement, ni envoi du texte à un service. Cinq voix féminines sont proposées dans les paramètres. Le code, les tableaux et les adresses ne sont pas lus. Au-delà de 500 caractères, Aira renvoie à l'écran, sauf réglage contraire. La licence du modèle interdit de s'en servir pour tromper ou usurper une identité.
+Les réponses sont lues par Estelle, une voix française de [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (Kyutai), qui tourne sur le PC : ni abonnement, ni envoi du texte à un service. Elle commence à parler avant d'avoir fini de calculer la phrase. Cinq autres voix, de [Supertonic 3](https://github.com/supertone-inc/supertonic), restent proposées dans les paramètres, avec un réglage de vitesse qu'Estelle n'a pas. Si Estelle ne démarre pas (processeur sans AVX2, par exemple), l'une d'elles la remplace. Le code, les tableaux et les adresses ne sont pas lus. Au-delà de 500 caractères, Aira renvoie à l'écran, sauf réglage contraire. Les licences des modèles interdisent de s'en servir pour tromper ou usurper une identité.
 
 ## Écoute
 

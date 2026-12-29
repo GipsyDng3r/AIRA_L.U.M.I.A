@@ -5,7 +5,7 @@ import { hasFeature, siteCode } from "./api";
 import * as companion from "./companion";
 import { isHush } from "../shared/wake";
 import { hear, micOpened, setLearning, setListening, setupListener, tune, wantsMic } from "./listener";
-import { hush, setupSpeaker, speak } from "./speaker";
+import { hush, prepareVoice, setupSpeaker, speak } from "./speaker";
 import { addFolder, clearJournal, cut, forget, removeFolder, settle, setupDevice } from "./device";
 import { setupObjects } from "./objects";
 import type { Box } from "./control";
@@ -83,6 +83,7 @@ function ready(): void {
   setupSpeaker(() => companion.state.settings, toAvatar, (voiceError) => {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
   });
+  prepareVoice();
   setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows", "pc.ps1"));
   setupObjects(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "blender", "objet.py"), join(app.getPath("userData"), "objets"));
   setupDevice({
@@ -426,6 +427,7 @@ function change(patch: Partial<Settings>): void {
     companion.update({});
   }
   if (!settings.voice) hush();
+  else if (settings.speaker !== before.speaker || !before.voice) prepareVoice();
   if (!settings.files) cut();
   if (settings.listen !== before.listen) void setListening(settings.listen);
   else if (settings.mic?.id !== before.mic?.id && wantsMic()) toAvatar({ type: "mic", on: true });

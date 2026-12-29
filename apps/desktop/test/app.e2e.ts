@@ -120,10 +120,15 @@ it("dessine Aira, sur un fond transparent", async () => {
 it("envoie un fichier et une question, affiche la réponse et la lit à voix haute", async () => {
   // Le son produit par la voix est compté à son arrivée dans l'avatar.
   await avatar.evaluate(() => {
-    const w = window as unknown as { spoken: { seconds: number; peak: number }[] };
+    const w = window as unknown as { spoken: { rate: number; seconds: number; peak: number }[] };
     w.spoken = [];
     window.aira.onAvatar((e) => {
-      if (e.type === "speech") w.spoken.push({ seconds: e.samples.length / e.rate, peak: e.samples.reduce((a, b) => Math.max(a, Math.abs(b)), 0) });
+      if (e.type !== "speech") return;
+      const part = { rate: e.rate, seconds: e.samples.length / e.rate, peak: e.samples.reduce((a, b) => Math.max(a, Math.abs(b)), 0) };
+      // Estelle envoie chaque phrase en plusieurs morceaux.
+      const last = e.more ? w.spoken.at(-1) : undefined;
+      if (last) Object.assign(last, { seconds: last.seconds + part.seconds, peak: Math.max(last.peak, part.peak) });
+      else w.spoken.push(part);
     });
   });
   await chat.locator("input[type=file]").setInputFiles({ name: "été.txt", mimeType: "text/plain", buffer: Buffer.from("bonjour") });
@@ -135,10 +140,12 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await avatar.screenshot({ path: join(shots, "avatar-cherche.png"), omitBackground: true });
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
   await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
-  const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { seconds: number; peak: number }[] }).spoken);
+  const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { rate: number; seconds: number; peak: number }[] }).spoken);
   await expect.poll(async () => (await spoken()).length, { timeout: 100_000 }).toBeGreaterThanOrEqual(5);
   const all = await spoken();
   expect(all.every((s) => s.peak > 0.05 && s.seconds > 0.3)).toBe(true);
+  // 24 kHz : c'est bien Estelle qui parle, pas la voix de secours.
+  expect(all.every((s) => s.rate === 24_000)).toBe(true);
   await avatar.screenshot({ path: join(shots, "avatar-parle.png"), omitBackground: true });
   // Le bureau entier, tel qu'on le voit : fenêtres transparentes comprises.
   if (process.platform === "win32") {

@@ -14,6 +14,8 @@ interface Saved {
   position: { x: number; y: number } | null;
   dock: Side | null;
   settings: Settings;
+  /** 2 : Estelle a été proposée. Avant, tout le monde passe une fois à elle. */
+  voices: number;
   folders: readonly Folder[];
   /** Ce qu'elle a ouvert ou changé sur le PC, du plus récent au plus ancien. */
   journal: readonly JournalEntry[];
@@ -31,10 +33,12 @@ const file = () => join(app.getPath("userData"), "aira.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {
-  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], journal: [], notes: [], settings: defaults, missions: null };
+  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], journal: [], notes: [], settings: defaults, voices: 2, missions: null };
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
-    return { ...empty, ...saved, settings: clean({ ...defaults, ...saved.settings }) };
+    const settings = clean({ ...defaults, ...saved.settings });
+    if (saved.voices !== 2) settings.speaker = defaults.speaker;
+    return { ...empty, ...saved, voices: 2, settings };
   } catch {
     return empty;
   }
