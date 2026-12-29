@@ -16,7 +16,7 @@ from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.documents.extract import IMAGES, UnsupportedDocument, check_image
 from app.models import User
-from app.privacy.policy import enforce, enforce_pc, rules
+from app.privacy.policy import enforce, enforce_mail, enforce_pc, rules
 from app.providers.base import Image, ModelInfo, ProviderError, Usage
 from app.providers.openai_compatible import ImageOffer, OpenRouterProvider
 from app.providers.registry import get_providers
@@ -104,6 +104,8 @@ def _checked(data: bytes) -> str:
 async def paint(ctx: llm.CallContext, prompt: str, ratio: str, references: Sequence[Image] = ()) -> Painted:
     policy = rules(ctx.privacy)
     enforce(ctx.privacy, ModelInfo("openrouter", "image", "image"))
+    if ctx.mail_data:
+        enforce_mail(ModelInfo("openrouter", "image", "image"))
     if ctx.pc_data:
         enforce_pc(ModelInfo("openrouter", "image", "image"), "none", ctx.pc_allowed)
     provider = await _provider()

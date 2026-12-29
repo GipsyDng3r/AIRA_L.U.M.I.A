@@ -4,7 +4,7 @@ import asyncio
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -14,7 +14,7 @@ from app.documents import tables
 from app.documents.extract import Section, UnsupportedDocument, check_image, chunk, extract, file_kind
 from app.documents.render import MIME, extension
 from app.memory.search import embed, hybrid_search
-from app.models import Conversation, Document, DocumentChunk
+from app.models import Conversation, Document, DocumentChunk, Message
 from app.privacy.policy import rules
 
 
@@ -168,6 +168,14 @@ async def read_document(
     return list((await db.execute(q.order_by(DocumentChunk.position).offset(offset).limit(limit))).scalars())
 
 
+def reserved() -> ColumnElement[bool]:
+    """Document d'une conversation qui contient des données du PC ou des mails : d'autres fournisseurs n'y ont pas droit."""
+    return exists().where(
+        Message.conversation_id == Document.conversation_id,
+        or_(Message.meta["pc_data"].as_boolean(), Message.meta["mail_data"].as_boolean()),
+    )
+
+
 async def search_documents(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -177,9 +185,13 @@ async def search_documents(
     document_ids: list[uuid.UUID] | None = None,
     project_id: uuid.UUID | None = None,
     limit: int = 6,
+    elsewhere: bool = False,
 ) -> list[dict[str, Any]]:
+    """`elsewhere` : lu hors de sa conversation, par exemple dans une mission."""
     external = rules(privacy).external_models
     allowed = select(Document.id).where(Document.user_id == user_id)
+    if elsewhere and external:
+        allowed = allowed.where(~reserved())
     if external:
         allowed = allowed.where(Document.local_only.is_(False))
     if document_ids is not None:

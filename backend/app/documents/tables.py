@@ -199,9 +199,16 @@ class Tables:
     description: str
 
 
-def gather(files: list[tuple[str, Path]]) -> Tables:
+def join(known: Tables | None, shown: str, path: Path) -> Tables:
+    """Ajoute un fichier aux tableaux déjà proposés, sans changer leurs noms. Seul le nouveau est décrit."""
+    kept = known.files[: MAX_FILES - 1] if known else []
+    added = gather([(shown, path)], {n for f in kept for n in f["names"].values()})
+    return Tables([*kept, *added.files], added.description)
+
+
+def gather(files: list[tuple[str, Path]], taken: set[str] | None = None) -> Tables:
     """`files` : nom affiché et base de chaque fichier. Les plus récents d'abord."""
-    used: set[str] = set()
+    used = set(taken or ())
     joined, parts = [], []
     for shown, path in files[:MAX_FILES]:
         try:

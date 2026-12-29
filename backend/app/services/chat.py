@@ -459,6 +459,7 @@ class Reply:
     home_pending: dict[str, Any] | None = None  # ordres qui attendent un accord
     pc_data: bool = False  # la réponse contient des données du PC : la suite de la conversation suit la même règle
     pc_allowed: frozenset[str] = frozenset()  # fournisseurs acceptés pour elles
+    mail_data: bool = False  # même règle pour les mails et l'agenda, réservés à Gemini
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def elapsed(self) -> int:
@@ -468,7 +469,8 @@ class Reply:
         self.steps[f"{name}_ms"] = self.elapsed() - sum(self.steps.values())
 
     def privacy(self) -> dict[str, Any]:
-        return {"pc_data": True, "pc_allowed": sorted(self.pc_allowed)} if self.pc_data else {}
+        pc = {"pc_data": True, "pc_allowed": sorted(self.pc_allowed)} if self.pc_data else {}
+        return pc | ({"mail_data": True} if self.mail_data else {})
 
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
@@ -588,7 +590,7 @@ async def _converse(
     tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter, call=ctx, tables=tables)
     # `links` : pages trouvées plus tôt dans la conversation. Un lien écrit par le modèle n'en fait pas partie.
     tool_ctx.known_urls = set(links) | {u for m in messages if m.role == "user" for u in urls_in(m.content)}
-    reply.pc_data, reply.pc_allowed = ctx.pc_data, ctx.pc_allowed
+    reply.pc_data, reply.pc_allowed, reply.mail_data = ctx.pc_data, ctx.pc_allowed, ctx.mail_data
     declined = ""  # refus d'envoyer les données du PC, valable pour toute la réponse
 
     async def ask_pc(name: str, args: dict[str, Any], run: Callable[[], Awaitable[str]]) -> AsyncIterator[SseEvent | str]:
@@ -676,7 +678,7 @@ async def _converse(
         analysis.complexity = max(analysis.complexity, 0.5)
 
     figures = bool(tables and DATA_HINT.search(prompt)) or bool(DATA_REQUEST.search(prompt))
-    if tables or any(DATA_HINT.search(x) for x in recent):
+    if tables or on_pc or any(DATA_HINT.search(x) for x in recent):
         listed = "\n\n" + wrap_untrusted("tableaux", tables.description) if tables else ""
         figures = offer("data_query", {"sql": "a"}, DATA_PROMPT + listed) and figures
     if figures:  # écrire une requête juste dépasse les plus petits modèles
@@ -897,6 +899,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
+        mail_data = await llm.conversation_mail(db, conv.id)
         previous = await _previous_reply(db, conv.id, question)
         agreed = len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
         calls = home.pending_calls(previous.meta) if previous and agreed and user.role == "admin" else None
@@ -923,7 +926,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                 id=uuid.uuid4(), user_id=user.id, conversation_id=conv.id, project_id=conv.project_id,
                 title=title,
                 # Une mission emploie d'autres fournisseurs : elle ne reçoit pas ce qui vient du PC.
-                objective=wish if pc_data else await _objective(db, conv, wish),
+                objective=wish if pc_data or mail_data else await _objective(db, conv, wish),
                 mode=mode, privacy_mode=conv.privacy_mode, strategy=conv.strategy,
                 forced_model=conv.forced_model, 
                 # Les étapes viennent d'être acceptées : ne pas redemander un accord sur le plan.
@@ -957,7 +960,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
-        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed,
+        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed, mail_data=mail_data,
     )  # fmt: skip
 
     async def keep(name: str, data: bytes, source: str, private: bool = False) -> dict[str, Any]:
@@ -977,7 +980,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         return await _load_image(doc) if doc else None
 
     replying = _converse(ctx, messages, analysis, body.content, reply, keep, last_image, body.device,
-                          may_propose=conv.operating_mode == "auto" and offer is None and not pc_data,
+                          may_propose=conv.operating_mode == "auto" and offer is None and not (pc_data or mail_data),
                           tables=tables, links=links,
                           at_home=user.role == "admin" and home.home_unavailable() is None)  # fmt: skip
     try:
@@ -1186,9 +1189,10 @@ async def summarize(conversation_id: uuid.UUID) -> bool:
     transcript = "\n\n".join(lines)[-SUMMARY_PART * SUMMARY_PARTS :]
     async with session_maker()() as db:
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
+        mail_data = await llm.conversation_mail(db, conv.id)
     ctx = llm.CallContext(
         user_id=conv.user_id, privacy=conv.privacy_mode, strategy=Strategy.ECONOMY, conversation_id=conv.id,
-        agent="resume", kind="summary", pc_data=pc_data, pc_allowed=pc_allowed,
+        agent="resume", kind="summary", pc_data=pc_data, pc_allowed=pc_allowed, mail_data=mail_data,
     )  # fmt: skip
     summary = conv.summary
     for start in range(0, len(transcript), SUMMARY_PART):

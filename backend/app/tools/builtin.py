@@ -15,6 +15,7 @@ from textwrap import shorten
 from typing import Any
 
 import httpx
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.errors import OriaError
@@ -23,6 +24,7 @@ from app.documents import tables
 from app.documents.render import clean_name, render
 from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
+from app.models import Document
 from app.providers.registry import http_client
 from app.tools.base import Risk, ToolContext, ToolSpec
 from app.tools.device import device_call
@@ -157,7 +159,9 @@ def fetch_risk(ctx: ToolContext, a: dict[str, Any]) -> Risk:
 
 async def documents_search(ctx: ToolContext, a: dict[str, Any]) -> str:
     async with session_maker()() as db:
-        hits = await search_documents(db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8)
+        hits = await search_documents(
+            db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8, elsewhere=True
+        )
         await db.commit()
     return (
         "\n\n".join(
@@ -174,12 +178,16 @@ async def document_read(ctx: ToolContext, a: dict[str, Any]) -> str:
     except ValueError as exc:
         raise OriaError("Identifiant de document invalide.") from exc
     async with session_maker()() as db:
-        from app.documents.service import get_document
+        from app.documents.service import get_document, reserved
         from app.privacy.policy import rules
 
         doc = await get_document(db, ctx.user_id, doc_id)
         if doc.local_only and rules(ctx.privacy).external_models:
             raise OriaError("Ce document est réservé au mode 100 % local.")
+        if rules(ctx.privacy).external_models and await db.scalar(
+            select(Document.id).where(Document.id == doc_id, reserved())
+        ):
+            raise OriaError("Ce document contient des données réservées à sa conversation.")
         parts = await read_document(db, ctx.user_id, doc_id, a.get("offset", 0), 10)
     return "\n\n".join(f"[{p.position}] {p.content}" for p in parts) or "Fin du document."
 

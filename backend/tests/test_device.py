@@ -19,9 +19,9 @@ def names(body):
     return {t["function"]["name"] for t in body.get("tools") or []}
 
 
-async def exchange(user, upstream, call, answer, ask=ASK, other=None):
+async def exchange(user, upstream, call, answer, ask=ASK, other=None, then=()):
     """Une question où Aira appelle un outil du PC, et la réponse du compagnon."""
-    upstream.queue(Reply("", tools=[call]), "Voilà.")
+    upstream.queue(Reply("", tools=[call]), *then, "Voilà.")
     c = await user.conversation()
     asking = asyncio.create_task(user.say(c["id"], ask, **READY))
 
@@ -255,3 +255,10 @@ async def test_an_invented_address_is_never_opened(registry, alice, upstream, ur
     # Le lien qu'elle a écrit elle-même n'est pas devenu une adresse sûre.
     assert event(await alice.say(c["id"], "Ouvre-la", **READY), "device") is None
     assert "ACTION REFUSÉE" in upstream.chats[-1][1]["messages"][-1]["content"]
+
+
+async def test_a_spreadsheet_on_the_pc_can_be_computed(registry, alice, upstream):
+    data = {"name": "ventes.csv", "data_b64": base64.b64encode(b"Mois;Montant\nmai;1 200,50\njuin;800\n").decode()}
+    total = Reply("", tools=[("data_query", {"sql": "SELECT sum(montant) FROM ventes"})])
+    last = await exchange(alice, upstream, ("pc_read", {"path": "Documents/ventes.csv"}), data, then=[total])
+    assert "2000.5" in last
