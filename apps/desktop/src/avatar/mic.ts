@@ -1,4 +1,5 @@
 import type { Bridge } from "../shared/types";
+import type { MicBlock } from "./mic.worker";
 
 /** Présent dans Chromium, absent des types de TypeScript. */
 declare const MediaStreamTrackProcessor: new (init: { track: MediaStreamTrack; maxBufferSize: number }) => { readable: ReadableStream<AudioData> };
@@ -10,10 +11,13 @@ const RETRY = 5000;
 /** Ouvre le micro et envoie le son au processus principal, par dixièmes de seconde. */
 export function createMic(oria: Bridge, shown: (on: boolean) => void) {
   let track: MediaStreamTrack | null = null;
+  let worker: Worker | null = null;
   let turn = 0;
   let wanted = false;
   /** Le micro choisi était absent : un autre le remplace en attendant. */
   let replaced = false;
+  /** Aucun micro n'a pu s'ouvrir. */
+  let missing = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
   /** Micros branchés, et celui que la personne a choisi s'il est là. Son numéro peut changer : son nom le retrouve. */
@@ -26,7 +30,7 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
   }
   navigator.mediaDevices.addEventListener("devicechange", () => {
     void look().then(({ chosen }) => {
-      if (wanted && (!track || (replaced && chosen))) void listen(true);
+      if (wanted && (missing || (replaced && chosen))) void listen(true);
     });
   });
   void look();
@@ -54,6 +58,7 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
     if (mine !== turn) return;
     track = null;
     shown(false);
+    missing = true;
     void oria.call("micOpened", null);
     retry = setTimeout(() => void listen(true), RETRY);
   }
@@ -61,9 +66,12 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
   async function listen(on: boolean): Promise<void> {
     const mine = ++turn;
     wanted = on;
+    missing = false;
     clearTimeout(retry);
     track?.stop();
     track = null;
+    worker?.terminate();
+    worker = null;
     shown(false);
     if (!on) return;
     let opened: MediaStreamTrack;
@@ -76,35 +84,15 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
     track = opened;
     shown(true);
     void oria.call("micOpened", opened.label);
-    // Dix secondes d'avance : sinon, un PC occupé perdrait des mots.
-    const reader = new MediaStreamTrackProcessor({ track: opened, maxBufferSize: 1000 }).readable.getReader();
-    let parts: Float32Array[] = [];
-    let length = 0;
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done || mine !== turn) {
-        value?.close();
-        break;
-      }
-      const part = new Float32Array(value.numberOfFrames);
-      value.copyTo(part, { planeIndex: 0, format: "f32-planar" });
-      const rate = value.sampleRate;
-      value.close();
-      parts.push(part);
-      length += part.length;
-      if (length < rate / 10) continue;
-      const samples = new Float32Array(length);
-      let at = 0;
-      for (const p of parts) {
-        samples.set(p, at);
-        at += p.length;
-      }
-      parts = [];
-      length = 0;
-      void oria.call("hear", samples, rate);
-    }
-    // Micro débranché : un autre prend le relais s'il y en a un.
-    if (mine === turn) void listen(true);
+    const { readable } = new MediaStreamTrackProcessor({ track: opened, maxBufferSize: 1000 });
+    worker = new Worker(new URL("./mic.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<MicBlock>) => {
+      if (mine !== turn) return;
+      if (data) void oria.call("hear", data.samples, data.rate);
+      // Micro débranché : un autre prend le relais s'il y en a un.
+      else void listen(true);
+    };
+    worker.postMessage(readable, [readable]);
   }
   return listen;
 }

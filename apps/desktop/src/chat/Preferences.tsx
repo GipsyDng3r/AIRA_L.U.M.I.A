@@ -37,7 +37,7 @@ function Listening({ state }: { state: State }) {
       {ear.learning > 0 ? (
         <div className="line"><span role="status">Dis « Aira », encore {ear.learning} fois</span><button onClick={() => void oria.call("learn", false)}>Arrêter</button></div>
       ) : (
-        <div className="line"><span>Elle ne réagit pas à son nom ?</span><button onClick={() => void oria.call("learn", true)}>Lui apprendre ma voix</button></div>
+        <button onClick={() => void oria.call("learn", true)}>Elle ne réagit pas ? Lui apprendre ma voix</button>
       )}
       {settings.calls.length > 0 && !ear.learning && <button className="link" onClick={() => void oria.call("settings", { calls: [] })}>Oublier ce qu'elle a appris de ma voix</button>}
     </>

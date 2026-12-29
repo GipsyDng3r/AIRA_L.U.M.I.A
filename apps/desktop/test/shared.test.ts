@@ -103,7 +103,7 @@ it("reconnaît quand on lui demande de danser", () => {
 
 describe("afterCall", () => {
   it("reconnaît son nom, comme le modèle l'écrit", () => {
-    for (const call of ["Dis Aira", "Dit RA", "Dira", "Disera", "Disèrent", "Dit Era", "Diérara", "Dit erra", "Bon, je finis ça, Dira", "Bon je finis ça dis aira", "Hé Aira", "Et RA", "Salut, Aira", "Aira", "RA", "Era", "Eira", "Ra", "Ira", "Haïra", "Bon voilà, RA", "Bon, voilà, Ayera"])
+    for (const call of ["Dis Aira", "Dit RA", "Dira", "Disera", "Disèrent", "Dit Era", "Diérara", "Dit erra", "Bon, je finis ça, Dira", "Bon je finis ça dis aira", "Hé Aira", "Et RA", "Salut, Aira", "Aira", "RA", "Era", "Eira", "Ra", "Ira", "Haïra", "R", "R à", "Bon voilà, RA", "Bon, voilà, Ayera"])
       expect(afterCall(`${call}, quel temps fait-il à Nîmes ?`), call).toBe("quel temps fait-il à Nîmes ?");
     for (const call of ["Dis Aira.", "Dit R", "Dira"]) expect(afterCall(call), call).toBe("");
   });

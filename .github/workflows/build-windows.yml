@@ -5,12 +5,14 @@ on:
   push:
     paths: ["apps/desktop/**", "apps/web/src/assets/aira/**", ".github/workflows/build-windows.yml"]
   workflow_dispatch:
+    inputs:
+      essai: { description: "Ne dérouler que les essais dont le nom contient ces mots", default: "" }
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.ref }}-${{ inputs.essai }}
   cancel-in-progress: true
 
 jobs:
@@ -38,6 +40,7 @@ jobs:
           Get-FileHash $setup.FullName | Format-List
       # Les vrais programmes, là où l'utilisateur les installe : Aira doit les trouver seule.
       - name: Blender et OrcaSlicer
+        if: ${{ !inputs.essai }}
         shell: pwsh
         run: |
           choco install blender --no-progress -y
@@ -48,9 +51,10 @@ jobs:
           "ORIA_3D=$env:ProgramFiles\OrcaSlicer" >> $env:GITHUB_ENV
       # Dans un fichier : un programme ouvert par l'essai et resté là ne retient pas l'étape.
       - name: Parcours complet
+        env: { ESSAI: "${{ inputs.essai }}" }
         run: |
-          (npm run test:app; echo $? > code.txt) > parcours.txt 2>&1 < /dev/null &
-          for i in $(seq 420); do [ -s code.txt ] && break; sleep 1; done
+          (npm run test:app -- ${ESSAI:+-t "se connecte au serveur|$ESSAI"}; echo $? > code.txt) > parcours.txt 2>&1 < /dev/null &
+          for i in $(seq 900); do [ -s code.txt ] && break; sleep 1; done
           cat parcours.txt
           if [ ! -s code.txt ]; then
             echo "Parcours bloqué. Programmes ouverts :"

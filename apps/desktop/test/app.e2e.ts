@@ -558,7 +558,7 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
     let view = await step("pc_look", { window: "Essai Aira" });
     expect(view.said).toContain("Rien à régler ici");
     await expect.poll(overlays).toBe(2);
-    ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${join(process.cwd(), shots, "ecran-sans-effet.png")}')`);
+    ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${join(shots, "ecran-sans-effet.png")}')`);
     view = await step("pc_act", { gesture: "click", item: view.item("Audio") });
     expect(view.said).toContain("« Micro » = Entrée 1");
     expect(view.said).not.toContain("secret-42");
@@ -663,6 +663,12 @@ it("répond à « Aira », avec le micro choisi", async () => {
   await chat.screenshot({ path: join(shots, "micro.png") });
   expect(await chat.evaluate(async () => (await (window as unknown as Window).oria.call("state")).ear.using)).toBe("Fake Audio Input 2");
   expect(JSON.parse(readFileSync(join(data, "oria.json"), "utf8")).settings.mic.label).toBe("Fake Audio Input 2");
+  // Entraînement à son nom : l'essai compte, et l'écoute ordinaire reprend quand on l'arrête.
+  await chat.getByRole("button", { name: "Lui apprendre ma voix" }).click();
+  await chat.getByText("encore 3 fois").waitFor();
+  await chat.getByRole("combobox", { name: "Micro" }).selectOption({ label: "Fake Audio Input 1" });
+  await chat.getByText("encore 2 fois").waitFor({ timeout: 20_000 });
+  await chat.getByRole("button", { name: "Arrêter" }).click();
   // Débranché : le micro de Windows prend le relais, et le choix est gardé.
   await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { mic: { id: "parti", label: "Micro parti" } }));
   await chat.getByText("Micro parti est absent").waitFor({ timeout: 20_000 });

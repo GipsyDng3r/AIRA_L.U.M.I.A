@@ -9,7 +9,7 @@ const ALONE = new RegExp(
   "u",
 );
 /** En tout début de phrase, ces graphies ne peuvent guère être autre chose. */
-const FIRST = /^(?:ra|h?ira|a?y?era|reira|diayra)(?=[ ,.!?]|$)/;
+const FIRST = /^(?:r(?: a)?|ra|h?ira|a?y?era|reira|diayra)(?=[ ,.!?]|$)/;
 
 /**
  * Reconnaît aussi « Dis Aira » et « Hé Aira » dans ce que le modèle d'écoute a transcrit. Il ne connaît pas ce prénom et l'écrit « Dit RA », « Disera »
