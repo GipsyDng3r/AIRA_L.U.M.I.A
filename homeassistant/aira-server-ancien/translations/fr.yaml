@@ -1,0 +1,13 @@
+configuration:
+  prepare_move:
+    name: Préparer le déménagement
+    description: Au prochain démarrage, copie toutes les données pour la nouvelle application AIRA Server, puis s'arrête. Rien n'est effacé ici.
+  hostname:
+    name: Nom sur Tailscale
+    description: Début de l'adresse à saisir dans Aira. Ce nom figure dans un registre public de certificats.
+  tailscale_auth_key:
+    name: Clé de connexion Tailscale
+    description: Facultative. Sans elle, un lien de connexion s'affiche dans le journal au premier démarrage.
+  extra_origins:
+    name: Sites autorisés en plus
+    description: Facultatif. Adresses de sites, séparées par des virgules, si tu héberges l'interface ailleurs.

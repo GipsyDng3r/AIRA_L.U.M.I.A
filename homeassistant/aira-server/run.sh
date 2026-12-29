@@ -8,6 +8,35 @@ as() { local user=$1; shift; setpriv --reuid "$user" --regid "$user" --init-grou
 service() { local user=$1; shift; exec setpriv --reuid "$user" --regid "$user" --init-groups --no-new-privs --inh-caps=-all "$@"; }
 option() { python3 -c 'import json, sys; print(json.load(open("/data/options.json")).get(sys.argv[1]) or "")' "$1"; }
 
+# --- Déménagement depuis l'ancienne application -----------------------------------------------------
+# Rien ne tourne encore : la copie est exacte. Les données d'origine ne sont jamais modifiées ni effacées.
+move=/share/aira-demenagement.tar
+if [ "$(option prepare_move)" = True ]; then
+  [ -f /data/secrets.env ] || { say "Rien à déménager : cette application ne contient pas de données."; exit 1; }
+  need=$(du -sm /data | cut -f1); free=$(df -Pm /share | awk 'NR==2 {print $4}')
+  [ "$free" -gt $((need + 200)) ] || { say "Il faut $((need + 200)) Mo libres pour la copie, il en reste $free."; exit 1; }
+  say "Copie des données."
+  rm -f "$move" "$move.sha256" "$move.partiel"
+  (umask 077; tar --numeric-owner --exclude=./options.json --exclude=./postgres/postmaster.pid -C /data -cf "$move.partiel" .)
+  tar --numeric-owner --exclude=./options.json -C /data -df "$move.partiel" >/dev/null || { rm -f "$move.partiel"; say "La copie ne correspond pas à l'original. Rien n'a changé."; exit 1; }
+  (umask 077; sha256sum <"$move.partiel" >"$move.sha256")
+  mv "$move.partiel" "$move"
+  say "Copie prête. Démarre maintenant la nouvelle application AIRA Server. Celle-ci s'arrête et garde ses données."
+  exit 0
+fi
+moved=
+if [ -f "$move" ] && [ ! -f /data/secrets.env ]; then
+  say "Reprise des données de l'ancienne application."
+  sha256sum <"$move" | cmp -s - "$move.sha256" || { say "La copie est abîmée. Recommence la préparation dans l'ancienne application."; exit 1; }
+  # Dans un dossier à part : une reprise interrompue recommence de zéro.
+  rm -rf /data/reprise; mkdir -m 700 /data/reprise
+  tar --numeric-owner -xpf "$move" -C /data/reprise
+  for part in postgres files tailscale; do rm -rf "/data/${part:?}"; mv "/data/reprise/$part" "/data/$part"; done
+  mv /data/reprise/secrets.env /data/secrets.env  # en dernier : sa présence marque la fin de la reprise
+  rm -rf /data/reprise
+  moved=1
+fi
+
 # --- Dossiers et secrets --------------------------------------------------------------------------
 chmod 755 /data
 [ ! -f /data/options.json ] || chmod 600 /data/options.json
@@ -60,7 +89,6 @@ trap 'stop 0' TERM INT
 trap 'stop $?' EXIT
 
 # --- Base et file d'attente : joignables seulement depuis ce conteneur ----------------------------
-# La base garde son premier nom : elle contient les données des serveurs déjà installés.
 if [ ! -f /data/postgres/PG_VERSION ]; then
   say "Création de la base."
   # Un premier démarrage interrompu ne laisse pas une base à moitié créée.
@@ -74,10 +102,13 @@ service postgres postgres -D /data/postgres -c listen_addresses=127.0.0.1 -c uni
 pids[base]=$!
 for _ in $(seq 60); do as postgres pg_isready -q -h /run/postgresql && break; sleep 1; done
 as postgres psql -qX -v ON_ERROR_STOP=1 -v password="$DATABASE_PASSWORD" -h /run/postgresql postgres <<'SQL'
-SELECT 'CREATE ROLE oria LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'oria') \gexec
-ALTER ROLE oria PASSWORD :'password';
-SELECT 'CREATE DATABASE oria OWNER oria' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'oria') \gexec
-\connect oria
+-- Bases créées sous le premier nom du projet : seul le nom change.
+SELECT 'ALTER DATABASE oria RENAME TO aira' WHERE EXISTS (SELECT FROM pg_database WHERE datname = 'oria') \gexec
+SELECT 'ALTER ROLE oria RENAME TO aira' WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = 'oria') \gexec
+SELECT 'CREATE ROLE aira LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'aira') \gexec
+ALTER ROLE aira PASSWORD :'password';
+SELECT 'CREATE DATABASE aira OWNER aira' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'aira') \gexec
+\connect aira
 SET client_min_messages = warning;
 CREATE EXTENSION IF NOT EXISTS vector;
 SQL
@@ -86,7 +117,7 @@ pids[redis]=$!
 
 # --- Serveur --------------------------------------------------------------------------------------
 export ENVIRONMENT=production DATA_DIR=/data/files SECRET_KEY ENCRYPTION_KEY
-export DATABASE_URL="postgresql://oria:$DATABASE_PASSWORD@127.0.0.1:5432/oria" REDIS_URL=redis://127.0.0.1:6379/0
+export DATABASE_URL="postgresql://aira:$DATABASE_PASSWORD@127.0.0.1:5432/aira" REDIS_URL=redis://127.0.0.1:6379/0
 export CORS_ORIGINS="https://gipsydng3r.github.io,https://localhost${extra_origins:+,$extra_origins}"
 export HOME=/tmp
 unset DATABASE_PASSWORD
@@ -103,6 +134,10 @@ ready() { python3 -c "import urllib.request as u; u.urlopen('http://127.0.0.1:80
 for _ in $(seq 60); do ready && break; sleep 1; done
 ready || { say "Le serveur ne répond pas."; exit 1; }
 say "Le serveur fonctionne."
+if [ -n "$moved" ]; then
+  rm -f "$move" "$move.sha256"  # elle contient les clés : l'ancienne application garde l'original
+  say "Données reprises. Vérifie tes conversations et tes souvenirs avant de désinstaller l'ancienne application."
+fi
 
 # --- Adresse HTTPS privée -------------------------------------------------------------------------
 unset SECRET_KEY ENCRYPTION_KEY DATABASE_URL REDIS_URL

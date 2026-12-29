@@ -1,7 +1,6 @@
 name: AIRA Server
 version: "0.11.0"
-# L'ancien nom désigne les données déjà installées : le changer créerait une seconde application, vide.
-slug: oria_server
+slug: aira_server
 description: Le serveur d'Aira, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
 url: https://github.com/GipsyDng3r/AIRA_L.U.M.I.A
 arch: [amd64, aarch64]
@@ -14,6 +13,10 @@ boot: auto
 timeout: 60
 backup: cold
 tmpfs: true
+# Sert une seule fois, pour reprendre les données de l'application installée sous l'ancien nom.
+map:
+  - type: share
+    read_only: false
 # Piloter la maison : Aira passe par le Supervisor, sans jeton à créer. Le serveur limite lui-même ce qu'elle peut faire.
 homeassistant_api: true
 options:
