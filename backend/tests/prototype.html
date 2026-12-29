@@ -7,7 +7,7 @@ let n = 0; b.onclick = () => { b.textContent = ++n + " clic"; localStorage.setIt
 (async () => {
   const essais = [];
   const essai = async (nom, f) => { try { await f(); essais.push(nom + " OUVERT") } catch { essais.push(nom + " ferme") } };
-  await essai("session", () => parent.localStorage.getItem("oria.refresh"));
+  await essai("session", () => parent.localStorage.getItem("aira.refresh"));
   await essai("page", () => parent.document.body.innerHTML);
   await essai("serveur", () => fetch("http://localhost:8010/api/v1/health", { mode: "no-cors" }));
   await essai("image", () => new Promise((ok, ko) => { const x = new Image(); x.onload = x.onerror = null;

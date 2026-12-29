@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { Tabs as RadixTabs } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
-import { Face, type Mood } from "@/components/Oria";
+import { Face, type Mood } from "@/components/Aira";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useUi } from "@/stores/ui";

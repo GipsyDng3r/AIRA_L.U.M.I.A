@@ -33,14 +33,14 @@ Ouvre http://localhost:5173, indique l'adresse `http://localhost:8000`, crée to
 Il faut en plus Python 3.12 ou plus récent, [uv](https://docs.astral.sh/uv/), PostgreSQL 16 avec l'extension pgvector, et Redis 7.
 
 ```bash
-sudo -u postgres psql -c "CREATE ROLE oria LOGIN SUPERUSER PASSWORD 'oria'"
-sudo -u postgres createdb -O oria oria
-sudo -u postgres createdb -O oria oria_test
+sudo -u postgres psql -c "CREATE ROLE aira LOGIN SUPERUSER PASSWORD 'aira'"
+sudo -u postgres createdb -O aira aira
+sudo -u postgres createdb -O aira aira_test
 
 cd backend
 uv sync
 export SECRET_KEY=$(openssl rand -hex 32)
-export DATABASE_URL=postgresql://oria:oria@localhost:5432/oria
+export DATABASE_URL=postgresql://aira:aira@localhost:5432/aira
 export REDIS_URL=redis://localhost:6379/0
 uv run python -m app.migrate
 uv run uvicorn app.main:app --reload     # premier terminal

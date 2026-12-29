@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from app.core.errors import NotFound, OriaError
+from app.core.errors import AiraError, NotFound
 from app.core.logging import error_info, log
 from app.documents import tables
 from app.documents.extract import extract
@@ -48,13 +48,13 @@ def answer_request(user_id: uuid.UUID, request_id: str, answer: DeviceAnswerIn) 
 async def _answer(ctx: ToolContext) -> DeviceAnswerIn:
     waiting = _waiting.get((ctx.user_id, ctx.device_request or ""))
     if waiting is None:
-        raise OriaError("Le compagnon Windows n'est pas connecté à cette conversation.")
+        raise AiraError("Le compagnon Windows n'est pas connecté à cette conversation.")
     try:
         answer = await asyncio.wait_for(waiting, PATIENCE)
     except TimeoutError:
-        raise OriaError("L'utilisateur n'a pas répondu sur son PC.") from None
+        raise AiraError("L'utilisateur n'a pas répondu sur son PC.") from None
     if answer.error:
-        raise OriaError(answer.error)
+        raise AiraError(answer.error)
     return answer
 
 
@@ -62,7 +62,7 @@ def _decode(value: str) -> bytes:
     try:
         return base64.b64decode(value, validate=True)
     except binascii.Error:
-        raise OriaError("Le fichier reçu du PC est illisible.") from None
+        raise AiraError("Le fichier reçu du PC est illisible.") from None
 
 
 async def window_call(ctx: ToolContext, args: dict[str, Any]) -> str:
@@ -71,7 +71,7 @@ async def window_call(ctx: ToolContext, args: dict[str, Any]) -> str:
     if answer.data_b64:
         data = _decode(answer.data_b64)
         if not data.startswith(b"\xff\xd8\xff"):
-            raise OriaError("L'image reçue du PC est illisible.")
+            raise AiraError("L'image reçue du PC est illisible.")
         ctx.pictures.append(Image("image/jpeg", answer.data_b64))
     return answer.text
 
@@ -83,7 +83,7 @@ async def device_call(ctx: ToolContext, args: dict[str, Any]) -> str:
     data = _decode(answer.data_b64)
     kind, sections = await asyncio.to_thread(extract, answer.name, data)
     if kind == "image":
-        raise OriaError("Une image ne se lit pas ainsi : propose à l'utilisateur de la glisser sur le compagnon.")
+        raise AiraError("Une image ne se lit pas ainsi : propose à l'utilisateur de la glisser sur le compagnon.")
     found = await _tabulate(ctx, answer.name, kind, data) if not args.get("start") else ""
     text = "\n\n".join(f"[{s.location}]\n{s.text}" if s.location else s.text for s in sections)
     start = int(args.get("start") or 0)

@@ -1,7 +1,7 @@
 import { ArrowLeft, Download, FileText, Pause, Play, Settings2, Square, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Face } from "@/components/Oria";
+import { Face } from "@/components/Aira";
 import { Page } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Load, Notice, Section } from "@/components/ui/display";

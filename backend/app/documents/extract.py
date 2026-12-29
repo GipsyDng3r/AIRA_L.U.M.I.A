@@ -7,7 +7,7 @@ import zipfile
 from dataclasses import dataclass
 from itertools import islice
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 
 CODE = {
     "py", "js", "ts", "tsx", "jsx", "java", "kt", "c", "h", "cpp", "hpp", "cs", "go", "rs", "rb", "php",
@@ -21,7 +21,7 @@ MAX_CHARS = 3_000_000
 MAX_UNZIPPED = 200 * 1024 * 1024
 
 
-class UnsupportedDocument(OriaError):
+class UnsupportedDocument(AiraError):
     status, code = 415, "document_non_pris_en_charge"
 
 
@@ -169,7 +169,7 @@ def extract(name: str, data: bytes) -> tuple[str, list[Section]]:
             return kind, []
         else:
             sections = [Section("", _decode(data))]
-    except OriaError:
+    except AiraError:
         raise
     except Exception as exc:
         raise UnsupportedDocument("Le fichier est illisible ou endommagé.") from exc

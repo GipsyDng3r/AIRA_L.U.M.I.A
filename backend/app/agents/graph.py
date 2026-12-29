@@ -15,7 +15,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
 from app.agents.runtime import MissionRuntime
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.providers.base import ChatMessage, Image, ToolCall
 from app.router.classifier import Task, classify
 from app.router.escalation import extract_json
@@ -169,7 +169,7 @@ async def plan_node(state: State, runtime: Runtime[MissionRuntime]) -> State:
                     ChatMessage("user", f"Plan refusé : {exc}. Corrige-le en respectant le format JSON."),
                 ]
         if not plan:
-            raise OriaError("Le planificateur n'a pas produit de plan exploitable.", code="plan_invalide")
+            raise AiraError("Le planificateur n'a pas produit de plan exploitable.", code="plan_invalide")
     cost = await rt.estimate(plan)
     await rt.update(plan=plan, estimated_cost=cost)
     await rt.emit(
@@ -190,7 +190,7 @@ async def approve_plan_node(state: State, runtime: Runtime[MissionRuntime]) -> S
     if approval.status == "pending":
         interrupt({"kind": "plan"})
     if approval.status == "denied":
-        raise OriaError("Plan refusé par l'utilisateur." + (f" {approval.note}" if approval.note else ""),
+        raise AiraError("Plan refusé par l'utilisateur." + (f" {approval.note}" if approval.note else ""),
                          code="plan_refuse")  # fmt: skip
     return {}
 

@@ -11,7 +11,7 @@ from typing import Any
 
 from app.billing import service as billing
 from app.core.background import spawn
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.documents.extract import IMAGES, UnsupportedDocument, check_image
@@ -65,7 +65,7 @@ async def _provider() -> OpenRouterProvider:
     async with session_maker()() as db:
         provider = (await get_providers(db)).get("openrouter")
     if not isinstance(provider, OpenRouterProvider):
-        raise OriaError("La création d'images demande une clé OpenRouter, à ajouter dans Modèles IA.")
+        raise AiraError("La création d'images demande une clé OpenRouter, à ajouter dans Modèles IA.")
     return provider
 
 
@@ -119,7 +119,7 @@ async def paint(ctx: llm.CallContext, prompt: str, ratio: str, references: Seque
         candidates = (chosen,)
     else:
         candidates = CHOICES[ctx.strategy]
-    failure: OriaError | None = None
+    failure: AiraError | None = None
     for model in candidates:
         try:
             return await _attempt(ctx, provider, model, prompt, ratio, references, policy.no_retention)
@@ -128,8 +128,8 @@ async def paint(ctx: llm.CallContext, prompt: str, ratio: str, references: Seque
         except ProviderError as exc:
             log.warning("image_en_echec", model=model, kind=exc.kind)
             if exc.kind == "refusal":  # un refus n'est pas contourné en essayant ailleurs
-                raise OriaError("Le générateur d'images a refusé cette description.", code="image_refusee") from exc
-            failure = failure or OriaError(f"L'image n'a pas pu être créée. {exc.user_message}", code="image_en_echec")
+                raise AiraError("Le générateur d'images a refusé cette description.", code="image_refusee") from exc
+            failure = failure or AiraError(f"L'image n'a pas pu être créée. {exc.user_message}", code="image_en_echec")
             if exc.kind in ("auth", "credits"):
                 break
         except UnsupportedDocument as exc:

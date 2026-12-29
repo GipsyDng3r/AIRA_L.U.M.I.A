@@ -29,7 +29,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=redis /usr/local/bin/redis-server /usr/local/bin/
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
 RUN ldconfig \
- && for user in oria:10000 tailscale:10001 redis:10002; do useradd --uid "${user#*:}" --no-create-home "${user%:*}"; done \
+ && for user in aira:10000 tailscale:10001 redis:10002; do useradd --uid "${user#*:}" --no-create-home "${user%:*}"; done \
  && python3 -c "import ctypes, ssl, sqlite3, bz2, lzma, zlib, uuid; assert ssl.create_default_context().get_ca_certs()" && redis-server --version && postgres --version
 WORKDIR /srv
 COPY --from=build /srv/.venv /srv/.venv

@@ -75,7 +75,7 @@
 
 ## 0.6.0
 
-- ORIA devient AIRA L.U.M.I.A, « Aira » dans les phrases. L'adresse du serveur, les comptes, les conversations et les clés ne changent pas.
+- Le projet prend son nom définitif : AIRA L.U.M.I.A, « Aira » dans les phrases. L'adresse du serveur, les comptes, les conversations et les clés ne changent pas.
 - Aira parle avec son caractère : joueuse, charmeuse, un brin provocatrice, et toujours exacte.
 - Nouveau personnage, avec ses expressions animées, un nouveau logo et une nouvelle icône.
 
@@ -89,18 +89,18 @@
 
 ## 0.4.0
 
-- Pages, jeux et prototypes : ORIA crée un fichier complet, que l'application affiche dans un aperçu isolé, et le relit en entier pour le modifier.
+- Pages, jeux et prototypes : Aira crée un fichier complet, que l'application affiche dans un aperçu isolé, et le relit en entier pour le modifier.
 - Le début d'une conversation est résumé selon la taille des échanges, et plus seulement selon le nombre de messages. Les longs messages sont lus en entier.
 - « Conversation résumée » s'affiche à l'endroit concerné, avec le résumé à consulter.
 
 ## 0.3.0
 
-- ORIA dessine et retouche des images dans la conversation, avec la clé OpenRouter. Le prix est vérifié avant chaque image et compte dans le budget.
+- Aira dessine et retouche des images dans la conversation, avec la clé OpenRouter. Le prix est vérifié avant chaque image et compte dans le budget.
 - Choix du modèle d'images dans « Modèles IA ».
 
 ## 0.2.0
 
-- ORIA crée et joint de vrais fichiers : PDF, Word, Excel, PowerPoint, zip et formats texte. Ils se téléchargent depuis la conversation et la bibliothèque.
+- Aira crée et joint de vrais fichiers : PDF, Word, Excel, PowerPoint, zip et formats texte. Ils se téléchargent depuis la conversation et la bibliothèque.
 - Le rapport d'une mission joint ses fichiers.
 - Nouveau fournisseur 1minAI, dont les crédits passent en premier. OpenRouter prend le relais quand ils sont épuisés.
 - Lecture des présentations PowerPoint importées.

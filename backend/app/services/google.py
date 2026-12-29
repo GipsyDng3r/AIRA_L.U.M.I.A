@@ -22,7 +22,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.redis import get_redis
 from app.core.security import decrypt_secret, encrypt_secret
 from app.database.session import session_maker
@@ -48,7 +48,7 @@ MAX_CALENDARS = 12
 _access: dict[uuid.UUID, tuple[str, float]] = {}  # jetons d'une heure, jamais écrits
 
 
-class NotLinked(OriaError):
+class NotLinked(AiraError):
     status, code = 409, "google_non_relie"
 
 
@@ -69,7 +69,7 @@ async def access(user_id: uuid.UUID) -> tuple[frozenset[str], bool]:
 
 
 def _key(state: str) -> str:
-    return "oria:google:" + hashlib.sha256(state.encode()).hexdigest()
+    return "aira:google:" + hashlib.sha256(state.encode()).hexdigest()
 
 
 async def begin(a: GoogleAccount, redirect_uri: str) -> str:
@@ -89,7 +89,7 @@ async def finish(state: str, code: str) -> str:
     """Échange le code reçu de Google contre un accès durable. Renvoie l'adresse du compte relié."""
     kept = await get_redis().getdel(_key(state))
     if not kept:
-        raise OriaError("Cette demande a expiré. Recommence depuis les paramètres d'Aira.")
+        raise AiraError("Cette demande a expiré. Recommence depuis les paramètres d'Aira.")
     start = json.loads(kept)
     async with session_maker()() as db:
         a = await account(db, uuid.UUID(start["user"]))
@@ -102,7 +102,7 @@ async def finish(state: str, code: str) -> str:
         })  # fmt: skip
         granted = set(str(data.get("scope", "")).split()) & set(SCOPES)
         if not data.get("refresh_token") or not granted & {MAIL_SCOPE, EVENTS_SCOPE}:
-            raise OriaError("Aucun accès n'a été accordé. Recommence, et coche les cases des mails et de l'agenda.")
+            raise AiraError("Aucun accès n'a été accordé. Recommence, et coche les cases des mails et de l'agenda.")
         email = ""
         if MAIL_SCOPE in granted:
             email = str((await _get(data["access_token"], f"{GMAIL}/profile")).get("emailAddress", ""))
@@ -129,14 +129,14 @@ async def _token(form: dict[str, str]) -> dict[str, Any]:
         r = await http_client().post(TOKEN, data=form, timeout=20)
         data = r.json()
     except (httpx.HTTPError, ValueError):
-        raise OriaError("Google ne répond pas. Réessaie dans un instant.") from None
+        raise AiraError("Google ne répond pas. Réessaie dans un instant.") from None
     if r.status_code != 200:
         reason = data.get("error") if isinstance(data, dict) else None
         if reason == "invalid_grant":
             raise NotLinked("Google a retiré l'accès. Relie à nouveau ton compte dans les paramètres d'Aira.")
         if reason in ("invalid_client", "unauthorized_client"):
-            raise OriaError("Google refuse l'identifiant ou le code secret du projet. Vérifie-les dans les paramètres.")
-        raise OriaError("Google a refusé la connexion.")
+            raise AiraError("Google refuse l'identifiant ou le code secret du projet. Vérifie-les dans les paramètres.")
+        raise AiraError("Google a refusé la connexion.")
     return data
 
 
@@ -164,15 +164,15 @@ async def _get(token: str, url: str, **params: Any) -> dict[str, Any]:
     try:
         r = await http_client().get(url, params=params, headers={"Authorization": f"Bearer {token}"}, timeout=20)
     except httpx.HTTPError:
-        raise OriaError("Google ne répond pas. Réessaie dans un instant.") from None
+        raise AiraError("Google ne répond pas. Réessaie dans un instant.") from None
     if r.status_code == 404:
-        raise OriaError("Introuvable chez Google.")
+        raise AiraError("Introuvable chez Google.")
     if r.status_code == 403 and re.search("SERVICE_DISABLED|accessNotConfigured", r.text):
-        raise OriaError("L'API Gmail ou Google Calendar n'est pas activée dans le projet Google Cloud.")
+        raise AiraError("L'API Gmail ou Google Calendar n'est pas activée dans le projet Google Cloud.")
     if r.status_code == 429:
-        raise OriaError("Google limite les demandes. Réessaie dans une minute.")
+        raise AiraError("Google limite les demandes. Réessaie dans une minute.")
     if r.status_code != 200:
-        raise OriaError(f"Google a refusé la demande ({r.status_code}).")
+        raise AiraError(f"Google a refusé la demande ({r.status_code}).")
     data: dict[str, Any] = r.json()
     return data
 
@@ -251,19 +251,19 @@ def _day(text: str) -> dt.date:
     try:
         return dt.date.fromisoformat(text)
     except ValueError:
-        raise OriaError("Donne les dates au format AAAA-MM-JJ.") from None
+        raise AiraError("Donne les dates au format AAAA-MM-JJ.") from None
 
 
 async def read_agenda(user_id: uuid.UUID, start: str, end: str, query: str) -> str:
     first, last = _day(start), _day(end)
     if last < first or (last - first).days > 370:
-        raise OriaError("La période doit aller d'un jour à l'autre, sur un an au plus.")
+        raise AiraError("La période doit aller d'un jour à l'autre, sur un an au plus.")
     token = await _bearer(user_id)
     try:
         calendars = (await _get(token, f"{CALENDAR}/users/me/calendarList", maxResults=100)).get("items") or []
     except NotLinked:
         raise
-    except OriaError:  # liste refusée par l'utilisateur : l'agenda principal reste lisible
+    except AiraError:  # liste refusée par l'utilisateur : l'agenda principal reste lisible
         calendars = [{"id": "primary", "primary": True, "selected": True}]
     main: dict[str, Any] = next((c for c in calendars if c.get("primary")), {})
     zone = _zone(main.get("timeZone") or "Europe/Paris")
@@ -286,7 +286,7 @@ async def read_agenda(user_id: uuid.UUID, start: str, end: str, query: str) -> s
             if e.get("status") != "cancelled":
                 events.append(_event(e, "" if c.get("primary") else str(c.get("summary", "")), zone))
     if missing and missing == len(shown):
-        raise OriaError("Google Agenda n'a pas pu être lu.")
+        raise AiraError("Google Agenda n'a pas pu être lu.")
     events.sort()
     lines = [text for _, text in events[:MAX_EVENTS]] or ["Rien de prévu sur cette période."]
     if len(events) > MAX_EVENTS:

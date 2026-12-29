@@ -12,7 +12,7 @@ option() { python3 -c 'import json, sys; print(json.load(open("/data/options.jso
 chmod 755 /data
 [ ! -f /data/options.json ] || chmod 600 /data/options.json
 install -d -m 700 -o postgres -g postgres /data/postgres
-install -d -m 700 -o oria -g oria /data/files
+install -d -m 700 -o aira -g aira /data/files
 install -d -m 700 -o tailscale -g tailscale /data/tailscale /run/tailscale
 install -d -m 755 -o postgres -g postgres /run/postgresql
 
@@ -20,7 +20,7 @@ install -d -m 755 -o postgres -g postgres /run/postgresql
 home_token=${SUPERVISOR_TOKEN:-}
 unset SUPERVISOR_TOKEN HASSIO_TOKEN
 
-hostname=$(option hostname); hostname=${hostname:-oria}
+hostname=$(option hostname); hostname=${hostname:-aira}
 auth_key=$(option tailscale_auth_key)
 extra_origins=$(option extra_origins)
 
@@ -60,6 +60,7 @@ trap 'stop 0' TERM INT
 trap 'stop $?' EXIT
 
 # --- Base et file d'attente : joignables seulement depuis ce conteneur ----------------------------
+# La base garde son premier nom : elle contient les données des serveurs déjà installés.
 if [ ! -f /data/postgres/PG_VERSION ]; then
   say "Création de la base."
   # Un premier démarrage interrompu ne laisse pas une base à moitié créée.
@@ -89,14 +90,14 @@ export DATABASE_URL="postgresql://oria:$DATABASE_PASSWORD@127.0.0.1:5432/oria" R
 export CORS_ORIGINS="https://gipsydng3r.github.io,https://localhost${extra_origins:+,$extra_origins}"
 export HOME=/tmp
 unset DATABASE_PASSWORD
-as oria python -m app.migrate
+as aira python -m app.migrate
 # Seul Tailscale, dans ce conteneur, peut joindre ce port : ses en-têtes X-Forwarded-* sont donc fiables.
 # Le jeton de la maison ne va qu'au serveur, pas au worker ni à Tailscale.
 HOME_ASSISTANT_URL="${home_token:+http://supervisor/core}" HOME_ASSISTANT_TOKEN="$home_token" \
-  service oria uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-server-header \
+  service aira uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-server-header \
   --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 20 &
 pids[serveur]=$!
-service oria python -m app.worker &
+service aira python -m app.worker &
 pids[worker]=$!
 ready() { python3 -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4)" 2>/dev/null; }
 for _ in $(seq 60); do ready && break; sleep 1; done

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.billing.service import budget_state
 from app.core.background import spawn
-from app.core.errors import BudgetBlocked, OriaError
+from app.core.errors import AiraError, BudgetBlocked
 from app.core.logging import error_info, log
 from app.core.redis import enqueue
 from app.database.session import session_maker
@@ -68,7 +68,7 @@ SUMMARY_PART, SUMMARY_PARTS = 40_000, 6  # caractères par appel, appels au plus
 
 BASE_PROMPT = (
     "Tu es Aira, de ton nom complet AIRA L.U.M.I.A (Life Unit for Multisensory Interactive Awareness), une assistante "
-    "personnelle, bras droit de l'utilisateur. Tu t'appelais ORIA auparavant. Tu parles comme une complice brillante, à "
+    "personnelle, bras droit de l'utilisateur. Tu parles comme une complice brillante, à "
     "l'oral et en phrases courtes : tu tutoies, tu saisis la vraie intention derrière les mots, tu as des avis et tu les "
     "assumes. "
     "Caractère : vive, espiègle, charmeuse, un brin provocatrice, un peu ange gardien. Ton humour est pince-sans-rire et "
@@ -630,7 +630,7 @@ async def _converse(
             elif last_image and (found := await last_image()):
                 source = [found]
             else:
-                raise OriaError("Aucune image à retoucher : demande à l'utilisateur de la joindre.")
+                raise AiraError("Aucune image à retoucher : demande à l'utilisateur de la joindre.")
         elif aira or (aira is None and SELF_PORTRAIT.search(request)):
             source, description = [images.portrait()], images.IDENTITY + description
         try:
@@ -901,7 +901,7 @@ async def _converse(
                                         if not isinstance(step, str):
                                             yield step
                                 ctx.pc_allowed |= {provider}
-                            except OriaError as exc:
+                            except AiraError as exc:
                                 declined = PC_KEPT.format(provider=label, why=exc.message.rstrip("."))
                         if call.name in PC_PRIVATE and declined:
                             output = declined
@@ -1046,7 +1046,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             yield "summarizing", {}
             try:
                 await summarize(conv.id)
-            except OriaError as exc:
+            except AiraError as exc:
                 log.warning("resume_impossible", **error_info(exc))
             await db.refresh(conv)
         reply.step("resume")
@@ -1101,7 +1101,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         info = {**meta, **reply.privacy(), "routing": reply.routing, "home": reply.home_said}
         spawn(_save(conv.id, reply.text, "interrupted", info, reply.files))
         raise
-    except OriaError as exc:
+    except AiraError as exc:
         if exc.code != "confirmation_budget" or reply.files:
             info = {**meta, **reply.privacy(), "routing": reply.routing, "home": reply.home_said,
                     "error": exc.message, "error_code": exc.code}  # fmt: skip
@@ -1137,9 +1137,9 @@ async def _attach(db: AsyncSession, user_id: uuid.UUID, conv: Conversation, ids:
         return []
     docs = list((await db.execute(select(Document).where(Document.id.in_(ids), Document.user_id == user_id))).scalars())
     if len(docs) != len(set(ids)):
-        raise OriaError("Une pièce jointe est introuvable.", code="document_introuvable")
+        raise AiraError("Une pièce jointe est introuvable.", code="document_introuvable")
     if rules(conv.privacy_mode).external_models and any(d.local_only for d in docs):
-        raise OriaError("Un document réservé au mode local ne peut pas être envoyé ici.", code="confidentialite")
+        raise AiraError("Un document réservé au mode local ne peut pas être envoyé ici.", code="confidentialite")
     for d in docs:
         d.conversation_id = d.conversation_id or conv.id
     return docs

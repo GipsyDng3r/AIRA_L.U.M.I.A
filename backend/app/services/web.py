@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from app.billing import service as billing
 from app.core.background import spawn
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.privacy.policy import enforce, enforce_mail, enforce_pc, rules
@@ -36,7 +36,7 @@ async def search(ctx: llm.CallContext, query: str) -> tuple[Found, llm.CallCost]
     async with session_maker()() as db:
         provider = (await get_providers(db)).get("openrouter")
     if not isinstance(provider, OpenRouterProvider):
-        raise OriaError("La recherche Web demande une clé OpenRouter, à ajouter dans Modèles IA.")
+        raise AiraError("La recherche Web demande une clé OpenRouter, à ajouter dans Modèles IA.")
     spent: llm.CallCost | None = None
     failure: ProviderError | None = None
     for model in SEARCHERS:
@@ -53,7 +53,7 @@ async def search(ctx: llm.CallContext, query: str) -> tuple[Found, llm.CallCost]
             return found, spent
     if spent:
         return Found("", [], None), spent
-    raise OriaError(f"La recherche Web a échoué. {failure.user_message if failure else ''}".strip())
+    raise AiraError(f"La recherche Web a échoué. {failure.user_message if failure else ''}".strip())
 
 
 async def _attempt(

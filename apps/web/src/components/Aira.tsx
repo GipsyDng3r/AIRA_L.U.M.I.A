@@ -27,13 +27,13 @@ function Expression({ mood, talking }: { mood: Mood; talking?: boolean }) {
   return (
     <>
       {Object.entries(expressions).flatMap(([m, layers]) =>
-        layers.map((src) => <img key={m + src} src={src} alt="" className={cn("oria-layer transition-opacity duration-200", m !== mood && "opacity-0")} />),
+        layers.map((src) => <img key={m + src} src={src} alt="" className={cn("aira-layer transition-opacity duration-200", m !== mood && "opacity-0")} />),
       )}
-      {mood !== "joie" && <img src={yeuxClos} alt="" className="oria-layer oria-blink" />}
+      {mood !== "joie" && <img src={yeuxClos} alt="" className="aira-layer aira-blink" />}
       {talking && mood === "calme" && (
         <>
-          <img src={boucheMi} alt="" className="oria-layer oria-talk-half" />
-          <img src={boucheOuverte} alt="" className="oria-layer oria-talk-open" />
+          <img src={boucheMi} alt="" className="aira-layer aira-talk-half" />
+          <img src={boucheOuverte} alt="" className="aira-layer aira-talk-open" />
         </>
       )}
     </>
@@ -53,12 +53,12 @@ const stars = [[8, 9], [30, 4], [70, 7.3], [93, 17], [5, 34], [96, 60], [8, 88],
 /** Aira en pied, dans l'illustration complète : elle flotte, ses anneaux pulsent et les étoiles scintillent. */
 export function Figure({ mood = "calme", talking, className }: { mood?: Mood; talking?: boolean; className?: string }) {
   return (
-    <span aria-hidden className={cn("oria-figure relative block aspect-[2/3]", className)}>
+    <span aria-hidden className={cn("aira-figure relative block aspect-[2/3]", className)}>
       <img src={heroine} alt="" width={1024} height={1536} className="size-full" />
       {/* Cadrage de la tête dans l'illustration : voir HEAD dans infrastructure/illustrations/expressions.py. */}
       <span className="absolute top-[8.254%] left-[37.464%] block aspect-square w-[28.941%]"><Expression mood={mood} talking={talking} /></span>
-      <img src={neons} alt="" className="oria-layer oria-neon" />
-      {stars.map(([x, y], i) => <i key={x} className="oria-star" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.7}s` }} />)}
+      <img src={neons} alt="" className="aira-layer aira-neon" />
+      {stars.map(([x, y], i) => <i key={x} className="aira-star" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.7}s` }} />)}
     </span>
   );
 }
@@ -87,9 +87,9 @@ export function useGreeting() {
 
 /** Décor de l'accueil : Aira en pleine page, dont le ciel se prolonge jusqu'aux bords de la fenêtre. */
 export const Scene = ({ mood, talking }: { mood: Mood; talking: boolean }) => (
-  <div aria-hidden className="oria-scene pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-    <div className="oria-stage"><Figure mood={mood} talking={talking} className="w-full" /></div>
-    <div className="oria-dusk absolute inset-0" />
+  <div aria-hidden className="aira-scene pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div className="aira-stage"><Figure mood={mood} talking={talking} className="w-full" /></div>
+    <div className="aira-dusk absolute inset-0" />
   </div>
 );
 

@@ -47,7 +47,7 @@ L'état est enregistré dans PostgreSQL après chaque étape. Une mission repren
 
 ## Interface
 
-React 19, Tailwind 4, Radix, Zustand pour l'état local et TanStack Query pour les données du serveur. Aira, le personnage, est dans `src/components/Oria.tsx` : symbole, logotype, visages selon l'humeur (`calme`, `pense`, `joie`, `desolee`). Ses images sont dans `src/assets/aira` ; elles sont décoratives, le texte voisin porte toujours l'information. Le visage est toujours celui de l'illustration d'origine : les expressions, le clignement et la parole sont de petits calques posés dessus, fabriqués par `infrastructure/illustrations/expressions.py`. Le thème tient dans `src/index.css` : surfaces (`panel`, `glass`), dégradé principal (`fill`), bulle (`bubble`), animations d'Aira, et des variables de couleur par thème. Les animations s'arrêtent si le système demande de réduire les mouvements.
+React 19, Tailwind 4, Radix, Zustand pour l'état local et TanStack Query pour les données du serveur. Aira, le personnage, est dans `src/components/Aira.tsx` : symbole, logotype, visages selon l'humeur (`calme`, `pense`, `joie`, `desolee`). Ses images sont dans `src/assets/aira` ; elles sont décoratives, le texte voisin porte toujours l'information. Le visage est toujours celui de l'illustration d'origine : les expressions, le clignement et la parole sont de petits calques posés dessus, fabriqués par `infrastructure/illustrations/expressions.py`. Le thème tient dans `src/index.css` : surfaces (`panel`, `glass`), dégradé principal (`fill`), bulle (`bubble`), animations d'Aira, et des variables de couleur par thème. Les animations s'arrêtent si le système demande de réduire les mouvements.
 
 ## Fichiers créés par Aira
 

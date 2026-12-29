@@ -9,7 +9,7 @@ from typing import Any
 from fastapi.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import error_info, log
 
 SseEvent = tuple[str, dict[str, Any]]
@@ -21,7 +21,7 @@ def encode(event: str, data: dict[str, Any], event_id: str | None = None) -> str
 
 
 def error_event(exc: BaseException) -> SseEvent:
-    if isinstance(exc, OriaError):
+    if isinstance(exc, AiraError):
         return "error", {"code": exc.code, "message": exc.message, "details": exc.details}
     log.error("flux_en_echec", **error_info(exc))
     return "error", {"code": "erreur_interne", "message": "Une erreur interne est survenue.", "details": {}}

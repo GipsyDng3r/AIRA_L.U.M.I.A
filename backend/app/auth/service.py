@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.config import get_settings
-from app.core.errors import Conflict, Forbidden, OriaError, Unauthorized
+from app.core.errors import AiraError, Conflict, Forbidden, Unauthorized
 from app.core.redis import get_redis
 from app.models import AuditLog, AuthSession, User
 
@@ -65,12 +65,12 @@ async def open_session(db: AsyncSession, user: User, device: str) -> dict[str, A
 async def make_link(user_id: uuid.UUID) -> str:
     """Code à usage unique, valable une minute : une application déjà connectée ouvre le site sans jeton dans l'adresse."""
     code, digest = security.new_refresh_token()
-    await get_redis().set(f"oria:link:{digest}", str(user_id), ex=LINK_SECONDS)
+    await get_redis().set(f"aira:link:{digest}", str(user_id), ex=LINK_SECONDS)
     return code
 
 
 async def open_link(db: AsyncSession, code: str, device: str) -> dict[str, Any]:
-    user_id = await get_redis().getdel(f"oria:link:{security.hash_token(code)}")
+    user_id = await get_redis().getdel(f"aira:link:{security.hash_token(code)}")
     user = await db.get(User, uuid.UUID(str(user_id))) if user_id else None
     if user is None or not user.is_active:
         raise Unauthorized("Ce lien a expiré ou a déjà servi.", code="lien_expire")
@@ -91,7 +91,7 @@ async def refresh(db: AsyncSession, token: str) -> dict[str, Any]:
         raise Unauthorized("Session expirée.", code="session_expiree")
     if session.token_hash != digest:
         if now - session.last_used_at < REUSE_GRACE:
-            raise OriaError("Jeton déjà renouvelé par un autre onglet.", code="renouvellement_concurrent")
+            raise AiraError("Jeton déjà renouvelé par un autre onglet.", code="renouvellement_concurrent")
         session.revoked_at = now
         db.add(AuditLog(user_id=session.user_id, action="jeton_reutilise", outcome="bloque", data={}))
         await db.commit()

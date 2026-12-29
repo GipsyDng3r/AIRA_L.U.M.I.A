@@ -3,7 +3,7 @@
 # Usage : test-home-assistant.sh <image>. La connexion à Tailscale n'est pas couverte.
 set -euo pipefail
 image=$1
-name="oria-ha-test-$$"
+name="aira-ha-test-$$"
 trap 'docker rm -fv "$name" >/dev/null 2>&1 || true; docker volume rm "$name" >/dev/null 2>&1 || true' EXIT
 fail() { echo "Échec : $1" >&2; docker logs --tail 60 "$name" >&2; exit 1; }
 started() {
@@ -24,7 +24,7 @@ except urllib.error.HTTPError as e:
 }
 
 docker volume create "$name" >/dev/null
-docker run --rm -v "$name:/data" "$image" sh -c 'echo "{\"hostname\": \"oria\"}" >/data/options.json'
+docker run --rm -v "$name:/data" "$image" sh -c 'echo "{\"hostname\": \"aira\"}" >/data/options.json'
 docker run -d --init --name "$name" --tmpfs /tmp -v "$name:/data" "$image" >/dev/null
 started 1
 [ "$(call register)" = 201 ] || fail "création du compte"

@@ -40,7 +40,7 @@ describe("parseSse", () => {
 
 it("normalise l'adresse du serveur", () => {
   expect(normalizeServer(" api.exemple.fr/ ")).toBe("https://api.exemple.fr");
-  expect(normalizeServer("http://10.0.0.2:8000/oria/")).toBe("http://10.0.0.2:8000/oria");
+  expect(normalizeServer("http://10.0.0.2:8000/aira/")).toBe("http://10.0.0.2:8000/aira");
   expect(() => normalizeServer("pas une adresse")).toThrow();
 });
 
@@ -61,7 +61,17 @@ describe("session", () => {
 
   it("ne garde sur l'appareil que le jeton de renouvellement", () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain('"a1"');
-    expect(localStorage.getItem("oria.refresh")).toBe("r1");
+    expect(localStorage.getItem("aira.refresh")).toBe("r1");
+  });
+  it("reprend la session et le serveur rangés sous l'ancien nom", async () => {
+    localStorage.clear();
+    localStorage.setItem("oria.refresh", "ancien");
+    localStorage.setItem("oria.server", "https://api.test");
+    fetchMock.mockResolvedValueOnce(session(3));
+    await useSession.getState().start();
+    expect(useSession.getState().phase).toBe("ready");
+    expect(localStorage.getItem("aira.refresh")).toBe("r3");
+    expect(Object.keys({ ...localStorage }).filter((k) => k.startsWith("oria"))).toEqual([]);
   });
   it("renouvelle une seule fois pour plusieurs requêtes simultanées, puis les rejoue", async () => {
     fetchMock.mockImplementation(async (url, init) => {
@@ -77,10 +87,10 @@ describe("session", () => {
     fetchMock.mockImplementation(async () => failure(401, "session_expiree"));
     await expect(api.get("/x")).rejects.toMatchObject({ code: "session_expiree" });
     expect(signedOut).toHaveBeenCalled();
-    expect(localStorage.getItem("oria.refresh")).toBeNull();
+    expect(localStorage.getItem("aira.refresh")).toBeNull();
   });
   it("ouvre une session depuis le compagnon, et retire le code de l'adresse", async () => {
-    localStorage.removeItem("oria.refresh");
+    localStorage.removeItem("aira.refresh");
     history.replaceState(null, "", "/#/lien?serveur=https%3A%2F%2Fapi.test&code=secret&vers=modeles");
     fetchMock.mockResolvedValueOnce(session(5));
     await useSession.getState().start();
@@ -93,11 +103,11 @@ describe("session", () => {
     await useSession.getState().start();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(useSession.getState()).toMatchObject({ phase: "link", link: { server: "https://pirate.test" } });
-    expect(localStorage.getItem("oria.server")).toBe("https://api.test");
+    expect(localStorage.getItem("aira.server")).toBe("https://api.test");
   });
   it("garde la session pendant une coupure réseau", async () => {
     fetchMock.mockRejectedValue(new TypeError("réseau"));
     await expect(api.get("/x")).rejects.toEqual(expect.objectContaining({ status: 0, code: "hors_ligne" }) as ApiError);
-    expect(localStorage.getItem("oria.refresh")).toBe("r1");
+    expect(localStorage.getItem("aira.refresh")).toBe("r1");
   });
 });

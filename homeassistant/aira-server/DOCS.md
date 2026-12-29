@@ -9,7 +9,7 @@ Le serveur d'Aira, ton assistante IA personnelle. Il contient tout ce qu'il faut
 1. Ajoute ce dépôt dans la boutique d'applications, puis installe « AIRA Server ». Home Assistant télécharge environ 330 Mo.
 2. Active « Chien de garde », puis démarre l'application.
 3. Ouvre l'onglet **Journal**. Un lien de connexion Tailscale s'affiche : ouvre-le et autorise la machine. Si un second lien propose d'activer HTTPS, ouvre-le aussi.
-4. Le journal affiche ensuite l'adresse à saisir dans Aira, du type `https://oria.exemple.ts.net`.
+4. Le journal affiche ensuite l'adresse à saisir dans Aira, du type `https://aira.exemple.ts.net`.
 5. Sur ton téléphone, installe Tailscale avec le même compte et active-le. Ouvre Aira, saisis l'adresse et crée ton compte **tout de suite** : le premier est administrateur.
 6. Dans « Modèles IA », ajoute ta clé OpenRouter.
 

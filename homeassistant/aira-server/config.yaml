@@ -1,11 +1,12 @@
 name: AIRA Server
 version: "0.11.0"
+# L'ancien nom désigne les données déjà installées : le changer créerait une seconde application, vide.
 slug: oria_server
 description: Le serveur d'Aira, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
 url: https://github.com/GipsyDng3r/AIRA_L.U.M.I.A
 arch: [amd64, aarch64]
 # Image publiée par .github/workflows/publish-home-assistant.yml, à lancer avant de changer la version sur main.
-image: ghcr.io/gipsydng3r/oria-server
+image: ghcr.io/gipsydng3r/aira-server
 stage: experimental
 startup: application
 boot: auto
@@ -16,7 +17,7 @@ tmpfs: true
 # Piloter la maison : Aira passe par le Supervisor, sans jeton à créer. Le serveur limite lui-même ce qu'elle peut faire.
 homeassistant_api: true
 options:
-  hostname: oria
+  hostname: aira
 schema:
   hostname: "match(^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$)"
   tailscale_auth_key: password?

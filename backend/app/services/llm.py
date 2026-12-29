@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.billing import service as billing
 from app.core import telemetry
 from app.core.background import spawn
-from app.core.errors import BudgetBlocked, NoModelAvailable, OriaError
+from app.core.errors import AiraError, BudgetBlocked, NoModelAvailable
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Message, ModelEntry, UsageRecord, User
@@ -127,7 +127,7 @@ class Result:
 Event = Routed | TextDelta | Thinking | Escalated | Result
 
 
-class CallFailed(OriaError):
+class CallFailed(AiraError):
     status, code = 502, "echec_modele"
 
 

@@ -15,7 +15,7 @@ export const PreviewContext = createContext<{ open: (name: string) => void; open
  * mémoire évitent qu'un prototype ordinaire ne s'arrête. Les erreurs remontent à Aira, qui propose de les corriger.
  */
 const PRELUDE = `<script>(()=>{
-const send=(m)=>parent.postMessage({oria:"erreur",message:String(m).slice(0,400)},"*");
+const send=(m)=>parent.postMessage({aira:"erreur",message:String(m).slice(0,400)},"*");
 addEventListener("error",(e)=>{const t=e.target;if(e.message)send(e.message+(e.lineno?" (ligne "+e.lineno+")":""));else if(t&&t.tagName==="SCRIPT")send("Script non chargé : "+t.src)},true);
 addEventListener("unhandledrejection",(e)=>send(e.reason&&e.reason.message||e.reason));
 const store=()=>{const m=new Map();return{getItem:(k)=>m.has(k+"")?m.get(k+""):null,setItem:(k,v)=>void m.set(k+"",v+""),removeItem:(k)=>void m.delete(k+""),clear:()=>m.clear(),key:(i)=>[...m.keys()][i]??null,get length(){return m.size}}};

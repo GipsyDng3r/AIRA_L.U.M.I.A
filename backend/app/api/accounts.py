@@ -8,7 +8,7 @@ from app.api.deps import AdminUser, CurrentUser, Db, auth_limit
 from app.api.serialize import pick
 from app.auth import service
 from app.core.config import get_settings
-from app.core.errors import NotFound, OriaError, Unauthorized
+from app.core.errors import AiraError, NotFound, Unauthorized
 from app.core.security import hash_password, verify_password
 from app.models import AuditLog, AuthSession, User
 from app.privacy.data import erase_account, export_account
@@ -111,7 +111,7 @@ async def delete_me(body: ConfirmIn, user: CurrentUser, db: Db) -> None:
         others = await db.execute(select(func.count()).where(User.id != user.id))
         admins = await db.execute(select(func.count()).where(User.id != user.id, User.role == "admin"))
         if others.scalar_one() and not admins.scalar_one():
-            raise OriaError("Nomme d'abord un autre administrateur.", code="dernier_administrateur")
+            raise AiraError("Nomme d'abord un autre administrateur.", code="dernier_administrateur")
     await erase_account(db, user)
 
 
@@ -135,7 +135,7 @@ async def users(_: AdminUser, db: Db) -> list[dict[str, Any]]:
 @router.patch("/users/{user_id}")
 async def patch_user(user_id: uuid.UUID, body: UserPatch, admin: AdminUser, db: Db) -> dict[str, Any]:
     if user_id == admin.id:
-        raise OriaError("Tu ne peux pas modifier ton propre rôle ni te désactiver.")
+        raise AiraError("Tu ne peux pas modifier ton propre rôle ni te désactiver.")
     target = await db.get(User, user_id)
     if target is None:
         raise NotFound("Utilisateur introuvable.")

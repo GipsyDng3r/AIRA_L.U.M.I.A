@@ -28,7 +28,7 @@ if [ -f .env ]; then
   echo ".env existe déjà : il est conservé tel quel."
 else
   # Une base déjà créée avec un autre mot de passe deviendrait inaccessible.
-  if docker volume inspect oria_postgres >/dev/null 2>&1; then
+  if docker volume inspect aira_postgres >/dev/null 2>&1; then
     fail "une base Aira existe déjà, mais .env a disparu. Remets ta copie de .env ici, puis relance."
   fi
   umask 077

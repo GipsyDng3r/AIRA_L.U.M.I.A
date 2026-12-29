@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.documents import tables
 from app.documents.tables import build, convert, gather, query
 from app.tools.builtin import BUILTIN
@@ -92,14 +92,14 @@ async def test_statistics_and_simulation():
 )  # fmt: skip
 async def test_a_query_can_only_read(tmp_path, sql):
     found = gather([table(tmp_path, "t.csv", "a;b\n1;2\n")])
-    with pytest.raises(OriaError):
+    with pytest.raises(AiraError):
         await query(sql, found)
     assert (await query("SELECT a FROM t", found)).endswith("1")
 
 
 async def test_endless_query_is_stopped(monkeypatch):
     monkeypatch.setattr(tables, "TIMEOUT", 1)
-    with pytest.raises(OriaError, match="trop long"):
+    with pytest.raises(AiraError, match="trop long"):
         await query("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) FROM n", None)
 
 
@@ -109,7 +109,7 @@ async def test_the_calculation_sees_no_secret(monkeypatch, tmp_path):
     spy = tmp_path / "spy.py"
     spy.write_text(f"import os, sys; open({str(seen)!r}, 'w').write(repr(dict(os.environ))); print('{{\"error\": \"x\"}}')")
     monkeypatch.setattr(tables, "RUNNER", spy)
-    with pytest.raises(OriaError):
+    with pytest.raises(AiraError):
         await query("SELECT 1", None)
     assert "ne-doit-pas-passer" not in seen.read_text() and os.environ["SECRET_KEY"] == "ne-doit-pas-passer"
 

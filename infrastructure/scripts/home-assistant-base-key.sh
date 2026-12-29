@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 {
   date -u +%Y-%m
-  sed '/^FROM base$/,$d' homeassistant/oria-server/Dockerfile
+  sed '/^FROM base$/,$d' homeassistant/aira-server/Dockerfile
   sed '0,/^version = /{/^version = /d}' backend/pyproject.toml
-  sed '/^name = "oria-backend"$/{n;d}' backend/uv.lock
+  sed '/^name = "aira-backend"$/{n;d}' backend/uv.lock
 } | sha256sum | cut -c1-16

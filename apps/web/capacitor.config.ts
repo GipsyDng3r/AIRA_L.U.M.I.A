@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "io.github.gipsydng3r.oria",
+  appId: "io.github.gipsydng3r.aira",
   appName: "AIRA",
   webDir: "dist",
   android: { path: "../android" },

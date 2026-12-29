@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.redis import get_redis
 from app.database.session import session_maker
 from app.models import AuditLog, GoogleAccount
@@ -160,7 +160,7 @@ async def test_removal_revokes_at_google(box, alice, anonymous):
 async def test_a_withdrawn_access_asks_to_link_again(box, alice, anonymous):
     await connect(alice, box, anonymous)
     box.alive = False
-    with pytest.raises(OriaError, match="Relie à nouveau"):
+    with pytest.raises(AiraError, match="Relie à nouveau"):
         await google.search_mail(alice.user_id, "", 5)
     state = (await alice.get("/api/v1/google")).json()
     assert state["project"] and not state["linked"]
@@ -182,7 +182,7 @@ async def test_reading(box, alice, anonymous):
         "2026-12-30 au 2027-01-01 (journées) | Congés",
     ]  # fmt: skip
     for dates in (("demain", "2026-12-31"), ("2026-12-31", "2026-12-30")):
-        with pytest.raises(OriaError):
+        with pytest.raises(AiraError):
             await google.read_agenda(alice.user_id, *dates, "")
 
 

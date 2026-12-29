@@ -25,7 +25,7 @@ Mis à jour le 28 décembre 2026. Ce fichier est revu à la fin de chaque phase.
 
 ## Identité
 
-Le projet s'est appelé NEXUS AI, puis ORIA jusqu'au 28 décembre 2026. Le nom complet est AIRA L.U.M.I.A, « Aira » dans les phrases. Les identifiants techniques gardent `oria` (application Android, application Home Assistant, image, base, volumes, stockage du navigateur, formats d'export) : les changer couperait les mises à jour ou perdrait des données. Aira est un personnage original : une fée blonde en robe noire, imaginée de longue date par le propriétaire du projet, entourée de deux anneaux. L'illustration de référence, avec son costume, est fournie par le propriétaire du projet. Le logo est un tracé vectoriel.
+Le nom complet est AIRA L.U.M.I.A, « Aira » dans les phrases. L'ancien nom technique ne reste que là où il désigne des données déjà installées (identifiant de l'application Home Assistant et base) ou permet de les relire (clés chiffrées, exports, réglages du navigateur). Aira est un personnage original : une fée blonde en robe noire, imaginée de longue date par le propriétaire du projet, entourée de deux anneaux. L'illustration de référence, avec son costume, est fournie par le propriétaire du projet. Le logo est un tracé vectoriel.
 
 ## Limites connues
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.documents.extract import _decode, separator
 
 RUNNER = Path(__file__).with_name("sql_runner.py")
@@ -250,7 +250,7 @@ async def query(sql: str, tables: Tables | None) -> str:
     try:
         out, _ = await asyncio.wait_for(process.communicate(order), TIMEOUT)
     except TimeoutError:
-        raise OriaError("Le calcul est trop long : simplifie la requête.") from None
+        raise AiraError("Le calcul est trop long : simplifie la requête.") from None
     finally:
         if process.returncode is None:
             with contextlib.suppress(ProcessLookupError):
@@ -259,9 +259,9 @@ async def query(sql: str, tables: Tables | None) -> str:
     try:
         answer = json.loads(out)
     except ValueError:  # arrêté par sa limite de temps ou de mémoire
-        raise OriaError("Le calcul est trop long ou trop lourd : simplifie la requête.") from None
+        raise AiraError("Le calcul est trop long ou trop lourd : simplifie la requête.") from None
     if "error" in answer:
-        raise OriaError(f"Requête refusée : {answer['error']}")
+        raise AiraError(f"Requête refusée : {answer['error']}")
     lines = ["\t".join(answer["columns"]), *("\t".join(_show(v) for v in r) for r in answer["rows"])]
     if not answer["rows"]:
         lines.append("(aucune ligne)")

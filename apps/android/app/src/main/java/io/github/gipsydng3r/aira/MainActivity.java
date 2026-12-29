@@ -1,4 +1,4 @@
-package io.github.gipsydng3r.oria;
+package io.github.gipsydng3r.aira;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

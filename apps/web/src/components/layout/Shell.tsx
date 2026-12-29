@@ -2,7 +2,7 @@ import { Brain, History, LogOut, Menu as MenuIcon, SquarePen, Target, WifiOff, X
 import { Dialog } from "radix-ui";
 import { useEffect, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { Wordmark } from "@/components/Oria";
+import { Wordmark } from "@/components/Aira";
 import { IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/display";
 import { t } from "@/i18n";

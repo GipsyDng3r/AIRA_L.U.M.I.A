@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.database.session import session_maker
 from app.models import User
 from app.privacy.policy import rules
@@ -30,11 +30,11 @@ async def _get(url: str, **params: Any) -> dict[str, Any]:
     try:
         r = await http_client().get(url, params=params, timeout=20)
         if r.status_code == 429:
-            raise OriaError("Le service météo a reçu trop de demandes depuis cette connexion. Réessaie plus tard.")
+            raise AiraError("Le service météo a reçu trop de demandes depuis cette connexion. Réessaie plus tard.")
         r.raise_for_status()
         return r.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise OriaError("Le service météo ne répond pas.") from exc
+        raise AiraError("Le service météo ne répond pas.") from exc
 
 
 async def _home(ctx: ToolContext, city: str | None = None) -> str:
@@ -49,7 +49,7 @@ async def _home(ctx: ToolContext, city: str | None = None) -> str:
         return city or user.settings.get("city") or ""
 
 
-class UnknownPlace(OriaError):
+class UnknownPlace(AiraError):
     status, code = 404, "ville_inconnue"
 
 
@@ -98,13 +98,13 @@ async def current(wanted: str) -> dict[str, Any]:
             "temperature": now["temperature_2m"], "is_day": bool(now["is_day"]),
         }  # fmt: skip
     except (KeyError, TypeError) as exc:
-        raise OriaError("Le service météo a renvoyé une réponse illisible.") from exc
+        raise AiraError("Le service météo a renvoyé une réponse illisible.") from exc
 
 
 async def weather(ctx: ToolContext, a: dict[str, Any]) -> str:
     wanted = a.get("place", "").strip() or await _home(ctx)
     if not wanted:
-        raise OriaError(
+        raise AiraError(
             "ville inconnue. Demande à l'utilisateur dans quelle ville il est, puis rappelle l'outil avec home=true "
             "pour la retenir. Il peut aussi l'indiquer dans Paramètres."
         )
@@ -113,7 +113,7 @@ async def weather(ctx: ToolContext, a: dict[str, Any]) -> str:
     try:
         report = _report(label, d)
     except (KeyError, IndexError, TypeError) as exc:
-        raise OriaError("Le service météo a renvoyé une réponse illisible.") from exc
+        raise AiraError("Le service météo a renvoyé une réponse illisible.") from exc
     if a.get("home"):
         await _home(ctx, label)
     ctx.sources.append(SOURCE)
