@@ -104,6 +104,7 @@ oria.onAvatar((e) => {
     if (!e.on) hearing(null);
     void mic(e.on);
   } else if (e.type === "hearing") hearing(e.text);
+  else if (e.type === "dance") motion.dance();
   else if (e.type === "wave") {
     motion.wave();
     if (e.text) quip(e.text);

@@ -155,6 +155,7 @@ export type AvatarEvent =
   | { type: "hush" }
   /** `text` : petite phrase affichée, sans être dite. */
   | { type: "wave"; text?: string }
+  | { type: "dance" }
   | { type: "spin"; on: boolean }
   | { type: "alert"; on: boolean }
   | { type: "dock"; side: Side | null; out: boolean }

@@ -108,8 +108,8 @@ export function createFace(source: HTMLImageElement) {
       pen.stroke(lips);
     }
     // Lèvre du haut, plus marquée aux coins, comme dans le dessin.
-    stroke(-half - 1, corner, 0, top * 1.6 - corner * 0.6, half + 1, corner, drop > 1.1 ? 1.3 : 1.0, "#6d352f");
-    for (const s of [-1, 1]) {
+    stroke(-half - 1, corner, 0, top * 1.6 - corner * 0.6, half + 1, corner, sad ? 1.9 : drop > 1.1 ? 1.3 : 1.0, "#6d352f");
+    for (const s of sad ? [] : [-1, 1]) {
       pen.fillStyle = "#5a2a28";
       pen.beginPath();
       pen.ellipse(s * half, corner, 2.3, 1.1, s * -0.35, 0, 7);

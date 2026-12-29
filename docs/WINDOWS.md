@@ -18,8 +18,11 @@ Aucun réglage n'est à changer sur le serveur, `CORS_ORIGINS` compris. Une nouv
 | Glisser Aira | la déplace ; les clics à côté de sa silhouette passent aux fenêtres du dessous |
 | Pousser Aira contre le bord gauche ou droit de l'écran | la range : seuls une aile et ses anneaux dépassent ; un clic la fait ressortir avec la bulle, la glisser la libère |
 | Dire « Dis Aira », puis sa question | elle écoute, affiche ce qu'elle comprend et répond ; « Dis Aira, stop » la fait taire |
+| Double-clic sur Aira, ou lui dire « danse » | elle danse une dizaine de secondes, si elle n'est pas rangée au bord |
 | Clic droit sur Aira, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, accès au PC, taille, paramètres, cacher, quitter |
 | Déposer, coller ou joindre un fichier dans la bulle | l'ajoute à la question (25 Mo au maximum) |
+
+Elle respire, change de posture, parle avec les mains et sa bouche suit le son de sa voix. Si les effets d'animation de Windows sont coupés, elle garde la pose.
 
 Ses anneaux s'animent quand elle réfléchit ou cherche, et battent quand elle a une nouvelle à annoncer, jusqu'à l'ouverture de la bulle. Rangée au bord, elle sort saluer toutes les 8 à 20 minutes si quelqu'un utilise le PC ; cela se coupe dans les paramètres.
 

@@ -1,4 +1,4 @@
-"""Détoure Aira pour le compagnon Windows : corps et ailes sur fond transparent, prêts à être animés.
+"""Détoure les dessins d'Aira pour le compagnon Windows : `decoupe.py` s'en sert pour le corps, ce script seul fabrique les ailes.
 
 tenues/origine.webp est l'illustration choisie, réduite et entourée de vert pour laisser la place aux ailes et aux bottes. Les
 autres dessins la reprennent au même cadrage, sans décor ni anneaux, sur un fond uni. Chaque tenue existe bras croisés et en coucou.
@@ -61,7 +61,3 @@ if __name__ == "__main__":
     source, target = Path(sys.argv[1]), Path(sys.argv[2])
     target.mkdir(parents=True, exist_ok=True)
     save(target / "ailes.webp", key(source / "ailes.webp", "magenta"))
-    for outfit in ("robe", "soleil", "pluie"):
-        for pose in ("", "-coucou"):
-            picture = key(source / f"{outfit}{pose}.webp", "vert")
-            save(target / f"{outfit}{pose}.webp", bluer(picture) if outfit == "robe" else picture)

@@ -124,6 +124,7 @@ export function createMotion(random: () => number = Math.random) {
     to.headY = (input.look.y + glance.y) * 5;
     to.flap = now < flapUntil ? 1 : 0;
     to.glad = mood === "joie" && mouth === null ? 1 : 0;
+    if (input.still) return { to: { ...still, ...FOLD, glad: to.glad }, crossed: true };
     let crossed = false;
 
     if (now < waveUntil) {
@@ -196,7 +197,6 @@ export function createMotion(random: () => number = Math.random) {
         to.wristR += wave(0.17, -1) * 0.06;
       }
     }
-    if (input.still) return { to: { ...still, ...FOLD, glad: to.glad }, crossed: true };
     if (mood === "desolee") {
       to.headY += 5;
       to.head -= 0.03;
@@ -251,7 +251,7 @@ export function createMotion(random: () => number = Math.random) {
     },
     /** En mouvement ample : l'écran est rafraîchi plus souvent. */
     get lively() {
-      return now < waveUntil + 1 || now < danceUntil + 1 || now - talkedAt < 1.5 || now < flapUntil + 0.5 || (pose.crossed > 0 && pose.crossed < 1) || names.some((n) => Math.abs(speed[n]) > (Math.abs(at[n]) > 2 ? 14 : 0.25));
+      return now < waveUntil + 1 || now < danceUntil + 1 || now - talkedAt < 1.5 || now < flapUntil + 0.5 || (pose.crossed > 0 && pose.crossed < 1) || (Object.keys(FOLD) as (keyof Arms)[]).some((n) => Math.abs(speed[n]) > 0.25);
     },
     wave: (seconds = 2.6) => void (waveUntil = now + seconds),
     dance(seconds = 12) {
