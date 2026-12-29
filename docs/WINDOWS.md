@@ -56,6 +56,8 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 
 « Imprime-le en PETG » prépare l'impression avec [OrcaSlicer](https://www.orcaslicer.com) 2.5 ou plus récent et tes propres profils d'imprimante, de filament et de qualité. Aira annonce la durée et le filament nécessaires, puis ouvre OrcaSlicer avec l'objet et les bons réglages. C'est toi qui lances l'impression. Le G-code est aussi enregistré à côté du STL.
 
+« Mets 80 % de remplissage cubique et 6 contours » : elle fait le réglage elle-même. Remplissage, motif, contours, couches du dessus et du dessous, hauteur de couche, supports et bordure se changent pour cette pièce seulement. Tes profils restent tels quels : OrcaSlicer affiche ces valeurs dans le projet ouvert. Cela marche aussi avec tes propres pièces en STL, 3MF ou OBJ, que tu choisis dans une fenêtre. Un modèle SolidWorks doit d'abord être exporté en STL. Aira ouvre un nouveau projet : elle ne modifie pas celui qui est déjà ouvert à l'écran.
+
 - Le modèle n'écrit jamais de programme : il donne des formes et des mesures, vérifiées sur le PC, puis assemblées par un script fixe livré avec Aira.
 - Aira lit le nom de tes profils OrcaSlicer, qui part vers le modèle. Leur contenu, dont une adresse ou une clé d'imprimante, reste sur le PC et n'est jamais modifié.
 - Elle réussit les objets utiles et les formes simples : boîtes, supports, crochets, plaques, engrenages, vases, petits personnages ronds. Un visage ou une figurine détaillée dépasse ses moyens.

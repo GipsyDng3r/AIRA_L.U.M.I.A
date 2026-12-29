@@ -408,6 +408,20 @@ it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son i
     expect(gcode).toMatch(/; layer_height = 0\.16\r?\n/);
     expect(gcode).toMatch(/; filament_flow_ratio = 0\.85\r?\n/);
     expect(existsSync(join(documents, "Aira 3D", "Marteau.3mf"))).toBe(true);
+
+    // Une pièce de l'utilisateur, choisie dans la fenêtre de Windows, avec des réglages pour elle seule.
+    const wheel = join(documents, "Jante été.stl");
+    writeFileSync(wheel, made);
+    await app.evaluate(({ dialog }, path) => void (dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as unknown as typeof dialog.showOpenDialog), wheel);
+    const mine = join(orca, "user", "default", "process", "PLA fin - Zoé.json");
+    const before = readFileSync(mine, "utf8");
+    expect(await act("pc_3d_print", { filament: "PLA", infill: 80, pattern: "cubic", walls: 6 }, "Ouvrir OrcaSlicer", "reglages.png")).toContain("remplissage 80 %, motif cubique, 6 contours");
+    const tuned = readFileSync(join(documents, "Aira 3D", "Jante été.gcode"), "utf8");
+    expect(tuned).toMatch(/; sparse_infill_density = 80%\r?\n/);
+    expect(tuned).toMatch(/; wall_loops = 6\r?\n/);
+    expect(tuned).toMatch(/; layer_height = 0\.16\r?\n/);
+    expect(readFileSync(mine, "utf8")).toBe(before);
+    expect(await act("pc_3d_print", { name: "jante été", filament: "PLA", infill: 100 }, "Refuser")).toContain("refusé");
   } finally {
     if (process.platform === "win32") execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep 2; Get-Process orca-slicer -ErrorAction SilentlyContinue | Stop-Process -Force"]);
     await app.evaluate(({ app }, path) => app.setPath("documents", path), usual);

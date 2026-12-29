@@ -112,6 +112,12 @@ async def test_objects_offer_the_3d_tools(registry, alice, upstream, text):
     assert "0,3 mm de jeu" in upstream.chats[-1][1]["messages"][0]["content"]
 
 
+async def test_print_settings_reach_the_pc(registry, alice, upstream):
+    call = ("pc_3d_print", {"filament": "PLA", "infill": 80, "pattern": "cubic", "walls": 6})
+    assert "6 contours" in await exchange(alice, upstream, call, {"text": "Réglé : 6 contours"}, ask="Règle OrcaSlicer")
+    assert "Tu règles OrcaSlicer toi-même" in upstream.chats[-1][1]["messages"][0]["content"]
+
+
 async def test_other_requests_do_not_carry_the_3d_tools(registry, alice, upstream):
     c = await alice.conversation()
     await alice.say(c["id"], ASK, **READY)
