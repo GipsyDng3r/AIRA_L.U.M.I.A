@@ -11,6 +11,7 @@
 - Elle peut lire Gmail et Google Agenda, en lecture seule. Rien n'est actif tant que tu ne relies pas ton compte dans « Paramètres ». Leur contenu ne va qu'à Gemini, directement chez Google.
 - Le compagnon Windows ouvre les réglages du site en y arrivant déjà connecté.
 - Nouvelle image d'Aira sur le site et dans l'application Android. Le site est maintenant à l'adresse https://gipsydng3r.github.io/AIRA_L.U.M.I.A/
+- Le nom « Aira » remplace l'ancien partout, sauf dans l'identifiant interne de cette application. Comptes, souvenirs, conversations et clés sont gardés. L'application Android a un nouvel identifiant : installe la nouvelle, saisis l'adresse de ton serveur, puis désinstalle l'ancienne.
 - La base de données est mise à jour au premier démarrage.
 
 ## 0.10.2
