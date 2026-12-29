@@ -51,7 +51,7 @@ async function launch() {
   const mic = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${question}%noloop`];
   app = await _electron.launch({
     ...(exe ? { executablePath: exe, args: mic } : { args: [".", ...mic, ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
-    env: { ...(process.env as Record<string, string>), AIRA_DATA: data, AIRA_ORCA_DATA: orca, AIRA_COUCOU: "10000" },
+    env: { ...(process.env as Record<string, string>), AIRA_DATA: data, AIRA_ORCA_DATA: orca, AIRA_COUCOU: "13000" },
   });
   const find = async (name: string) => {
     for (;;) {

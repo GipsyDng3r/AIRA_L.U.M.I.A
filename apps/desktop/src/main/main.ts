@@ -337,8 +337,7 @@ function planHello(): void {
   setTimeout(() => {
     planHello();
     if (!companion.state.settings.hello || !stored().dock || chat.isVisible() || powerMonitor.getSystemIdleTime() > 120) return;
-    // Un poste d'essai sans carte graphique dessine trop lentement pour un coucou de quelques secondes.
-    peek(process.env.AIRA_COUCOU ? 9000 : 4500);
+    peek(4500);
     setTimeout(() => toAvatar({ type: "wave", text: quip() }), 500);
   }, wait);
 }

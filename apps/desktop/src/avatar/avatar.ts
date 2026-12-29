@@ -123,17 +123,18 @@ function frame(now: number) {
   const passed = now - previous;
   if (passed < (motion.lively ? 14 : 31)) return;
   previous = now;
-  const dt = Math.min(0.1, passed / 1000);
+  // Le vrai temps écoulé : sur un PC lent, elle sort du bord et y rentre aussi vite, avec moins d'images.
+  const real = passed / 1000;
   const current = playing.find((p) => audio.currentTime >= p.start && audio.currentTime < p.end);
   const mouth = current ? mouthAt(current.track, audio.currentTime - current.start) : playing.length ? { open: 0, wide: 0 } : null;
   const { side, out } = dock;
-  motion.update(dt, { mood, mouth, look: target, docked: side !== null, still: still.matches });
+  motion.update(Math.min(0.1, real), { mood, mouth, look: target, docked: side !== null, still: still.matches });
   view.mood = mood;
-  view.spin = ease(view.spin, rings.spin ? 1 : 0, 0.3, dt);
-  view.alert = ease(view.alert, rings.alert ? 1 : 0, 0.3, dt);
-  view.flip = ease(view.flip, side === "right" ? -1 : 1, 0.14, dt);
-  view.slide = ease(view.slide, side ? (out ? 0.42 : 0.86) * (side === "right" ? 1 : -1) : 0, 0.22, dt);
-  view.lean = ease(view.lean, side && out ? 0.12 : 0, 0.22, dt);
+  view.spin = ease(view.spin, rings.spin ? 1 : 0, 0.3, real);
+  view.alert = ease(view.alert, rings.alert ? 1 : 0, 0.3, real);
+  view.flip = ease(view.flip, side === "right" ? -1 : 1, 0.14, real);
+  view.slide = ease(view.slide, side ? (out ? 0.42 : 0.86) * (side === "right" ? 1 : -1) : 0, 0.22, real);
+  view.lean = ease(view.lean, side && out ? 0.12 : 0, 0.22, real);
   stage.draw(still.matches ? 0 : motion.time, view);
 }
 requestAnimationFrame(frame);

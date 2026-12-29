@@ -40,6 +40,16 @@ it.runIf(before && after)("remplace la version « ORIA » sans rien perdre", asy
     await call(chat, "oria", "connect", server.url);
     await call(chat, "oria", "login", "a@b.fr", "motdepasse1");
     await call(chat, "oria", "settings", { autostart: true, voice: false, city: "Nîmes", outfit: "grise" });
+    // Chromium n'écrit la clé qui protège la session qu'au bout de quelques secondes ; chez quelqu'un, c'est fait depuis longtemps.
+    const key = (folder: string) => {
+      try {
+        return (JSON.parse(readFileSync(join(folder, "Local State"), "utf8")) as { os_crypt?: { encrypted_key?: string } }).os_crypt?.encrypted_key;
+      } catch {
+        return undefined;
+      }
+    };
+    await expect.poll(() => key(oldData), { timeout: 60_000, interval: 500 }).toBeTruthy();
+    const kept = key(oldData);
     // Arrêtée net : ces versions restaient parfois bloquées en se fermant.
     await stop();
     say("ancienne version réglée");
@@ -66,7 +76,7 @@ it.runIf(before && after)("remplace la version « ORIA » sans rien perdre", asy
     expect(links).not.toContain("oria-desktop");
 
     chat = await open(newExe);
-    say("nouvelle version ouverte");
+    say(`nouvelle version ouverte, clé ${key(newData) === kept ? "gardée" : "différente"}`);
     const state = async () => (await call(chat, "aira", "state")) as { phase: string; settings: Record<string, unknown> };
     await expect.poll(async () => (await state()).phase, { timeout: 30_000 }).toBe("ready");
     expect((await state()).settings).toMatchObject({ autostart: true, voice: false, city: "Nîmes", outfit: "robe" });
