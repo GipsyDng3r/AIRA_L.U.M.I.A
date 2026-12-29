@@ -421,6 +421,7 @@ function menu(): Menu {
   return Menu.buildFromTemplate([
     { label: "Parler à Aira", click: () => showAll() },
     { label: "Mes missions", enabled: phase === "ready", click: () => openChat("missions") },
+    { label: "Danse !", enabled: !stored().dock, click: () => toAvatar({ type: "dance" }) },
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
     { label: "Écouter « Dis Aira »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },

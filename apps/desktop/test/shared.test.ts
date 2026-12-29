@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createMotion, type Input, type Joint, type Pose } from "../src/avatar/motion";
 import { mouthAt, mouthTrack } from "../src/avatar/mouth";
 import { Reader, speakable } from "../src/shared/speech";
 import { parseSse } from "../src/shared/sse";
-import { afterCall, isHush } from "../src/shared/wake";
+import { afterCall, isHush, wantsDance } from "../src/shared/wake";
 import { outfitFor } from "../src/shared/weather";
 
 describe("speakable", () => {
@@ -46,12 +47,58 @@ it("parseSse recolle les événements et les accents coupés", async () => {
   expect(events).toEqual([{ event: "delta", data: { text: "été" } }, { event: "done", data: {} }]);
 });
 
-it("la bouche s'ouvre quand le son est fort et se ferme dans le silence", () => {
-  const samples = Float32Array.from({ length: 44100 }, (_, i) => (i < 22050 ? Math.sin(i / 20) * 0.3 : 0));
-  const track = mouthTrack(samples, 44100);
-  expect(mouthAt(track, 0.2)).toBe("ouverte");
-  expect(mouthAt(track, 0.9)).toBe("fermee");
-  expect(mouthAt(track, 5)).toBe("fermee");
+describe("la bouche", () => {
+  const rate = 24000;
+  /** Une seconde de son grave, clair ou soufflé, puis une de silence. */
+  const voice = (sound: (t: number) => number) => mouthTrack(Float32Array.from({ length: rate * 2 }, (_, i) => (i < rate ? sound(i / rate) : 0)), rate);
+  const tone = (hz: number) => (t: number) => Math.sin(t * hz * 2 * Math.PI) * 0.3;
+  it("s'ouvre avec le son et se ferme dans le silence", () => {
+    const track = voice(tone(500));
+    expect(mouthAt(track, 0.5).open).toBeGreaterThan(0.8);
+    expect(mouthAt(track, 1.6).open).toBeLessThan(0.02);
+    expect(mouthAt(track, 9)).toEqual({ open: 0, wide: 0 });
+  });
+  it("s'arrondit sur un son sourd et s'étire sur un son clair", () => {
+    expect(mouthAt(voice(tone(300)), 0.5).wide).toBeLessThan(-0.4);
+    expect(mouthAt(voice(tone(2300)), 0.5).wide).toBeGreaterThan(0.4);
+  });
+  it("ne saute jamais d'une forme à l'autre", () => {
+    const track = voice((t) => tone(400)(t) * (Math.floor(t * 8) % 2));
+    for (let t = 0; t < 2; t += 1 / 60) expect(Math.abs(mouthAt(track, t + 1 / 60).open - mouthAt(track, t).open)).toBeLessThan(0.75);
+  });
+});
+
+describe("les mouvements", () => {
+  const calm: Input = { mood: "calme", mouth: null, look: { x: 0, y: 0 }, docked: false };
+  const play = (seconds: number, input: Input, start?: (m: ReturnType<typeof createMotion>) => void) => {
+    let seed = 7;
+    const motion = createMotion(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+    start?.(motion);
+    const frames: Pose[] = [];
+    for (let i = 0; i < seconds * 60; i++) frames.push(structuredClone(motion.update(1 / 60, input)));
+    return frames;
+  };
+  const range = (frames: Pose[], joint: Joint) => Math.max(...frames.map((f) => f[joint])) - Math.min(...frames.map((f) => f[joint]));
+  it("la danse engage les bras, les jambes, les hanches et la tête, sans à-coup", () => {
+    const frames = play(10, calm, (m) => m.dance(9));
+    for (const joint of ["shoulderL", "shoulderR", "elbowL", "elbowR"] as const) expect(range(frames, joint), joint).toBeGreaterThan(1);
+    for (const joint of ["hipX", "footLY", "footRY"] as const) expect(range(frames, joint), joint).toBeGreaterThan(20);
+    expect(range(frames, "head")).toBeGreaterThan(0.1);
+    for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i]!.elbowR - frames[i - 1]!.elbowR)).toBeLessThan(0.5);
+  });
+  it("elle décroise les bras pour saluer, puis les recroise", () => {
+    const frames = play(6, calm, (m) => m.wave());
+    expect(frames[90]!.crossed).toBe(0);
+    expect(frames.at(-1)!.crossed).toBe(1);
+  });
+  it("rangée au bord ou en mouvements réduits, elle garde les bras croisés", () => {
+    for (const input of [{ ...calm, docked: true }, { ...calm, still: true }]) expect(Math.min(...play(20, input, (m) => m.dance()).map((f) => f.crossed))).toBe(1);
+  });
+});
+
+it("reconnaît quand on lui demande de danser", () => {
+  for (const text of ["Danse !", "danse pour moi", "Tu peux danser ?", "Aira, danse", "allez danse", "Fais-moi une danse"]) expect(wantsDance(text), text).toBe(true);
+  for (const text of ["C'est quoi la danse classique ?", "Danse classique : quels sont les bienfaits ?", "Trouve un cours de danse", "bonjour"]) expect(wantsDance(text), text).toBe(false);
 });
 
 describe("afterCall", () => {
@@ -73,6 +120,8 @@ describe("afterCall", () => {
 describe("outfitFor", () => {
   it("suit le temps", () => {
     const at = (code: number, is_day = true) => outfitFor({ place: "", code, temperature: 10, is_day });
-    expect([at(0), at(2), at(3), at(45), at(61), at(73), at(95), at(0, false)]).toEqual(["soleil", "soleil", "grise", "grise", "pluie", "pluie", "pluie", "grise"]);
+    expect([at(0), at(2), at(3), at(45), at(0, false)]).toEqual(["soleil", "soleil", "pull", "pull", "pull"]);
+    expect([at(51), at(61), at(80), at(95)]).toEqual(["pluie", "pluie", "pluie", "pluie"]);
+    expect([at(73), at(86)]).toEqual(["pull", "pull"]);
   });
 });

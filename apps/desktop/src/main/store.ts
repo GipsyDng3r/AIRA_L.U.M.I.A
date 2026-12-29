@@ -52,7 +52,8 @@ export function clean(s: Settings): Settings {
     autostart: bool("autostart"),
     listen: bool("listen"),
     files: bool("files"),
-    outfit: ["auto", "grise", "soleil", "pluie"].includes(s.outfit) ? s.outfit : defaults.outfit,
+    // « grise » : la robe, avant la 0.11.
+    outfit: (s.outfit as string) === "grise" ? "robe" : ["auto", "robe", "soleil", "pull", "pluie"].includes(s.outfit) ? s.outfit : defaults.outfit,
     city: typeof s.city === "string" ? s.city.trim().slice(0, 80) : defaults.city,
   };
 }

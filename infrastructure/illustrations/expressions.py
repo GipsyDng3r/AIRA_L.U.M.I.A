@@ -1,5 +1,7 @@
 """Fabrique les expressions d'Aira à partir de l'illustration d'origine, sans la redessiner.
 
+Les yeux et les bouches livrés viennent désormais de `apps/desktop/scripts/expressions.mjs` : ne reprendre ici que la tête, les sourcils et le halo.
+
 Chaque calque ne couvre que les yeux, la bouche ou les sourcils : cheveux, costume et décor restent ceux
 de l'original. Usage : uv run --with opencv-python-headless --with pillow expressions.py original.png en-pied.png dossier/
 """

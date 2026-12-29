@@ -1,7 +1,7 @@
-"""Détoure Aira pour le compagnon Windows : corps et ailes sur fond transparent, prêts à être animés.
+"""Détoure les dessins d'Aira pour le compagnon Windows : `decoupe.py` s'en sert pour le corps, ce script seul fabrique les ailes.
 
 tenues/origine.webp est l'illustration choisie, réduite et entourée de vert pour laisser la place aux ailes et aux bottes. Les
-autres dessins la reprennent au même cadrage, sans décor ni anneaux, sur un fond uni. Chaque tenue existe bras croisés et en coucou.
+autres dessins la reprennent au même cadrage, sans décor ni anneaux, sur un fond uni, en 3328 x 4992. Chaque tenue existe bras croisés et en coucou.
 Usage : uv run --with opencv-python-headless --with pillow detourage.py tenues ../../apps/desktop/src/assets
 """
 
@@ -12,7 +12,9 @@ import cv2
 import numpy as np
 from PIL import Image
 
-SIZE = (1024, 1536)
+# Les points sont donnés dans un repère de 1024 x 1536, les images produites comptent SCALE pixels par unité.
+SCALE = 2
+SIZE = (1024 * SCALE, 1536 * SCALE)
 
 
 def key(path, backdrop):
@@ -35,9 +37,32 @@ def key(path, backdrop):
     picture = cv2.resize(np.dstack([color * alpha[..., None], alpha]), SIZE, interpolation=cv2.INTER_AREA)
     # Les poussières du fond disparaissent.
     _, parts, stats, _ = cv2.connectedComponentsWithStats((picture[..., 3] > 0.05).astype(np.uint8))
-    small = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] < 2000)
+    small = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] < 2000 * SCALE**2)
     picture[np.isin(parts, small[small > 0])] = 0
     return picture
+
+
+# Crête des grandes ailes, de la pointe au dos : la petite paire du dessin, au-dessus, est retirée. Puis on les remonte dans le dos.
+CRESTS = [
+    [(200, 374), (300, 374), (315, 368), (324, 365), (333, 368), (340, 375), (343, 388), (344, 400), (350, 418), (358, 434), (370, 446),
+     (383, 456), (393, 462), (405, 463), (420, 460), (437, 454), (452, 449), (463, 444), (475, 441), (487, 441), (495, 444), (530, 444)],
+    [(850, 380), (785, 380), (775, 377), (760, 371), (750, 370), (738, 375), (732, 385), (731, 400), (729, 415), (726, 430), (717, 447),
+     (706, 459), (697, 465), (680, 469), (655, 468), (635, 462), (620, 454), (605, 447), (593, 443), (580, 444), (572, 447), (530, 447)],
+]  # fmt: skip
+WINGS_UP = 42
+
+
+def one_pair(wings):
+    """Ne garde que la grande paire d'ailes, un peu plus haut dans le dos."""
+    fine = 2 * SCALE
+    above = np.zeros((1536 * fine, 1024 * fine), np.uint8)
+    for crest in CRESTS:
+        edge = 0 if crest[0][0] < 500 else 1024
+        outline = [(edge, 0), (edge, crest[0][1]), *crest, (crest[-1][0], 0)]
+        cv2.fillPoly(above, [np.array(outline, np.int32) * fine], 255)
+    keep = 1 - cv2.resize(above, SIZE, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    kept = wings * keep[..., None]
+    return np.roll(kept, -WINGS_UP * SCALE, 0)
 
 
 def save(path, picture):
@@ -47,21 +72,7 @@ def save(path, picture):
     )
 
 
-def bluer(picture):
-    """Ravive le bleu de la dentelle, plus terne sans les éclairs du dessin d'origine."""
-    alpha = np.maximum(picture[..., 3:], 1e-3)
-    color = picture[..., :3] / alpha
-    blue = np.clip((color[..., 2] - np.maximum(color[..., 0], color[..., 1]) * 1.25 - 18) / 50, 0, 1)[..., None]
-    blue[: round(SIZE[1] * 0.42)] = 0
-    color = color * (1 - blue) + np.clip(color * np.array([1.05, 1.45, 1.6]), 0, 255) * blue
-    return np.dstack([color * alpha, picture[..., 3]]).astype(np.float32)
-
-
 if __name__ == "__main__":
     source, target = Path(sys.argv[1]), Path(sys.argv[2])
     target.mkdir(parents=True, exist_ok=True)
-    save(target / "ailes.webp", key(source / "ailes.webp", "magenta"))
-    for outfit in ("robe", "soleil", "pluie"):
-        for pose in ("", "-coucou"):
-            picture = key(source / f"{outfit}{pose}.webp", "vert")
-            save(target / f"{outfit}{pose}.webp", bluer(picture) if outfit == "robe" else picture)
+    save(target / "ailes.webp", one_pair(key(source / "ailes.webp", "magenta")))

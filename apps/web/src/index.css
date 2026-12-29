@@ -119,8 +119,8 @@
 /* Aira animée : le dessin d'origine reste entier, seuls de petits calques bougent par-dessus. */
 .oria-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .oria-blink { opacity: 0; animation: oria-blink 5.2s step-end infinite; }
-.oria-talk-half { animation: oria-talk 0.46s step-end infinite; }
-.oria-talk-open { animation: oria-talk 0.74s step-end -0.3s infinite; }
+.oria-talk-half { animation: oria-talk 0.62s linear infinite; }
+.oria-talk-open { animation: oria-talk 0.98s linear -0.3s infinite; }
 .oria-figure { animation: oria-float 6s ease-in-out infinite; }
 .oria-neon { mix-blend-mode: screen; animation: oria-neon 3.2s ease-in-out infinite; }
 .oria-star {
@@ -153,7 +153,7 @@
 }
 @keyframes oria-canvas { from { background-position: 150% 0; } to { background-position: 0 0; } }
 @keyframes oria-blink { 0%, 55%, 58%, 95%, 98% { opacity: 0; } 56%, 96% { opacity: 1; } }
-@keyframes oria-talk { 0%, 100% { opacity: 1; } 45% { opacity: 0; } }
+@keyframes oria-talk { 0%, 28%, 100% { opacity: 1; } 44%, 80% { opacity: 0; } }
 @keyframes oria-float { 0%, 100% { transform: scale(1.03) translateY(0.5%); } 50% { transform: scale(1.03) translateY(-0.7%); } }
 @keyframes oria-neon { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } }
 @keyframes oria-star { 0%, 100% { opacity: 0; transform: scale(0.5); } 50% { opacity: 1; transform: scale(1.3); } }

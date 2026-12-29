@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
 import { outfitFor, type Weather } from "../shared/weather";
+import { wantsDance } from "../shared/wake";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
 import { handle, loadNotes, release } from "./device";
 import { hush, speak } from "./speaker";
@@ -175,6 +176,7 @@ export async function send(text: string): Promise<void> {
   const content = text.trim().slice(0, 100_000);
   if (!content || state.live !== null || state.phase !== "ready") return;
   const attachments = state.pending;
+  if (wantsDance(content)) host.avatar({ type: "dance" });
   last = { text: content, accepted: false, attachments };
   const mine: ChatMessage = { id: `local-${Date.now()}`, role: "user", content, status: "complete", attachments };
   update({ messages: [...state.messages.filter((m) => !m.id.startsWith("local-")), mine], pending: [] });
@@ -334,10 +336,9 @@ export async function dress(): Promise<void> {
     host.avatar({ type: "outfit", outfit: outfitFor(now) });
     update({ weather: `${now.place} : ${Math.round(now.temperature)} °C` });
   } catch (e) {
-    if (!city) {
-      host.avatar({ type: "outfit", outfit: "grise" });
-      update({ weather: "" });
-    } else update({ weather: e instanceof ApiError && e.status === 404 ? "Météo introuvable : vérifie le nom de la ville, et que ton serveur est à jour." : "La météo ne répond pas pour le moment." });
+    if (state.settings.outfit !== "auto" || state.settings.city !== city) return;
+    host.avatar({ type: "outfit", outfit: "robe" });
+    update({ weather: !city ? "" : e instanceof ApiError && e.status === 404 ? "Météo introuvable : vérifie le nom de la ville, et que ton serveur est à jour." : "La météo ne répond pas pour le moment." });
   }
 }
 
