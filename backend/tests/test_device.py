@@ -175,7 +175,7 @@ async def test_an_object_is_described_never_scripted(registry, alice, upstream):
     assert event(events, "device") is None
 
 
-# --- Données du PC : https://github.com/GipsyDng3r/ORIA/blob/main/docs/PRIVACY.md -------------------
+# --- Données du PC : https://github.com/GipsyDng3r/AIRA_L.U.M.I.A/blob/main/docs/PRIVACY.md -------------------
 
 
 async def replies(user, conversation, text, *answers):

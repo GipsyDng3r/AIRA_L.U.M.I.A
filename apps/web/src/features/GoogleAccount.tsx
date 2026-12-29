@@ -19,7 +19,7 @@ interface State {
   redirect_uri: string;
 }
 
-const GUIDE = "https://github.com/GipsyDng3r/ORIA/blob/main/docs/GOOGLE.md";
+const GUIDE = "https://github.com/GipsyDng3r/AIRA_L.U.M.I.A/blob/main/docs/GOOGLE.md";
 const GOOGLE_PAGE = "https://accounts.google.com/";
 
 /** Google n'accepte ni adresse IP, ni nom purement local. */

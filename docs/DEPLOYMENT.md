@@ -17,7 +17,7 @@ Pour un NAS ou une machine Linux chez toi, sans nom de domaine, suis plutôt [Ai
 3. **Code et réglages** :
 
    ```bash
-   git clone https://github.com/GipsyDng3r/ORIA.git && cd ORIA
+   git clone https://github.com/GipsyDng3r/AIRA_L.U.M.I.A.git aira && cd aira
    cp .env.example .env && chmod 600 .env
    nano .env
    ```
@@ -77,7 +77,7 @@ GitHub Pages ne sert que des fichiers : aucune conversation ni clé n'y passe.
 Sauvegarde chaque nuit, à copier ailleurs que sur le VPS :
 
 ```cron
-15 3 * * * cd /home/moi/ORIA && infrastructure/scripts/backup.sh >> /var/log/oria-backup.log 2>&1
+15 3 * * * cd /home/moi/aira && infrastructure/scripts/backup.sh >> /var/log/oria-backup.log 2>&1
 ```
 
 Les journaux sont en JSON, une ligne par événement, sans contenu de conversation.
