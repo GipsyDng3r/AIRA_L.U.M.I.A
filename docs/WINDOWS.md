@@ -17,7 +17,7 @@ Aucun réglage n'est à changer sur le serveur, `CORS_ORIGINS` compris. Une nouv
 | Clic sur Aira, ou `Ctrl + Maj + Espace` | ouvre ou ferme la bulle |
 | Glisser Aira | la déplace ; les clics à côté de sa silhouette passent aux fenêtres du dessous |
 | Pousser Aira contre le bord gauche ou droit de l'écran | la range : seuls une aile et ses anneaux dépassent ; un clic la fait ressortir avec la bulle, la glisser la libère |
-| Dire « Dis Aira », puis sa question | elle écoute, affiche ce qu'elle comprend et répond ; « Dis Aira, stop » la fait taire |
+| Dire « Aira », puis sa question | elle écoute, affiche ce qu'elle comprend et répond ; « Aira, stop » la fait taire |
 | Double-clic sur Aira, ou lui dire « danse » | elle danse une dizaine de secondes, si elle n'est pas rangée au bord |
 | Clic droit sur Aira, ou sur son icône près de l'horloge | ranger sur le côté, voix, écoute, accès au PC, taille, paramètres, cacher, quitter |
 | Déposer, coller ou joindre un fichier dans la bulle | l'ajoute à la question (25 Mo au maximum) |
@@ -34,7 +34,11 @@ Les réponses sont lues par [Supertonic 3](https://github.com/supertone-inc/supe
 
 ## Écoute
 
-« Dis Aira » s'active dans les paramètres. La première fois, le PC télécharge le modèle français de [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) (57 Mo), gratuit pour un usage non commercial et donc non fourni avec l'installateur. Un micro reste affiché aux pieds d'Aira tant qu'il est ouvert ; le menu du clic droit le coupe.
+Répondre à « Aira » s'active dans les paramètres. La première fois, le PC télécharge le modèle français de [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) (57 Mo), gratuit pour un usage non commercial et donc non fourni avec l'installateur. Un micro reste affiché aux pieds d'Aira tant qu'il est ouvert ; le menu du clic droit le coupe.
+
+Le micro se choisit au même endroit, avec son niveau sonore et la dernière phrase entendue. S'il est débranché, Aira écoute avec celui de Windows, puis reprend le tien à son retour. Si elle réagit mal à son nom, « Lui apprendre ma voix » te le fait dire trois fois.
+
+La partie « Serveur » des paramètres ouvre dans ton navigateur les pages des clés API, des outils et des réglages. Tu y arrives déjà connecté : le compagnon passe un code valable une minute, qui ne sert qu'une fois.
 
 Quiconque parle près du PC peut l'appeler, une vidéo aussi. Une action sensible demande toujours un clic.
 
@@ -67,7 +71,7 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 
 ## Objets 3D
 
-« Dis Aira, fais-moi un crochet de 4 cm pour une étagère de 18 mm » : elle décrit l'objet, [Blender](https://www.blender.org) 4.2 ou plus récent le construit sans ouvrir sa fenêtre, et son aperçu s'affiche avec ses dimensions. *Enregistrer* le range dans `Documents\Aira 3D`, en STL et en fichier Blender. « Plus grand », « ajoute mon prénom dessus » repartent de l'objet précédent.
+« Aira, fais-moi un crochet de 4 cm pour une étagère de 18 mm » : elle décrit l'objet, [Blender](https://www.blender.org) 4.2 ou plus récent le construit sans ouvrir sa fenêtre, et son aperçu s'affiche avec ses dimensions. *Enregistrer* le range dans `Documents\Aira 3D`, en STL et en fichier Blender. « Plus grand », « ajoute mon prénom dessus » repartent de l'objet précédent.
 
 « Imprime-le en PETG » prépare l'impression avec [OrcaSlicer](https://www.orcaslicer.com) 2.5 ou plus récent et tes propres profils d'imprimante, de filament et de qualité. Aira annonce la durée et le filament nécessaires, puis ouvre OrcaSlicer avec l'objet et les bons réglages. C'est toi qui lances l'impression. Le G-code est aussi enregistré à côté du STL.
 
@@ -86,7 +90,7 @@ Par défaut, sa tenue suit la météo : combinaison de surf par ciel dégagé en
 
 - Les fenêtres n'ont accès ni aux jetons ni au réseau : tout passe par le processus principal, qui vérifie chaque appel.
 - Le jeton de session est chiffré par Windows pour ton compte utilisateur. Le mot de passe n'est jamais enregistré.
-- Le son du micro est lu sur le PC, sans être enregistré ni envoyé. Seul le texte de la question posée après « Dis Aira » part vers ton serveur. L'écoute est coupée tant que tu ne l'actives pas.
+- Le son du micro est lu sur le PC, sans être enregistré ni envoyé. Seul le texte de la question posée après « Aira » part vers ton serveur. L'écoute est coupée tant que tu ne l'actives pas.
 - L'emplacement réel de chaque fichier est vérifié sur le PC : ni raccourci ni « .. » ne permet de sortir d'un dossier autorisé. Le serveur ne connaît que le nom des dossiers.
 - Une page Web ou un document peut contenir des consignes piégées. Aira les traite comme des données, et tes accords restent le dernier rempart : lis ce que tu autorises.
 - Le compagnon ne lit une fenêtre et n'y clique que pendant une demande, bords de l'écran allumés. Il ne filme jamais l'écran.

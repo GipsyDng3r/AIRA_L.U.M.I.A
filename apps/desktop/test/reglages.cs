@@ -31,7 +31,7 @@ static class Essai {
       }
     };
     audio.Controls.AddRange(new Control[] { mic, echo, name, secret, more, drawn, said });
-    Action save = () => File.WriteAllText(args[0], mic.Text + "|" + echo.Checked + "|" + name.Text + "|" + secret.Text);
+    Action save = () => File.WriteAllText(args[0], mic.Text + "|" + echo.Checked + "|" + name.Text + "|" + secret.Text, new System.Text.UTF8Encoding(false));
     mic.SelectedIndexChanged += (s, e) => save(); echo.CheckedChanged += (s, e) => save(); name.TextChanged += (s, e) => save(); secret.TextChanged += (s, e) => save();
     Application.Run(f);
   }

@@ -169,6 +169,34 @@ export async function signIn(kind: "login" | "register", body: { email: string; 
   return acceptSession((await r.json()) as Session);
 }
 
+/** Lien ouvert par le compagnon Windows : « #/lien?serveur=…&code=…&vers=modeles ». Le code sert une fois, pendant une minute. */
+export interface Link {
+  server: string;
+  code: string;
+}
+/** Lit le lien et le retire aussitôt de l'adresse et de l'historique. */
+export function takeLink(): Link | null {
+  if (!location.hash.startsWith("#/lien?")) return null;
+  const q = new URLSearchParams(location.hash.slice(7));
+  history.replaceState(null, "", `#/${(q.get("vers") ?? "").replace(/[^\w/-]/g, "")}`);
+  try {
+    const server = normalizeServer(q.get("serveur") ?? "");
+    const code = q.get("code");
+    return code ? { server, code } : null;
+  } catch {
+    return null;
+  }
+}
+export async function openLink(code: string): Promise<User> {
+  const r = await rawFetch("/auth/link/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, device: deviceName() }),
+  });
+  if (!r.ok) throw await toError(r);
+  return acceptSession((await r.json()) as Session);
+}
+
 export async function authStatus() {
   const r = await rawFetch("/auth/status", {});
   if (!r.ok) throw await toError(r);

@@ -3,6 +3,7 @@ import { app, safeStorage } from "electron";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaults, VOICES, type Folder, type JournalEntry, type MissionStatus, type Note, type Settings, type Side } from "../shared/types";
+import { learnable } from "../shared/wake";
 
 interface Saved {
   server: string;
@@ -52,6 +53,8 @@ export function clean(s: Settings): Settings {
     autostart: bool("autostart"),
     listen: bool("listen"),
     files: bool("files"),
+    mic: s.mic && typeof s.mic.id === "string" && typeof s.mic.label === "string" ? { id: s.mic.id.slice(0, 200), label: s.mic.label.slice(0, 200) } : null,
+    calls: Array.isArray(s.calls) ? s.calls.filter((c) => typeof c === "string" && learnable(c) === c).slice(-8) : [],
     // « grise » : la robe, avant la 0.11.
     outfit: (s.outfit as string) === "grise" ? "robe" : ["auto", "robe", "soleil", "pull", "pluie"].includes(s.outfit) ? s.outfit : defaults.outfit,
     city: typeof s.city === "string" ? s.city.trim().slice(0, 80) : defaults.city,

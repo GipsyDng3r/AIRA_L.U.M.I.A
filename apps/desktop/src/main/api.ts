@@ -119,6 +119,9 @@ export async function login(email: string, password: string): Promise<User> {
   return accept((await r.json()) as Session);
 }
 
+/** Code à usage unique, valable une minute, pour ouvrir le site déjà connecté. */
+export const siteCode = async () => (await api.post<{ code: string }>("/auth/link", {})).code;
+
 export async function logout(): Promise<void> {
   try {
     if (accessToken) await authorized("/auth/logout", { method: "POST" });

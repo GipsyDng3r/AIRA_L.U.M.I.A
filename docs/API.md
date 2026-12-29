@@ -4,7 +4,7 @@ Toutes les routes, sauf `/health` et `/ready`, commencent par `/api/v1`. La list
 
 ## Authentification
 
-`POST /auth/login` renvoie `access_token` (15 minutes) et `refresh_token` (30 jours, à usage unique). Les autres appels portent l'en-tête `Authorization: Bearer <access_token>`. `POST /auth/refresh` échange le jeton de renouvellement contre une nouvelle paire. Présenter deux fois le même jeton ferme la session.
+`POST /auth/login` renvoie `access_token` (15 minutes) et `refresh_token` (30 jours, à usage unique). Les autres appels portent l'en-tête `Authorization: Bearer <access_token>`. `POST /auth/refresh` échange le jeton de renouvellement contre une nouvelle paire. Présenter deux fois le même jeton ferme la session. `POST /auth/link` renvoie à une application connectée un code valable une minute, que `POST /auth/link/open` échange une seule fois contre une session : le compagnon ouvre ainsi le site sans jeton dans l'adresse.
 
 ```bash
 curl -s https://api.exemple.fr/api/v1/auth/login \
@@ -60,6 +60,8 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `GET` | `/api/v1/auth/status` | Indique à l'écran de connexion si une inscription est possible. |
 | `POST` | `/api/v1/auth/register` |  |
 | `POST` | `/api/v1/auth/login` |  |
+| `POST` | `/api/v1/auth/link` |  |
+| `POST` | `/api/v1/auth/link/open` |  |
 | `POST` | `/api/v1/auth/refresh` |  |
 | `POST` | `/api/v1/auth/logout` |  |
 | `GET` | `/api/v1/auth/sessions` |  |

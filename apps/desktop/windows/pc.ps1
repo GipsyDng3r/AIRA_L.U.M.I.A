@@ -95,7 +95,11 @@ public static class Pc {
     return true;
   }
   public static void Escape() { Send(Press(0x1B, 0, 0), Press(0x1B, 0, 2)); }
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr a, IntPtr b, uint how, uint wait, out IntPtr result);
+  /// Sélectionne tout le champ. Les champs classiques ignorent souvent Ctrl + A : on le leur demande directement.
   public static bool All(IntPtr w) {
+    IntPtr f = Focus(w), done;
+    if (Field(f) == "field" && Class(f).ToLowerInvariant() != "scintilla") return GetForegroundWindow() == w && SendMessageTimeout(f, 0xB1, IntPtr.Zero, new IntPtr(-1), 2, 1000, out done) != IntPtr.Zero;
     return GetForegroundWindow() == w && Send(Press(0x11, 0, 0), Press(0x41, 0, 0), Press(0x41, 0, 2), Press(0x11, 0, 2));
   }
   public static bool Paste(IntPtr w) {
@@ -131,6 +135,15 @@ public static class Ui {
 
   /// Coordonnées en pixels réels, quel que soit l'agrandissement de l'écran.
   public static void Aware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+  /// Décrit aussi les commandes classiques de Windows. Dans un fil à part : .NET cherche qui l'appelle, et échoue sinon
+  /// devant le code que PowerShell fabrique en mémoire. Tout ne serait alors que de simples cadres.
+  public static void Classic() {
+    var t = new System.Threading.Thread(() => {
+      try { ClientSettings.RegisterClientSideProviderAssembly(new System.Reflection.AssemblyName("UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")); } catch {}
+    });
+    t.Start();
+    t.Join();
+  }
 
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr w, uint how);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr w, uint how);
@@ -162,6 +175,23 @@ public static class Ui {
   static object Known(AutomationElement e, AutomationProperty p) {
     try { object v = e.GetCachedPropertyValue(p, true); return v == AutomationElement.NotSupported ? null : v; } catch { return null; }
   }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr size, StringBuilder text, uint how, uint wait, out IntPtr result);
+  /// Choix affiché par une liste déroulante qui ne le donne pas comme une valeur.
+  static string Chosen(AutomationElement e) {
+    try {
+      object p;
+      if (e.TryGetCurrentPattern(SelectionPattern.Pattern, out p)) {
+        var all = ((SelectionPattern)p).Current.GetSelection();
+        if (all.Length == 1 && all[0].Current.Name != "") return all[0].Current.Name;
+      }
+      int w = e.Current.NativeWindowHandle;
+      if (w == 0) return "";
+      var text = new StringBuilder(400);
+      IntPtr done;
+      SendMessageTimeout(new IntPtr(w), 0xD, new IntPtr(text.Capacity), text, 2, 300, out done);
+      return text.ToString();
+    } catch { return ""; }
+  }
   static Item Describe(AutomationElement e) {
     var c = e.Cached;
     var r = c.BoundingRectangle;
@@ -175,6 +205,7 @@ public static class Ui {
     if (i.password) return i;
     object v = Known(e, ValuePattern.ValueProperty) ?? Known(e, RangeValuePattern.ValueProperty);
     if (v != null) i.value = Short(v.ToString(), 300);
+    else if (i.type == "ComboBox") i.value = Short(Chosen(e), 300);
     object t = Known(e, TogglePattern.ToggleStateProperty);
     if (t != null) i.state = (ToggleState)t == ToggleState.On ? "on" : (ToggleState)t == ToggleState.Off ? "off" : "mixed";
     object s = Known(e, SelectionItemPattern.IsSelectedProperty);
@@ -284,11 +315,7 @@ public static class Ui {
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
   Add-Type -TypeDefinition $code -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
   [Ui]::Aware()
-  # Décrit aussi les commandes classiques de Windows, que PowerShell voit sinon comme de simples cadres.
-  try {
-    $old = New-Object Reflection.AssemblyName 'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'
-    [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($old)
-  } catch {}
+  [Ui]::Classic()
 } else { Add-Type -TypeDefinition $code }
 
 

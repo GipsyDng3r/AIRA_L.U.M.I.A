@@ -7,7 +7,7 @@ from app.core import security
 from tests.conftest import load_user
 
 PUBLIC = {"/health", "/ready", "/api/v1/auth/status", "/api/v1/auth/register", "/api/v1/auth/login",
-          "/api/v1/auth/refresh",
+          "/api/v1/auth/refresh", "/api/v1/auth/link/open",
           "/api/v1/google/callback"}  # protégé par un état à usage unique, voir test_google.py  # fmt: skip
 
 
@@ -53,6 +53,16 @@ async def test_every_private_route_requires_authentication(app, anonymous):
             checked += 1
     assert checked > 50
     assert APIRoute  # le décompte ci-dessus vient du schéma réel de l'application
+
+
+async def test_link_opens_one_session_once(alice, anonymous):
+    code = (await alice.post("/api/v1/auth/link")).json()["code"]
+    r = await anonymous.post("/api/v1/auth/link/open", json={"code": code, "device": "Chrome"})
+    assert r.status_code == 200 and r.json()["user"]["id"] == str(alice.user_id)
+    assert r.json()["refresh_token"] != code
+    for used in (code, "inconnu"):
+        r = await anonymous.post("/api/v1/auth/link/open", json={"code": used})
+        assert r.status_code == 401 and r.json()["error"]["code"] == "lien_expire"
 
 
 @pytest.mark.parametrize("token", ["", "n.importe.quoi", "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0."])

@@ -1,9 +1,10 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { join } from "node:path";
 import type { AvatarEvent, Calls, Settings, Side, View } from "../shared/types";
+import { hasFeature, siteCode } from "./api";
 import * as companion from "./companion";
 import { isHush } from "../shared/wake";
-import { hear, micOpened, setListening, setupListener } from "./listener";
+import { hear, micOpened, setLearning, setListening, setupListener, tune, wantsMic } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { addFolder, clearJournal, cut, forget, removeFolder, settle, setupDevice } from "./device";
 import { setupObjects } from "./objects";
@@ -28,7 +29,12 @@ app.on("second-instance", () => {
   openChat();
 });
 app.on("window-all-closed", () => {});
-app.on("before-quit", () => (quitting = true));
+app.on("before-quit", () => {
+  quitting = true;
+  // Il arrive que Chromium reste bloqué en se démontant, et l'installateur attendrait alors qu'Aira se ferme.
+  // Tout est déjà enregistré : le programme s'arrête net, et ses processus avec lui.
+  process.on("exit", () => process.kill(process.pid, "SIGKILL"));
+});
 
 function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions, hash = ""): BrowserWindow {
   const w = new BrowserWindow({
@@ -96,6 +102,11 @@ function ready(): void {
   setupListener({
     changed: (ear) => companion.update({ ear }),
     mic: (on) => toAvatar({ type: "mic", on }),
+    sound: (sound) => {
+      if (companion.state.view === "settings" && chat.isVisible()) chat.webContents.send("sound", sound);
+    },
+    settings: () => companion.state.settings,
+    learnt: (form) => change({ calls: [...companion.state.settings.calls.filter((c) => c !== form), form] }),
     heard: (reply) => {
       if (reply.type === "call") {
         hush();
@@ -140,7 +151,7 @@ function ready(): void {
     if (!loaded) return void (loaded = true);
     tellDock();
     void companion.dress();
-    if (companion.state.ear.status === "on") toAvatar({ type: "mic", on: true });
+    if (wantsMic()) toAvatar({ type: "mic", on: true });
   });
   avatar.webContents.once("did-finish-load", () => {
     avatar.showInactive();
@@ -412,6 +423,8 @@ function change(patch: Partial<Settings>): void {
   if (!settings.voice) hush();
   if (!settings.files) cut();
   if (settings.listen !== before.listen) void setListening(settings.listen);
+  else if (settings.mic?.id !== before.mic?.id && wantsMic()) toAvatar({ type: "mic", on: true });
+  if (settings.calls !== before.calls) tune();
   if (settings.outfit !== before.outfit || settings.city !== before.city) void companion.dress();
   if (settings.autostart !== before.autostart && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.autostart });
 }
@@ -424,7 +437,7 @@ function menu(): Menu {
     { label: "Danse !", enabled: !stored().dock, click: () => toAvatar({ type: "dance" }) },
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
-    { label: "Écouter « Dis Aira »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
+    { label: "Écouter quand je dis « Aira »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },
     { label: "Accès au PC", type: "checkbox", checked: settings.files, click: () => change({ files: !settings.files }) },
     { label: "Taille", submenu: (["petite", "moyenne", "grande"] as const).map((size) => ({
       label: size[0]!.toUpperCase() + size.slice(1), type: "radio" as const, checked: settings.size === size, click: () => change({ size }),
@@ -483,7 +496,16 @@ const calls: Calls = {
   view: (view) => {
     if (["chat", "missions", "settings"].includes(view)) companion.update({ view });
   },
-  openSite: (path) => void shell.openExternal(`${SITE}#/${text(path, 200).replace(/[^\w/-]/g, "")}`),
+  openSite: async (path) => {
+    const page = text(path, 200).replace(/[^\w/-]/g, "");
+    let target = `#/${page}`;
+    if (companion.state.phase === "ready" && (await hasFeature("link"))) {
+      // Sans code, le site s'ouvre quand même, et demande de se connecter si besoin.
+      const code = await siteCode().catch(() => "");
+      if (code) target = `#/lien?${new URLSearchParams({ serveur: companion.state.server, code, vers: page })}`;
+    }
+    await shell.openExternal(SITE + target);
+  },
   openLink: (url) => {
     const target = new URL(text(url, 4000));
     if (target.protocol === "https:" || target.protocol === "http:") void shell.openExternal(target.href);
@@ -493,7 +515,12 @@ const calls: Calls = {
     speak("Salut ! Moi, c'est Aira. Alors, on s'amuse à quoi aujourd'hui ?");
   },
   hideChat: () => chat.hide(),
-  micOpened: (ok) => micOpened(ok === true),
+  micOpened: (label) => micOpened(label === null ? null : text(label, 500)),
+  inputs: (list) => {
+    if (!Array.isArray(list) || list.length > 50) throw new Error("Valeur refusée.");
+    companion.update({ inputs: list.map((i) => ({ id: text(i.id, 200), label: text(i.label, 500).slice(0, 200) })) });
+  },
+  learn: (on) => setLearning(on === true),
   hear: (samples, rate) => {
     if (samples instanceof Float32Array && samples.length < 100_000 && rate >= 8000 && rate <= 192_000) hear(samples, rate);
   },

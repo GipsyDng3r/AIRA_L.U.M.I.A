@@ -37,7 +37,8 @@ export async function startServer() {
     seen.push({ method: req.method!, path, body });
     const json = (value: unknown, status = 200) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     const session = () => json({ access_token: "acces", refresh_token: `r${++refresh}`, user });
-    if (path === "/health") return json({ status: "ok", features: ["device", "control"] });
+    if (path === "/health") return json({ status: "ok", features: ["device", "control", "link"] });
+    if (path === "/auth/link") return json({ code: "code-une-fois", expires_in: 60 });
     if (path === "/auth/login") return JSON.parse(body).password === "motdepasse1" ? session() : json({ error: { code: "identifiants_invalides", message: "Adresse ou mot de passe incorrect.", details: {} } }, 401);
     if (path === "/auth/refresh") return JSON.parse(body).refresh_token === `r${refresh}` ? session() : json({ error: { code: "x", message: "x" } }, 401);
     if (req.headers.authorization !== "Bearer acces") return json({ error: { code: "x", message: "x" } }, 401);

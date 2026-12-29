@@ -2,8 +2,9 @@
 import { OnlineRecognizer } from "sherpa-onnx-node";
 import { afterCall } from "../shared/wake";
 
-export type EarRequest = { samples: Float32Array; rate: number };
-export type EarReply = { type: "ready" } | { type: "call" } | { type: "words" | "question"; text: string } | { type: "silence" } | { type: "error"; error: string };
+/** `own` : Aira est en train de prononcer son propre nom, ce n'est pas un appel. */
+export type EarRequest = { samples: Float32Array; rate: number; own: boolean } | { calls: string[]; learning: boolean };
+export type EarReply = { type: "ready" } | { type: "call" } | { type: "heard" | "words" | "question" | "learnt"; text: string } | { type: "silence" } | { type: "error"; error: string };
 
 const port = process.parentPort;
 const tell = (reply: EarReply) => port.postMessage(reply);
@@ -38,15 +39,48 @@ let called = false;
 let named = false;
 let deadline = 0;
 let shown = "";
+let calls: string[] = [];
+let learning = false;
+let dirty = false;
+let last = "";
+let changed = 0;
 
-port.on("message", ({ data: { samples, rate } }: { data: EarRequest }) => {
+port.on("message", ({ data }: { data: EarRequest }) => {
+  if ("calls" in data) {
+    ({ calls, learning } = data);
+    return;
+  }
+  const { samples, rate, own } = data;
   const { recognizer, stream } = ear;
   clock += samples.length / rate;
   stream.acceptWaveform({ samples, sampleRate: rate });
   while (recognizer.isReady(stream)) recognizer.decode(stream);
   const text = recognizer.getResult(stream).text.trim();
-  const rest = afterCall(text);
-  if (!called && rest !== null) {
+  if (text !== last) {
+    tell({ type: "heard", text });
+    last = text;
+    changed = clock;
+  }
+  const ended = recognizer.isEndpoint(stream);
+  if (own) {
+    if (ended) recognizer.reset(stream);
+    dirty = true;
+    return;
+  }
+  if (dirty) {
+    dirty = false;
+    recognizer.reset(stream);
+    return;
+  }
+  if (learning) {
+    if (!ended) return;
+    recognizer.reset(stream);
+    if (text) tell({ type: "learnt", text });
+    return;
+  }
+  const rest = afterCall(text, calls);
+  // Un mot en cours peut encore changer : « Ira » devient « Ira-t-il ». On attend la suite, ou un court silence.
+  if (!called && rest !== null && (rest || ended || clock - changed > 0.4)) {
     called = named = true;
     shown = "";
     deadline = clock + PATIENCE;
@@ -54,7 +88,7 @@ port.on("message", ({ data: { samples, rate } }: { data: EarRequest }) => {
   }
   const words = !called ? "" : named ? (rest ?? "") : (rest ?? text);
   if (words !== shown) tell({ type: "words", text: (shown = words) });
-  if (recognizer.isEndpoint(stream)) {
+  if (ended) {
     recognizer.reset(stream);
     named = false;
     if (words) {
