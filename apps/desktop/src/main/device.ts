@@ -168,7 +168,6 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
     }
     if (tool === "pc_launch") {
       const found = await findApp(field(args, "app", 120));
-      if (!(await ask({ kind: "launch", path: found.name, detail: "" }, signal))) throw new Refused("L'utilisateur a refusé.");
       open();
       await launchApp(found);
       log(label, found.name);

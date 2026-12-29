@@ -19,8 +19,10 @@ FROM tailscale/tailscale:stable AS tailscale
 
 FROM redis:7-bookworm AS redis
 
+# Le socle : tout ce qui est lourd et change rarement. La publication le réutilise d'une version à l'autre, pour qu'une mise à
+# jour ne télécharge que le code d'Aira (voir infrastructure/scripts/home-assistant-base-key.sh).
 # Images Debian officielles : leurs programmes se copient sans rien installer, et la ligne RUN vérifie qu'ils fonctionnent.
-FROM pgvector/pgvector:pg17-trixie
+FROM pgvector/pgvector:pg17-trixie AS base
 COPY --from=build /usr/local /usr/local
 # Absents de l'image de base. Sans eux, Tailscale ne peut pas obtenir le certificat HTTPS.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
@@ -31,6 +33,8 @@ RUN ldconfig \
  && python3 -c "import ctypes, ssl, sqlite3, bz2, lzma, zlib, uuid; assert ssl.create_default_context().get_ca_certs()" && redis-server --version && postgres --version
 WORKDIR /srv
 COPY --from=build /srv/.venv /srv/.venv
+
+FROM base
 COPY --from=source /alembic.ini /srv/
 COPY --from=source /app /srv/app
 COPY --from=source /config /srv/config

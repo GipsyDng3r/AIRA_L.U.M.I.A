@@ -32,21 +32,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - name: Construire
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           version=$(sed -n 's/^version: "\(.*\)"$/\1/p' homeassistant/oria-server/config.yaml)
           test -n "$version"
           echo "TAG=$IMAGE:$version-$ARCH" >> "$GITHUB_ENV"
-          docker build -t "$IMAGE:$version-$ARCH" --build-context source=backend --provenance=false \
+          base="$IMAGE:base-$(infrastructure/scripts/home-assistant-base-key.sh)-$ARCH"
+          if ! docker pull "$base"; then
+            docker build --pull --target base -t "$base" --build-context source=backend --provenance=false \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" homeassistant/oria-server
+            docker push "$base"
+          fi
+          docker build -t "$IMAGE:$version-$ARCH" --provenance=false \
+            --build-context source=backend --build-context "base=docker-image://$base" \
             --build-arg "BUILD_VERSION=$version" --build-arg "BUILD_ARCH=$ARCH" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             homeassistant/oria-server
       - run: infrastructure/scripts/test-home-assistant.sh "$TAG"
       - name: Publier
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$TAG"
+        run: docker push "$TAG"
 
   manifest:
     needs: image

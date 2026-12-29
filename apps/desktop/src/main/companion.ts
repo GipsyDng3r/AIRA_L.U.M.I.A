@@ -208,7 +208,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_search") return `Je cherche « ${String(args.query ?? "").slice(0, 80)} » sur ton PC`;
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
-  if (tool === "pc_launch") return `Je cherche l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_launch") return `J'ouvre l'application « ${String(args.app ?? "").slice(0, 80)} »`;
   if (tool === "pc_apps") return "Je regarde tes logiciels";
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
