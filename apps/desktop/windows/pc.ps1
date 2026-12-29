@@ -95,7 +95,11 @@ public static class Pc {
     return true;
   }
   public static void Escape() { Send(Press(0x1B, 0, 0), Press(0x1B, 0, 2)); }
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr a, IntPtr b, uint how, uint wait, out IntPtr result);
+  /// Sélectionne tout le champ. Les champs classiques ignorent souvent Ctrl + A : on le leur demande directement.
   public static bool All(IntPtr w) {
+    IntPtr f = Focus(w), done;
+    if (Field(f) == "field" && Class(f).ToLowerInvariant() != "scintilla") return GetForegroundWindow() == w && SendMessageTimeout(f, 0xB1, IntPtr.Zero, new IntPtr(-1), 2, 1000, out done) != IntPtr.Zero;
     return GetForegroundWindow() == w && Send(Press(0x11, 0, 0), Press(0x41, 0, 0), Press(0x41, 0, 2), Press(0x11, 0, 2));
   }
   public static bool Paste(IntPtr w) {
