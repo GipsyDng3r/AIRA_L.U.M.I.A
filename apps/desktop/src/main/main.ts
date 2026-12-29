@@ -31,8 +31,9 @@ app.on("second-instance", () => {
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => {
   quitting = true;
-  // La voix ou l'écoute en plein calcul peuvent retarder la fermeture. Tout est déjà enregistré : on n'attend pas plus.
-  setTimeout(() => app.exit(0), 3000);
+  // Il arrive que Chromium reste bloqué en se démontant, et l'installateur attendrait alors qu'Aira se ferme.
+  // Tout est déjà enregistré : le programme s'arrête net, et ses processus avec lui.
+  process.on("exit", () => process.kill(process.pid, "SIGKILL"));
 });
 
 function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions, hash = ""): BrowserWindow {

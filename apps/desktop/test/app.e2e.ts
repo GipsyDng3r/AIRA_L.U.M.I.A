@@ -100,16 +100,20 @@ it("se connecte au serveur", async () => {
 }, 30_000);
 
 it("dessine Aira, sur un fond transparent", async () => {
-  const png = await avatar.screenshot({ path: join(shots, "avatar.png"), omitBackground: true });
-  const [body, corner] = await avatar.evaluate(async (src) => {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
-    pen.drawImage(img, 0, 0);
-    return [[0.56, 0.6], [0.02, 0.02]].map(([x, y]) => pen.getImageData(img.width * x!, img.height * y!, 1, 1).data[3]);
-  }, `data:image/png;base64,${png.toString("base64")}`);
-  expect(body).toBeGreaterThan(250);
+  const look = async () => {
+    const png = await avatar.screenshot({ path: join(shots, "avatar.png"), omitBackground: true });
+    return avatar.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      pen.drawImage(img, 0, 0);
+      return [[0.56, 0.6], [0.02, 0.02]].map(([x, y]) => pen.getImageData(img.width * x!, img.height * y!, 1, 1).data[3]!);
+    }, `data:image/png;base64,${png.toString("base64")}`);
+  };
+  // Les dessins en haute définition mettent un instant à se lire.
+  await expect.poll(async () => (await look())[0], { timeout: 15_000 }).toBeGreaterThan(250);
+  const corner = (await look())[1];
   expect(corner).toBe(0);
 });
 
@@ -171,7 +175,7 @@ it("prévient quand une mission se termine", async () => {
   await chat.getByRole("button", { name: /Comparer trois aspirateurs/ }).click();
   await chat.getByText("Le deuxième est le meilleur.").waitFor();
   await chat.screenshot({ path: join(shots, "mission.png"), omitBackground: true });
-}, 40_000);
+}, 20_000);
 
 it("laisse passer les clics autour d'Aira et ouvre la bulle quand on la touche", async () => {
   const size = await avatar.evaluate(() => ({ w: innerWidth, h: innerHeight }));
@@ -386,7 +390,7 @@ it("ouvre une page dans le navigateur, et demande avant d'envoyer des données d
   expect([yes!.text, no!.error]).toEqual(["Accepté", "L'utilisateur a refusé."]);
   await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
   await chat.getByRole("button", { name: "Envoyer" }).waitFor();
-}, 40_000);
+}, 20_000);
 
 /** Demande un vrai Blender et un vrai OrcaSlicer. ORIA_3D donne le dossier d'OrcaSlicer, dont viennent les profils de base. */
 it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son impression", async () => {
@@ -687,4 +691,4 @@ it("retrouve la session et la conversation au redémarrage", async () => {
   await launch();
   await chat.evaluate(() => window.oria.call("view", "chat"));
   await chat.getByText("Une idée pour ce soir ?").waitFor();
-}, 40_000);
+}, 20_000);

@@ -171,6 +171,23 @@ public static class Ui {
   static object Known(AutomationElement e, AutomationProperty p) {
     try { object v = e.GetCachedPropertyValue(p, true); return v == AutomationElement.NotSupported ? null : v; } catch { return null; }
   }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr w, uint m, IntPtr size, StringBuilder text, uint how, uint wait, out IntPtr result);
+  /// Choix affiché par une liste déroulante qui ne le donne pas comme une valeur.
+  static string Chosen(AutomationElement e) {
+    try {
+      object p;
+      if (e.TryGetCurrentPattern(SelectionPattern.Pattern, out p)) {
+        var all = ((SelectionPattern)p).Current.GetSelection();
+        if (all.Length == 1 && all[0].Current.Name != "") return all[0].Current.Name;
+      }
+      int w = e.Current.NativeWindowHandle;
+      if (w == 0) return "";
+      var text = new StringBuilder(400);
+      IntPtr done;
+      SendMessageTimeout(new IntPtr(w), 0xD, new IntPtr(text.Capacity), text, 2, 300, out done);
+      return text.ToString();
+    } catch { return ""; }
+  }
   static Item Describe(AutomationElement e) {
     var c = e.Cached;
     var r = c.BoundingRectangle;
@@ -184,6 +201,7 @@ public static class Ui {
     if (i.password) return i;
     object v = Known(e, ValuePattern.ValueProperty) ?? Known(e, RangeValuePattern.ValueProperty);
     if (v != null) i.value = Short(v.ToString(), 300);
+    else if (i.type == "ComboBox") i.value = Short(Chosen(e), 300);
     object t = Known(e, TogglePattern.ToggleStateProperty);
     if (t != null) i.state = (ToggleState)t == ToggleState.On ? "on" : (ToggleState)t == ToggleState.Off ? "off" : "mixed";
     object s = Known(e, SelectionItemPattern.IsSelectedProperty);

@@ -53,7 +53,7 @@ jobs:
       - name: Parcours complet
         env: { ESSAI: "${{ inputs.essai }}" }
         run: |
-          (npm run test:app -- ${ESSAI:+-t "se connecte au serveur|$ESSAI"}; echo $? > code.txt) > parcours.txt 2>&1 < /dev/null &
+          (npm run test:app -- ${ESSAI:+-t "se connecte au serveur|$ESSAI"} && echo 0 > code.txt || echo 1 > code.txt) > parcours.txt 2>&1 < /dev/null &
           for i in $(seq 900); do [ -s code.txt ] && break; sleep 1; done
           cat parcours.txt
           if [ ! -s code.txt ]; then
