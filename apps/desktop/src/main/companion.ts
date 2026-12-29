@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
 import { outfitFor, type Weather } from "../shared/weather";
+import { wantsDance } from "../shared/wake";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
 import { handle, loadNotes, release } from "./device";
 import { hush, speak } from "./speaker";
@@ -175,6 +176,7 @@ export async function send(text: string): Promise<void> {
   const content = text.trim().slice(0, 100_000);
   if (!content || state.live !== null || state.phase !== "ready") return;
   const attachments = state.pending;
+  if (wantsDance(content)) host.avatar({ type: "dance" });
   last = { text: content, accepted: false, attachments };
   const mine: ChatMessage = { id: `local-${Date.now()}`, role: "user", content, status: "complete", attachments };
   update({ messages: [...state.messages.filter((m) => !m.id.startsWith("local-")), mine], pending: [] });
