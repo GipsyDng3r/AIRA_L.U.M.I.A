@@ -1,5 +1,18 @@
 # Versions
 
+## 0.11.0
+
+- Aira pilote la maison : lumières, chauffage, volets, prises, musique, scènes, caméras. Elle demande un oui avant de toucher aux serrures, à l'alarme, au portail et au garage. Les appareils et leur état ne partent chez aucun fournisseur d'IA.
+- Son caractère change : complice, espiègle, avec de la répartie. Elle agit au lieu d'expliquer et anticipe la suite en une phrase.
+- Elle fait de vrais calculs sur tes fichiers Excel et CSV, et compare des scénarios (prêt, épargne, croissance).
+- Avec le compagnon Windows 0.7.0, elle prend la main dans une application pour faire un réglage à ta place.
+- Ce qu'elle lit sur ton PC ne part sans accord que vers un fournisseur européen conforme au RGPD, réglé dans « Modèles IA ». Sinon, elle te demande en nommant le fournisseur.
+- Ce qu'elle apprend de tes logiciels est gardé sur ce serveur, dans « Mémoire ».
+- Elle peut lire Gmail et Google Agenda, en lecture seule. Rien n'est actif tant que tu ne relies pas ton compte dans « Paramètres ». Leur contenu ne va qu'à Gemini, directement chez Google.
+- Le compagnon Windows ouvre les réglages du site en y arrivant déjà connecté.
+- Nouvelle image d'Aira sur le site et dans l'application Android.
+- La base de données est mise à jour au premier démarrage.
+
 ## 0.10.2
 
 - Depuis le compagnon Windows, Aira agit elle-même sur le PC quand tu le lui demandes, au lieu d'expliquer comment faire.
