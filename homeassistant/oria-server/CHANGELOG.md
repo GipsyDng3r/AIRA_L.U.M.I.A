@@ -1,5 +1,11 @@
 # Versions
 
+## 0.10.2
+
+- Depuis le compagnon Windows, Aira agit elle-même sur le PC quand tu le lui demandes, au lieu d'expliquer comment faire.
+- Avec le compagnon 0.6.1, elle règle OrcaSlicer elle-même (remplissage, motif, contours, couches, supports, bordure), aussi pour tes propres pièces, sans changer tes profils.
+- Cette mise à jour télécharge encore tout, environ 180 Mo. Les suivantes ne téléchargeront le plus souvent que quelques mégaoctets.
+
 ## 0.10.1
 
 - Aira se souvient, même après un redémarrage, qu'un fournisseur n'a plus de crédit. La première question ne perd plus de temps à lui redemander. L'attente avant un nouvel essai passe de 3 heures à 24 heures au plus si les refus se répètent. « Actualiser les modèles » ou une nouvelle clé le font réessayer tout de suite.
