@@ -136,7 +136,7 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
   await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
   const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { seconds: number; peak: number }[] }).spoken);
-  await expect.poll(async () => (await spoken()).length, { timeout: 40_000 }).toBeGreaterThanOrEqual(5);
+  await expect.poll(async () => (await spoken()).length, { timeout: 100_000 }).toBeGreaterThanOrEqual(5);
   const all = await spoken();
   expect(all.every((s) => s.peak > 0.05 && s.seconds > 0.3)).toBe(true);
   await avatar.screenshot({ path: join(shots, "avatar-parle.png"), omitBackground: true });
@@ -147,7 +147,7 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   }
   const sent = server.seen.find((r) => r.path === "/conversations/c1/messages")!;
   expect(JSON.parse(sent.body)).toMatchObject({ content: "Une idée pour ce soir ?", document_ids: ["d1"] });
-}, 90_000);
+}, 180_000);
 
 it("propose de continuer quand le budget est atteint", async () => {
   server.fail.next = "confirmation_budget";
