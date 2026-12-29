@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # Hôtes privés explicitement autorisés pour les serveurs MCP (ex. « mcp-notes:8000 »).
     mcp_allowed_private_hosts: str = ""
 
+    # Maison. L'application Home Assistant les fournit d'elle-même ; ailleurs, un jeton d'accès longue durée.
+    home_assistant_url: str | None = None
+    home_assistant_token: SecretStr | None = None
+
     data_dir: Path = Path("./data")
     max_upload_bytes: int = 25 * 1024 * 1024
 

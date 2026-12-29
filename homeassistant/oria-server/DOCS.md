@@ -20,6 +20,10 @@ L'application Tailscale de Home Assistant n'est pas nécessaire : Aira Server a 
 - Les agents ne peuvent pas exécuter de code. Ce terminal demande un conteneur isolé, qu'une application Home Assistant ne peut pas créer. Les autres outils fonctionnent.
 - Il n'y a pas de modèle local intégré.
 
+## Piloter la maison
+
+Aira peut commander tes appareils et lire leur état, sans réglage. Elle utilise pour cela l'accès à Home Assistant que cette application demande. Seul le compte administrateur d'Aira en profite, et les serrures, l'alarme, le portail et le garage attendent toujours ton accord. Pour couper cet accès, ouvre *Outils et intégrations* dans Aira et interdis les outils « Maison ».
+
 ## Sauvegarde
 
 Les sauvegardes de Home Assistant contiennent tes conversations, ta mémoire et les clés de chiffrement de l'application. Protège-les par un mot de passe. Aira Server s'arrête quelques instants pendant la sauvegarde.

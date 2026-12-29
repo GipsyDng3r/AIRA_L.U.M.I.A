@@ -207,6 +207,12 @@ export function MessageView({ message: m, onRetry, onAnswer }: { message: Messag
           <Button size="sm" variant="outline" onClick={() => onAnswer(t("Non, réponds directement"))}>{t("Répondre directement")}</Button>
         </div>
       )}
+      {onAnswer && m.meta.home_pending && !m.meta.home_pending.used && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => onAnswer(t("Oui"))}>{t("Oui, vas-y")}</Button>
+          <Button size="sm" variant="outline" onClick={() => onAnswer(t("Non"))}>{t("Non")}</Button>
+        </div>
+      )}
       {m.status === "interrupted" && <Badge tone="warn" className="mt-2">{t("Réponse interrompue")}</Badge>}
       {m.status === "error" && m.meta.error && <p className="mt-2 text-sm text-danger">{m.meta.error}</p>}
       {web.length > 0 && (
