@@ -508,7 +508,8 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.getByText("Ce qu'Aira a appris de tes logiciels").click();
     await chat.screenshot({ path: join(shots, "logiciels.png"), omitBackground: true });
     await chat.getByRole("button", { name: "Oublier Notepad" }).click();
-    await expect.poll(() => chat.getByText("Ce qu'Aira a appris de tes logiciels").count()).toBe(0);
+    await expect.poll(() => server.notes.map((n) => n.app)).toEqual(["Blender"]);
+    await expect.poll(() => chat.getByRole("button", { name: "Oublier Notepad" }).count()).toBe(0);
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
   } finally {
     // Pas d'invite de commandes ici : ouverte dans la console de la machine d'essai, elle la fige. Voir windows.test.ts.
