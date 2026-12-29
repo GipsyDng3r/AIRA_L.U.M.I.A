@@ -18,8 +18,12 @@ export interface Settings {
   /** Rangée au bord de l'écran, elle en sort de temps en temps pour faire coucou. */
   hello: boolean;
   autostart: boolean;
-  /** Micro ouvert : elle répond à « Dis Aira ». */
+  /** Micro ouvert : elle répond à son nom. */
   listen: boolean;
+  /** Micro choisi, ou null pour celui de Windows. Le nom sert à le retrouver si son numéro change. */
+  mic: Input | null;
+  /** Façons dont l'écoute écrit « Aira » quand cette personne le dit. */
+  calls: string[];
   /** Tenue imposée, ou « auto » pour suivre la météo de `city`. */
   outfit: "auto" | Outfit;
   city: string;
@@ -28,7 +32,7 @@ export interface Settings {
 }
 export const defaults: Settings = {
   size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 1, speed: 1.05, readAll: false,
-  notifications: true, hello: true, autostart: false, listen: false, outfit: "auto", city: "", files: true,
+  notifications: true, hello: true, autostart: false, listen: false, mic: null, calls: [], outfit: "auto", city: "", files: true,
 };
 export const VOICES = [
   { id: 1, label: "Vive et enjouée" },
@@ -38,6 +42,10 @@ export const VOICES = [
   { id: 4, label: "Douce" },
 ];
 
+export interface Input {
+  id: string;
+  label: string;
+}
 export interface Attachment {
   id: string;
   name: string;
@@ -107,6 +115,10 @@ export interface Ear {
   /** Téléchargement, en pourcentage. */
   progress: number;
   message: string;
+  /** Micro ouvert en ce moment. */
+  using: string;
+  /** Entraînement à son nom : nombre d'essais restants. */
+  learning: number;
 }
 /** Bord de l'écran où elle est rangée. */
 export type Side = "left" | "right";
@@ -135,6 +147,8 @@ export interface State {
   shortcutFailed: boolean;
   voiceError: string;
   ear: Ear;
+  /** Micros branchés. */
+  inputs: Input[];
   folders: Folder[];
   journal: JournalEntry[];
   /** Ce qu'elle a appris des logiciels du PC. */
@@ -160,9 +174,12 @@ export type AvatarEvent =
   | { type: "dock"; side: Side | null; out: boolean }
   | { type: "outfit"; outfit: Outfit }
   | { type: "mic"; on: boolean }
-  /** Ce qu'elle entend après « Dis Aira », ou null quand elle n'écoute plus de question. */
+  /** Ce qu'elle entend après « Aira », ou null quand elle n'écoute plus de question. */
   | { type: "hearing"; text: string | null }
   | { type: "look"; x: number; y: number };
+
+/** Ce que le micro capte, montré dans les options. `level` va de 0 à 1. */
+export type Sound = { level: number } | { text: string };
 
 /** Appels possibles depuis une fenêtre. Chaque argument est revérifié par le processus principal. */
 export interface Calls {
@@ -191,7 +208,10 @@ export interface Calls {
   openLink: (url: string) => void;
   tryVoice: () => void;
   hideChat: () => void;
-  micOpened: (ok: boolean) => void;
+  /** Micro ouvert, avec son nom, ou null s'il n'y en a pas d'accessible. */
+  micOpened: (label: string | null) => void;
+  inputs: (list: Input[]) => void;
+  learn: (on: boolean) => void;
   hear: (samples: Float32Array, rate: number) => void;
   hit: (over: boolean) => void;
   dragStart: () => void;
@@ -201,5 +221,6 @@ export interface Calls {
 export interface Bridge {
   call: <K extends keyof Calls>(name: K, ...args: Parameters<Calls[K]>) => Promise<ReturnType<Calls[K]>>;
   onState: (fn: (state: State) => void) => void;
+  onSound: (fn: (sound: Sound) => void) => () => void;
   onAvatar: (fn: (event: AvatarEvent) => void) => void;
 }

@@ -7,7 +7,7 @@ export interface SpeakRequest {
   speaker: number;
   speed: number;
 }
-export type VoiceReply = { turn: number; samples: Float32Array; rate: number } | { error: string };
+export type VoiceReply = { turn: number; text: string; samples: Float32Array; rate: number } | { error: string };
 
 const port = process.parentPort;
 let engine: Promise<InstanceType<typeof OfflineTts>> | null = null;
@@ -46,7 +46,7 @@ async function work() {
         enableExternalBuffer: false,
         generationConfig: { sid: next.speaker, speed: next.speed, numSteps: 8, silenceScale: 0.2, extra: { lang: "fr" } },
       });
-      if (next.turn === turn) port.postMessage({ turn, samples: audio.samples, rate: audio.sampleRate } satisfies VoiceReply);
+      if (next.turn === turn) port.postMessage({ turn, text: next.text, samples: audio.samples, rate: audio.sampleRate } satisfies VoiceReply);
     } catch (e) {
       engine = null;
       port.postMessage({ error: String(e) } satisfies VoiceReply);

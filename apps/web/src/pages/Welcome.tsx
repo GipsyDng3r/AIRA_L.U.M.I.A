@@ -72,6 +72,22 @@ export function Server() {
   );
 }
 
+/** Arrivée depuis le compagnon Windows sur un navigateur qui ne connaît pas encore ce serveur. */
+export function Connect() {
+  const { link, follow, start } = useSession();
+  const { error, busy, onSubmit } = useSubmit(follow);
+  return (
+    <Frame title={t("Ouvrir Aira dans ce navigateur ?")} text={t("Ton compagnon Windows veut te connecter à ce serveur. Continue seulement si c'est bien le tien et si tu viens de cliquer dans le compagnon.")}>
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
+        <p className="font-semibold break-all">{link?.server}</p>
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Button type="submit" busy={busy} className="w-full">{t("Continuer")}</Button>
+        <Button variant="ghost" className="w-full" onClick={() => void start()}>{t("Annuler")}</Button>
+      </form>
+    </Frame>
+  );
+}
+
 export function Offline() {
   const { start, changeServer } = useSession();
   return (

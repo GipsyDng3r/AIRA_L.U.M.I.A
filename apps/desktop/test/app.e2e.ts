@@ -37,7 +37,7 @@ function record() {
     maxNumSentences: 1,
   });
   const { samples, sampleRate } = voice.generate({
-    text: "Dis Aira, quel temps fait-il demain à Toulouse ?",
+    text: "Aira, quel temps fait-il demain à Toulouse ?",
     generationConfig: { sid: 3, speed: 1, numSteps: 8, silenceScale: 0.2, extra: { lang: "fr" } },
   });
   // Une seconde de silence avant, trois après.
@@ -357,6 +357,16 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
   }
 }, 60_000);
 
+it("ouvre les réglages du serveur dans le navigateur, déjà connecté", async () => {
+  await app.evaluate(({ shell }) => void (shell.openExternal = async (url) => void ((globalThis as { page?: string }).page = url)));
+  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await chat.getByRole("button", { name: "Clés API et modèles" }).click();
+  await expect.poll(() => app.evaluate(() => (globalThis as { page?: string }).page)).toContain("#/lien?");
+  const page = (await app.evaluate(() => (globalThis as { page?: string }).page))!;
+  expect(Object.fromEntries(new URLSearchParams(page.split("?")[1]))).toEqual({ serveur: server.url, code: "code-une-fois", vers: "modeles" });
+  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+});
+
 it("ouvre une page dans le navigateur, et demande avant d'envoyer des données du PC", async () => {
   await app.evaluate(({ shell }) => void (shell.openExternal = async (url) => void ((globalThis as { page?: string }).page = url)));
   const from = server.device.answers.length;
@@ -633,7 +643,8 @@ it("change de tenue avec la météo", async () => {
   await chat.getByLabel("Tenue d'Aira").selectOption("Selon la météo");
 }, 30_000);
 
-it("répond à « Dis Aira »", async () => {
+it("répond à « Aira », avec le micro choisi", async () => {
+  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
   await chat.getByLabel("Répondre quand je dis").click();
   await chat.getByText("Un micro reste affiché").waitFor();
   const badge = avatar.locator("#ear");
@@ -643,7 +654,19 @@ it("répond à « Dis Aira »", async () => {
   await avatar.screenshot({ path: join(shots, "ecoute-question.png"), omitBackground: true });
   await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps fait-il demain à Toulouse/i);
   await chat.getByText(/quel temps fait-il demain/i).waitFor();
-  await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { listen: false }));
+  // Ce qu'elle entend se voit dans les options, et un autre micro s'y choisit.
+  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await chat.getByRole("combobox", { name: "Micro" }).selectOption({ label: "Fake Audio Input 2" });
+  await expect.poll(async () => Number(await chat.getByRole("meter").getAttribute("aria-valuenow")), { timeout: 20_000 }).toBeGreaterThan(30);
+  await chat.getByText(/Dernière phrase entendue : .*temps/).waitFor({ timeout: 20_000 });
+  await chat.getByRole("meter").scrollIntoViewIfNeeded();
+  await chat.screenshot({ path: join(shots, "micro.png") });
+  expect(await chat.evaluate(async () => (await (window as unknown as Window).oria.call("state")).ear.using)).toBe("Fake Audio Input 2");
+  expect(JSON.parse(readFileSync(join(data, "oria.json"), "utf8")).settings.mic.label).toBe("Fake Audio Input 2");
+  // Débranché : le micro de Windows prend le relais, et le choix est gardé.
+  await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { mic: { id: "parti", label: "Micro parti" } }));
+  await chat.getByText("Micro parti est absent").waitFor({ timeout: 20_000 });
+  await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { listen: false, mic: null }));
   await expect.poll(() => badge.isVisible()).toBe(false);
 }, 130_000);
 

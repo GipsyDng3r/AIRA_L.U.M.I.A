@@ -12,7 +12,7 @@ from app.core.errors import NotFound, OriaError, Unauthorized
 from app.core.security import hash_password, verify_password
 from app.models import AuditLog, AuthSession, User
 from app.privacy.data import erase_account, export_account
-from app.schemas.api import ConfirmIn, LoginIn, PasswordIn, RefreshIn, RegisterIn, SettingsPatch, UserPatch
+from app.schemas.api import ConfirmIn, LinkIn, LoginIn, PasswordIn, RefreshIn, RegisterIn, SettingsPatch, UserPatch
 
 router = APIRouter(tags=["comptes"])
 
@@ -33,6 +33,16 @@ async def register(body: RegisterIn, db: Db) -> dict[str, Any]:
 @router.post("/auth/login", dependencies=[Depends(auth_limit)])
 async def login(body: LoginIn, db: Db) -> dict[str, Any]:
     return await service.open_session(db, await service.authenticate(db, body.email, body.password), body.device)
+
+
+@router.post("/auth/link")
+async def make_link(user: CurrentUser) -> dict[str, Any]:
+    return {"code": await service.make_link(user.id), "expires_in": service.LINK_SECONDS}
+
+
+@router.post("/auth/link/open", dependencies=[Depends(auth_limit)])
+async def open_link(body: LinkIn, db: Db) -> dict[str, Any]:
+    return await service.open_link(db, body.code, body.device)
 
 
 @router.post("/auth/refresh")

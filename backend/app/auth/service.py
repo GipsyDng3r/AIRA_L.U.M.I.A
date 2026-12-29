@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import security
 from app.core.config import get_settings
 from app.core.errors import Conflict, Forbidden, OriaError, Unauthorized
+from app.core.redis import get_redis
 from app.models import AuditLog, AuthSession, User
 
 # Deux onglets peuvent renouveler en même temps : ce délai évite de les prendre pour un vol.
 REUSE_GRACE = timedelta(seconds=15)
+LINK_SECONDS = 60
 
 
 async def register(db: AsyncSession, email: str, password: str, display_name: str) -> User:
@@ -58,6 +60,21 @@ async def open_session(db: AsyncSession, user: User, device: str) -> dict[str, A
     db.add(AuditLog(user_id=user.id, action="connexion", target=device, data={}))
     await db.commit()
     return _tokens(user, session, token)
+
+
+async def make_link(user_id: uuid.UUID) -> str:
+    """Code à usage unique, valable une minute : une application déjà connectée ouvre le site sans jeton dans l'adresse."""
+    code, digest = security.new_refresh_token()
+    await get_redis().set(f"oria:link:{digest}", str(user_id), ex=LINK_SECONDS)
+    return code
+
+
+async def open_link(db: AsyncSession, code: str, device: str) -> dict[str, Any]:
+    user_id = await get_redis().getdel(f"oria:link:{security.hash_token(code)}")
+    user = await db.get(User, uuid.UUID(str(user_id))) if user_id else None
+    if user is None or not user.is_active:
+        raise Unauthorized("Ce lien a expiré ou a déjà servi.", code="lien_expire")
+    return await open_session(db, user, device)
 
 
 async def refresh(db: AsyncSession, token: str) -> dict[str, Any]:

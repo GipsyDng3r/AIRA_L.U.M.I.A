@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mouthAt, mouthTrack } from "../src/avatar/mouth";
 import { Reader, speakable } from "../src/shared/speech";
 import { parseSse } from "../src/shared/sse";
-import { afterCall, isHush } from "../src/shared/wake";
+import { afterCall, isHush, learnable } from "../src/shared/wake";
 import { outfitFor } from "../src/shared/weather";
 
 describe("speakable", () => {
@@ -56,13 +56,19 @@ it("la bouche s'ouvre quand le son est fort et se ferme dans le silence", () => 
 
 describe("afterCall", () => {
   it("reconnaît son nom, comme le modèle l'écrit", () => {
-    for (const call of ["Dis Aira", "Dit RA", "Dira", "Disera", "Disèrent", "Dit Era", "Diérara", "Dit erra", "Bon, je finis ça, Dira", "Bon je finis ça dis aira", "Hé Aira", "Et RA", "Salut, Aira"])
+    for (const call of ["Dis Aira", "Dit RA", "Dira", "Disera", "Disèrent", "Dit Era", "Diérara", "Dit erra", "Bon, je finis ça, Dira", "Bon je finis ça dis aira", "Hé Aira", "Et RA", "Salut, Aira", "Aira", "RA", "Era", "Eira", "Ra", "Ira", "Haïra", "Bon voilà, RA", "Bon, voilà, Ayera"])
       expect(afterCall(`${call}, quel temps fait-il à Nîmes ?`), call).toBe("quel temps fait-il à Nîmes ?");
     for (const call of ["Dis Aira.", "Dit R", "Dira"]) expect(afterCall(call), call).toBe("");
   });
   it("ne se déclenche pas sur une phrase voisine", () => {
-    for (const text of ["Dis, on ira à la plage", "Il a dit : ira bien qui rira", "elle dira oui", "On dira ce qu'on veut", "Dira-t-on que c'est loin", "Dirait-on", "Dis à Irène de venir", "Je désire aller voir la mer", "Dit, ça ira comme ça", "elle aura peur", "Dix aérateurs", "Dire que c'est fini", "Le dialogue continue", "Aira est là"])
+    for (const text of ["Dis, on ira à la plage", "Il a dit : ira bien qui rira", "elle dira oui", "On dira ce qu'on veut", "Dira-t-on que c'est loin", "Dirait-on", "Dis à Irène de venir", "Je désire aller voir la mer", "Dit, ça ira comme ça", "elle aura peur", "Dix aérateurs", "Dire que c'est fini", "Le dialogue continue", "je l'ai dit à Aira", "c'est Aira qui parle", "Et ira-t-il au marché", "Ira-t-il au marché", "Sarah arrive avec la caméra et Samira", "L'opéra ouvre", "Elle aura fini", "Raphaël arrive", "Une aire de repos", "Il faut aérer", "C'est rare", "Hier, elle errait"])
       expect(afterCall(text), text).toBeNull();
+  });
+  it("retient comment l'écoute écrit son nom pour une voix", () => {
+    expect(["est rare.", "Perra", "Leur", "Alors,", "Je voudrais une pizza"].map(learnable)).toEqual(["est rare", "perra", null, null, null]);
+    expect(afterCall("Perra, ouvre Spotify", ["perra"])).toBe("ouvre Spotify");
+    expect(afterCall("Est rare", ["est rare"])).toBe("");
+    for (const text of ["Perrache est loin", "On a vu Perra hier"]) expect(afterCall(text, ["perra"]), text).toBeNull();
   });
   it("comprend quand on la fait taire", () => {
     expect(["Stop.", "Tais-toi !", "Arrête", "C’est bon"].every(isHush)).toBe(true);

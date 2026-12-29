@@ -34,6 +34,11 @@ class LoginIn(In):
     device: str = Field("", max_length=200)
 
 
+class LinkIn(In):
+    code: str = Field(max_length=200)
+    device: str = Field("", max_length=200)
+
+
 class RefreshIn(In):
     refresh_token: str = Field(max_length=200)
 

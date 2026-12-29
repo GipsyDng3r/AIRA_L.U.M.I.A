@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { VOICES, type Settings, type State } from "../shared/types";
 import { oria, useAction } from "./App";
 
@@ -13,6 +13,37 @@ export function accelerator(e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shift
   return [e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
 }
 
+/** Ce que le micro capte en ce moment, pour vérifier que c'est le bon. */
+function Listening({ state }: { state: State }) {
+  const { ear, settings } = state;
+  const [level, setLevel] = useState(0);
+  const [text, setText] = useState("");
+  const [quiet, setQuiet] = useState(false);
+  useEffect(() => {
+    let sound = Date.now();
+    return oria.onSound((s) => {
+      if ("text" in s) return void (s.text && setText(s.text));
+      setLevel(s.level);
+      if (s.level > 0.05) sound = Date.now();
+      setQuiet(Date.now() - sound > 4000);
+    });
+  }, []);
+  return (
+    <>
+      <div className="line"><span>Niveau sonore</span><div className="level" role="meter" aria-label="Niveau sonore du micro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${level * 100}%` }} /></div></div>
+      {quiet && <p className="error">Ce micro n'envoie aucun son. Il est peut-être coupé, ou ce n'est pas le bon.</p>}
+      {ear.using && settings.mic && ear.using !== settings.mic.label && <p role="status">{settings.mic.label} est absent. En attendant, Aira écoute avec {ear.using}.</p>}
+      <p>{text ? <>Dernière phrase entendue : <q>{text}</q></> : "Parle : la barre doit bouger, et ta phrase s'afficher ici."}</p>
+      {ear.learning > 0 ? (
+        <div className="line"><span role="status">Dis « Aira », encore {ear.learning} fois</span><button onClick={() => void oria.call("learn", false)}>Arrêter</button></div>
+      ) : (
+        <div className="line"><span>Elle ne réagit pas à son nom ?</span><button onClick={() => void oria.call("learn", true)}>Lui apprendre ma voix</button></div>
+      )}
+      {settings.calls.length > 0 && !ear.learning && <button className="link" onClick={() => void oria.call("settings", { calls: [] })}>Oublier ce qu'elle a appris de ma voix</button>}
+    </>
+  );
+}
+
 export function Preferences({ state }: { state: State }) {
   const { settings: s } = state;
   const [recording, setRecording] = useState(false);
@@ -21,6 +52,7 @@ export function Preferences({ state }: { state: State }) {
   const [city, setCity] = useState(s.city);
   const { ear } = state;
   const folder = useAction();
+  const site = (page: string) => void oria.call("openSite", page);
   const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen" | "files", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
@@ -37,15 +69,24 @@ export function Preferences({ state }: { state: State }) {
       {state.voiceError && <p className="error">{state.voiceError}</p>}
 
       <h2>Écoute</h2>
-      {check("listen", "Répondre quand je dis « Dis Aira »")}
+      {check("listen", "Répondre quand je dis « Aira »")}
       {ear.status === "download" && <p role="status">Installation de l'écoute : {ear.progress} %</p>}
       {ear.status === "start" && <p role="status">Ouverture du micro…</p>}
       {ear.status === "error" && <p className="error">{ear.message}</p>}
       <p>
         {s.listen
-          ? "Un micro reste affiché aux pieds d'Aira tant qu'elle écoute. Le son est lu sur ce PC et n'est pas gardé. Seule la question qui suit « Dis Aira » part vers ton serveur."
+          ? "Un micro reste affiché aux pieds d'Aira tant qu'elle écoute. Le son est lu sur ce PC et n'est pas gardé. Seule la question qui suit « Aira » part vers ton serveur."
           : "Le micro est coupé. La première activation télécharge 57 Mo."}
       </p>
+
+      <label className="line"><span>Micro</span>
+        <select value={s.mic?.id ?? ""} onChange={(e) => set({ mic: state.inputs.find((i) => i.id === e.target.value) ?? null })}>
+          <option value="">Celui de Windows</option>
+          {s.mic && !state.inputs.some((i) => i.id === s.mic!.id) && <option value={s.mic.id}>{s.mic.label} (absent)</option>}
+          {state.inputs.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+        </select>
+      </label>
+      {ear.status === "on" && <Listening state={state} />}
 
       <h2>Accès au PC</h2>
       {check("files", "Laisser Aira agir sur ce PC")}
@@ -109,6 +150,18 @@ export function Preferences({ state }: { state: State }) {
 
       {state.server && (
         <>
+          <h2>Serveur</h2>
+          {state.phase === "ready" && (
+            <>
+              <p>Ces pages s'ouvrent dans ton navigateur, sur le site d'Aira.</p>
+              <div className="buttons">
+                <button onClick={() => site("modeles")}>Clés API et modèles</button>
+                <button onClick={() => site("outils")}>Outils et intégrations</button>
+                <button onClick={() => site("parametres")}>Réglages du serveur</button>
+              </div>
+            </>
+          )}
+
           <h2>Compte</h2>
           <p>{state.name && `${state.name} · `}{state.server}</p>
           {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => oria.call("logout"))}>Se déconnecter</button>}

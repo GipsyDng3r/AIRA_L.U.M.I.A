@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useSession } from "@/stores/session";
 import { api, ApiError, normalizeServer, parseSse, setServer, setSignedOutHandler, signIn } from "./api";
 
 const body = (...parts: string[]) => {
@@ -77,6 +78,22 @@ describe("session", () => {
     await expect(api.get("/x")).rejects.toMatchObject({ code: "session_expiree" });
     expect(signedOut).toHaveBeenCalled();
     expect(localStorage.getItem("oria.refresh")).toBeNull();
+  });
+  it("ouvre une session depuis le compagnon, et retire le code de l'adresse", async () => {
+    localStorage.removeItem("oria.refresh");
+    history.replaceState(null, "", "/#/lien?serveur=https%3A%2F%2Fapi.test&code=secret&vers=modeles");
+    fetchMock.mockResolvedValueOnce(session(5));
+    await useSession.getState().start();
+    expect(location.hash).toBe("#/modeles");
+    expect(urls()).toEqual(["/auth/link/open"]);
+    expect(useSession.getState().phase).toBe("ready");
+  });
+  it("demande avant de suivre un lien vers un autre serveur", async () => {
+    history.replaceState(null, "", "/#/lien?serveur=https%3A%2F%2Fpirate.test&code=secret&vers=modeles");
+    await useSession.getState().start();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(useSession.getState()).toMatchObject({ phase: "link", link: { server: "https://pirate.test" } });
+    expect(localStorage.getItem("oria.server")).toBe("https://api.test");
   });
   it("garde la session pendant une coupure réseau", async () => {
     fetchMock.mockRejectedValue(new TypeError("réseau"));

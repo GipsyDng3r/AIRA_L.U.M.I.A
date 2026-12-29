@@ -2,6 +2,7 @@
 import { app, utilityProcess, type UtilityProcess } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { saying, silent } from "./listener";
 import type { AvatarEvent, Settings } from "../shared/types";
 import type { VoiceReply } from "./voice";
 
@@ -30,6 +31,7 @@ function start(): UtilityProcess | null {
     if ("error" in m) onError("La voix n'a pas pu démarrer sur ce PC. Les réponses restent affichées.");
     else if (m.turn === turn) {
       onError("");
+      saying(m.text, m.samples.length / m.rate);
       emit({ type: "speech", samples: m.samples, rate: m.rate });
     }
   });
@@ -48,6 +50,7 @@ export function speak(text: string): void {
 /** Se tait tout de suite et oublie les phrases en attente. */
 export function hush(): void {
   turn++;
+  silent();
   child?.postMessage({ hush: turn });
   emit({ type: "hush" });
 }

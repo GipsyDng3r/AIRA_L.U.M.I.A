@@ -5,7 +5,7 @@ import { Shell } from "@/components/layout/Shell";
 import { Loading, Toasts } from "@/components/ui/display";
 import { queryClient } from "@/lib/query";
 import { Chat } from "@/pages/Chat";
-import { Login, Offline, Server } from "@/pages/Welcome";
+import { Connect, Login, Offline, Server } from "@/pages/Welcome";
 import { useSession } from "@/stores/session";
 
 const Agents = lazy(() => import("@/pages/Agents"));
@@ -23,6 +23,7 @@ function Gate() {
   const { phase, start } = useSession();
   useEffect(() => void start(), [start]);
   if (phase === "loading") return <Loading />;
+  if (phase === "link") return <Connect />;
   if (phase === "server") return <Server />;
   if (phase === "offline") return <Offline />;
   if (phase === "signed-out") return <Login />;
