@@ -29,7 +29,11 @@ app.on("second-instance", () => {
   openChat();
 });
 app.on("window-all-closed", () => {});
-app.on("before-quit", () => (quitting = true));
+app.on("before-quit", () => {
+  quitting = true;
+  // La voix ou l'écoute en plein calcul peuvent retarder la fermeture. Tout est déjà enregistré : on n'attend pas plus.
+  setTimeout(() => app.exit(0), 3000);
+});
 
 function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions, hash = ""): BrowserWindow {
   const w = new BrowserWindow({
