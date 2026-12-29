@@ -8,7 +8,7 @@ from sqlalchemy import ColumnElement, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.errors import NotFound, OriaError
+from app.core.errors import AiraError, NotFound
 from app.core.logging import error_info, log
 from app.documents import tables
 from app.documents.extract import Section, UnsupportedDocument, check_image, chunk, extract, file_kind
@@ -47,7 +47,7 @@ async def import_document(
     local_only: bool = False,
 ) -> Document:
     if len(data) > get_settings().max_upload_bytes:
-        raise OriaError("Le fichier dépasse la taille maximale.", code="fichier_trop_grand")
+        raise AiraError("Le fichier dépasse la taille maximale.", code="fichier_trop_grand")
     kind, sections = await asyncio.to_thread(extract, name, data)
     doc = Document(
         id=uuid.uuid4(), user_id=user_id, project_id=project_id, conversation_id=conversation_id, name=name[:255],

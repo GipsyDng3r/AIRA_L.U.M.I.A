@@ -7,7 +7,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from app.core.errors import NoModelAvailable, OriaError, PrivacyViolation
+from app.core.errors import AiraError, NoModelAvailable, PrivacyViolation
 from app.database.session import session_maker
 from app.memory.service import extract_memories
 from app.models import Message, Mission, User
@@ -89,7 +89,7 @@ async def test_a_failure_never_falls_back_elsewhere(europe, ctx, upstream, alice
     monkeypatch.setattr("app.providers.openai_compatible.MistralProvider.PAUSE", 0)
     await confirm(alice)
     upstream.default = Reply(status=status)
-    with pytest.raises(OriaError):
+    with pytest.raises(AiraError):
         await ask(ctx)
     assert {h for h, _ in upstream.chats} == {EUROPE}
 
@@ -104,7 +104,7 @@ async def test_no_credit_means_asking(europe, ctx, alice):
 
 async def test_an_agreement_covers_the_named_provider_only(europe, ctx, upstream):
     upstream.default = Reply(status=500)
-    with pytest.raises(OriaError):
+    with pytest.raises(AiraError):
         await ask(replace(ctx, pc_allowed=frozenset({"openrouter"})))
     assert {h for h, _ in upstream.chats} == {"openrouter.ai"}
 
@@ -195,5 +195,5 @@ async def test_a_file_made_from_the_pc_stays_out_of_missions(europe, alice, upst
     assert "4471" in await search(agent, {"query": "code portail"})
     await mark(c["id"])
     assert "4471" not in await search(agent, {"query": "code portail"})
-    with pytest.raises(OriaError, match="réservées"):
+    with pytest.raises(AiraError, match="réservées"):
         await read(agent, {"document_id": r.json()["id"]})

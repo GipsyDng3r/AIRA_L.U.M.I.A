@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 
 // GitHub Pages sert le site sous /<dépôt>/ ; l'application Android le charge depuis la racine.
-const android = process.env.ORIA_TARGET === "android";
+const android = process.env.AIRA_TARGET === "android";
 const repository = process.env.GITHUB_REPOSITORY?.split("/")[1];
 const base = process.env.VITE_BASE_PATH || (repository && !android ? `/${repository}/` : "/");
 
@@ -33,7 +33,7 @@ export default defineConfig({
       transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: csp }, injectTo: "head-prepend" }],
     },
   ],
-  define: { __APP_VERSION__: JSON.stringify(process.env.ORIA_VERSION ?? pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(process.env.AIRA_VERSION ?? pkg.version) },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: { target: "es2022", sourcemap: false },
   test: { include: ["src/**/*.test.{ts,tsx}"], environment: "jsdom", globals: true, setupFiles: "./src/test/setup.ts", restoreMocks: true },

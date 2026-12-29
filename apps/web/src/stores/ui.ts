@@ -32,7 +32,7 @@ export const useUi = create<UiState>((set, get) => ({
   sidebarOpen: false,
   setTheme: (theme) => {
     applyTheme(theme);
-    void storage.set("oria.theme", theme);
+    void storage.set("aira.theme", theme);
     set({ theme });
   },
   setSidebar: (sidebarOpen) => set({ sidebarOpen }),
@@ -45,7 +45,7 @@ export const useUi = create<UiState>((set, get) => ({
 }));
 
 export async function initTheme() {
-  const saved = (await storage.get("oria.theme")) as Theme | null;
+  const saved = (await storage.get("aira.theme")) as Theme | null;
   const theme = saved ?? "dark";
   applyTheme(theme);
   useUi.setState({ theme });

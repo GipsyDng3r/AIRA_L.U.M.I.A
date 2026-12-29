@@ -31,7 +31,7 @@ Le site et l'application ne contiennent ni clé ni donnée : ils demandent l'adr
 | Je veux… | Guide |
 |---|---|
 | l'essayer sur mon ordinateur | [Installation](docs/INSTALLATION.md) |
-| installer Aira Server dans Home Assistant | [Home Assistant](homeassistant/oria-server/DOCS.md) |
+| installer Aira Server dans Home Assistant | [Home Assistant](homeassistant/aira-server/DOCS.md) |
 | installer Aira Server chez moi (NAS, VM) | [NAS ou machine Linux](docs/NAS.md) |
 | l'installer sur un VPS | [Déploiement](docs/DEPLOYMENT.md) |
 | l'application Android | [Android](docs/ANDROID.md) |

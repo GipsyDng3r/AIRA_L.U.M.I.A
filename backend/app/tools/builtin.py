@@ -19,7 +19,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.database.session import session_maker
 from app.documents import tables
 from app.documents.render import clean_name, render
@@ -88,7 +88,7 @@ async def web_results(query: str, count: int = 6) -> list[dict[str, str]]:
             r.raise_for_status()
             items = [(i["title"], i["url"], i.get("content", "")) for i in r.json()["results"][:count]]
     except (httpx.HTTPError, KeyError, ValueError) as exc:
-        raise OriaError("Le moteur de recherche ne répond pas correctement.") from exc
+        raise AiraError("Le moteur de recherche ne répond pas correctement.") from exc
     return [{"title": t, "url": u, "excerpt": re.sub(r"<[^>]+>", "", c)[:1200]} for t, u, c in items]
 
 
@@ -157,7 +157,7 @@ async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
         _, sections = await asyncio.to_thread(extract, "page.pdf", body)
         text = "\n".join(f"[{s.location}] {s.text}" for s in sections)
     elif ctype and not re.search(r"text|json|xml", ctype):
-        raise OriaError("Ce type de contenu n'est pas lisible.")
+        raise AiraError("Ce type de contenu n'est pas lisible.")
     else:
         text = body.decode("utf-8", "replace")
         if "html" in ctype or "<html" in text[:500].lower():
@@ -194,18 +194,18 @@ async def document_read(ctx: ToolContext, a: dict[str, Any]) -> str:
     try:
         doc_id = uuid.UUID(a["document_id"])
     except ValueError as exc:
-        raise OriaError("Identifiant de document invalide.") from exc
+        raise AiraError("Identifiant de document invalide.") from exc
     async with session_maker()() as db:
         from app.documents.service import get_document, reserved
         from app.privacy.policy import rules
 
         doc = await get_document(db, ctx.user_id, doc_id)
         if doc.local_only and rules(ctx.privacy).external_models:
-            raise OriaError("Ce document est réservé au mode 100 % local.")
+            raise AiraError("Ce document est réservé au mode 100 % local.")
         if rules(ctx.privacy).external_models and await db.scalar(
             select(Document.id).where(Document.id == doc_id, reserved())
         ):
-            raise OriaError("Ce document contient des données réservées à sa conversation.")
+            raise AiraError("Ce document contient des données réservées à sa conversation.")
         parts = await read_document(db, ctx.user_id, doc_id, a.get("offset", 0), 10)
     return "\n\n".join(f"[{p.position}] {p.content}" for p in parts) or "Fin du document."
 
@@ -236,18 +236,18 @@ def evaluate(expression: str) -> float:
         if isinstance(n, ast.BinOp) and type(n.op) is ast.Pow:
             base, exp = walk(n.left), walk(n.right)
             if abs(exp) > 200 or abs(base) > 1e6:
-                raise OriaError("Puissance trop grande.")
+                raise AiraError("Puissance trop grande.")
             return base**exp
         if isinstance(n, ast.BinOp) and type(n.op) in OPS:
             return OPS[type(n.op)](walk(n.left), walk(n.right))
         if isinstance(n, ast.UnaryOp) and type(n.op) in OPS:
             return OPS[type(n.op)](walk(n.operand))
-        raise OriaError("Seules les opérations arithmétiques sont acceptées.")
+        raise AiraError("Seules les opérations arithmétiques sont acceptées.")
 
     try:
         return walk(ast.parse(expression, mode="eval"))
     except (SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as exc:
-        raise OriaError("Calcul impossible.") from exc
+        raise AiraError("Calcul impossible.") from exc
 
 
 async def data_query(ctx: ToolContext, a: dict[str, Any]) -> str:
@@ -264,7 +264,7 @@ async def calculator(_: ToolContext, a: dict[str, Any]) -> str:
 def inside(root: Path, relative: str) -> Path:
     path = (root / relative).resolve()
     if not path.is_relative_to(root) or path == root:
-        raise OriaError("Chemin hors de l'espace de travail.")
+        raise AiraError("Chemin hors de l'espace de travail.")
     return path
 
 
@@ -280,7 +280,7 @@ async def workspace_list(ctx: ToolContext, _: dict[str, Any]) -> str:
 async def workspace_read(ctx: ToolContext, a: dict[str, Any]) -> str:
     path = inside(ctx.workspace, a["path"])
     if not path.is_file():
-        raise OriaError("Fichier introuvable.")
+        raise AiraError("Fichier introuvable.")
     if path.suffix.lower() in (".pdf", ".docx", ".xlsx", ".pptx"):
         from app.documents.extract import extract
 
@@ -296,11 +296,11 @@ async def file_create(ctx: ToolContext, a: dict[str, Any]) -> str:
     if ctx.outbox is None:
         root = ctx.workspace
         if sum(p.stat().st_size for p in workspace_files(root).values()) + len(data) > 50_000_000:
-            raise OriaError("L'espace de travail est plein.")
+            raise AiraError("L'espace de travail est plein.")
         inside(root, name).write_bytes(data)
         return f"{name} créé ({len(data)} octets). Il sera joint au rapport."
     if len(ctx.outbox) >= MAX_FILES:
-        raise OriaError(f"{MAX_FILES} fichiers au maximum par réponse. Regroupe-les dans un zip.")
+        raise AiraError(f"{MAX_FILES} fichiers au maximum par réponse. Regroupe-les dans un zip.")
     if files:
         source = "\n".join(f["name"] for f in files)
     else:
@@ -311,9 +311,9 @@ async def file_create(ctx: ToolContext, a: dict[str, Any]) -> str:
 
 async def image_create(ctx: ToolContext, a: dict[str, Any]) -> str:
     if ctx.painter is None or ctx.outbox is None:
-        raise OriaError("Les images se créent dans une conversation.")
+        raise AiraError("Les images se créent dans une conversation.")
     if len(ctx.outbox) >= MAX_IMAGES:
-        raise OriaError(f"{MAX_IMAGES} images au maximum par réponse.")
+        raise AiraError(f"{MAX_IMAGES} images au maximum par réponse.")
     data, ext = await ctx.painter(a["prompt"], a.get("format", "1:1"), a.get("edit", False), a.get("aira"))
     stem = clean_name(re.sub(r"[./\\]", " ", a.get("title", "image")) + ".png")[:-4]
     taken = {f[0].rsplit(".", 1)[0] for f in ctx.outbox}
@@ -338,7 +338,7 @@ async def workspace_write(ctx: ToolContext, a: dict[str, Any]) -> str:
     root = ctx.workspace
     path = inside(root, a["path"])
     if sum(p.stat().st_size for p in workspace_files(root).values()) + len(a["content"]) > 20_000_000:
-        raise OriaError("L'espace de travail est plein.")
+        raise AiraError("L'espace de travail est plein.")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(a["content"])
     return f"{a['path']} écrit ({len(a['content'])} caractères)."
@@ -347,7 +347,7 @@ async def workspace_write(ctx: ToolContext, a: dict[str, Any]) -> str:
 async def workspace_delete(ctx: ToolContext, a: dict[str, Any]) -> str:
     path = inside(ctx.workspace, a["path"])
     if not path.is_file():
-        raise OriaError("Fichier introuvable.")
+        raise AiraError("Fichier introuvable.")
     path.unlink()
     return f"{a['path']} supprimé."
 
@@ -367,7 +367,7 @@ async def terminal_run(ctx: ToolContext, a: dict[str, Any]) -> str:
         r.raise_for_status()
         out = r.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise OriaError("Le bac à sable ne répond pas.") from exc
+        raise AiraError("Le bac à sable ne répond pas.") from exc
     for name, content in out.get("files", {}).items():
         path = inside(root, name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -393,9 +393,9 @@ async def _github(method: str, path: str, **kw: Any) -> httpx.Response:
                      "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}, **kw,
         )  # fmt: skip
     except httpx.HTTPError as exc:
-        raise OriaError("GitHub est injoignable.") from exc
+        raise AiraError("GitHub est injoignable.") from exc
     if r.status_code >= 400:
-        raise OriaError(f"GitHub a répondu {r.status_code}.")
+        raise AiraError(f"GitHub a répondu {r.status_code}.")
     return r
 
 
@@ -405,13 +405,13 @@ REPO = {"type": "string", "pattern": r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", "descri
 async def github_read(_: ToolContext, a: dict[str, Any]) -> str:
     path = a.get("path", "").strip("/")
     if ".." in path.split("/") or re.search(r"[?#%]", path):
-        raise OriaError("Chemin invalide.")
+        raise AiraError("Chemin invalide.")
     params = {"ref": a["ref"]} if a.get("ref") else {}
     data = (await _github("GET", f"repos/{a['repository']}/contents/{path}", params=params)).json()
     if isinstance(data, list):
         return "\n".join(f"{i['type']:5} {i['path']} ({i['size']} o)" for i in data)
     if data.get("encoding") != "base64":
-        raise OriaError("Fichier trop volumineux ou illisible.")
+        raise AiraError("Fichier trop volumineux ou illisible.")
     return base64.b64decode(data["content"]).decode(errors="replace")
 
 
@@ -431,7 +431,7 @@ async def email_send(_: ToolContext, a: dict[str, Any]) -> str:
     try:
         msg["From"], msg["To"], msg["Subject"] = s.smtp_from, a["to"], a["subject"]
     except ValueError as exc:
-        raise OriaError("Destinataire ou objet invalide.") from exc
+        raise AiraError("Destinataire ou objet invalide.") from exc
     msg.set_content(a["body"])
 
     def send() -> None:
@@ -444,7 +444,7 @@ async def email_send(_: ToolContext, a: dict[str, Any]) -> str:
     try:
         await asyncio.to_thread(send)
     except (OSError, smtplib.SMTPException) as exc:
-        raise OriaError("L'e-mail n'a pas pu être envoyé.") from exc
+        raise AiraError("L'e-mail n'a pas pu être envoyé.") from exc
     return f"E-mail envoyé à {a['to']}."
 
 

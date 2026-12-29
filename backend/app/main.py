@@ -22,7 +22,7 @@ from app.api.deps import current_user
 from app.core import telemetry
 from app.core.background import drain
 from app.core.config import get_settings
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import configure_logging, error_info, log
 from app.core.redis import close_redis, get_redis
 from app.database.session import dispose_engine, get_engine
@@ -54,7 +54,7 @@ class EdgeMiddleware:
             message = await receive()
             received += len(message.get("body", b""))
             if received > limit:
-                raise OriaError("Requête trop volumineuse.", code="trop_volumineux")
+                raise AiraError("Requête trop volumineuse.", code="trop_volumineux")
             return message
 
         async def wrapped(message: Message) -> None:
@@ -105,8 +105,8 @@ def create_app() -> FastAPI:
         docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None,
     )  # fmt: skip
 
-    @app.exception_handler(OriaError)
-    async def oria_error(_: Request, exc: OriaError) -> JSONResponse:
+    @app.exception_handler(AiraError)
+    async def aira_error(_: Request, exc: AiraError) -> JSONResponse:
         return failure(exc.status, exc.code, exc.message, exc.details)
 
     @app.exception_handler(HTTPException)

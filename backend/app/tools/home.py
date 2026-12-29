@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import error_info, log
 from app.tools.base import ToolContext
 
@@ -173,7 +173,7 @@ async def _request(path: str, body: dict[str, Any] | None) -> httpx.Response:
                 headers={"Authorization": f"Bearer {token}"},
             )  # fmt: skip
     except httpx.HTTPError as exc:
-        raise OriaError("Home Assistant ne répond pas.") from exc
+        raise AiraError("Home Assistant ne répond pas.") from exc
 
 
 async def devices() -> list[Device]:
@@ -181,7 +181,7 @@ async def devices() -> list[Device]:
     template = TEMPLATE.replace("__DOMAINS__", json.dumps([*DOMAINS, "camera", "sensor", "binary_sensor"]))
     r = await _request("template", {"template": template.replace("__CLASSES__", json.dumps(classes))})
     if r.status_code in (401, 403):
-        raise OriaError("Home Assistant refuse l'accès à Aira.")
+        raise AiraError("Home Assistant refuse l'accès à Aira.")
     try:
         r.raise_for_status()
         return [
@@ -191,7 +191,7 @@ async def devices() -> list[Device]:
         ]  # fmt: skip
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         log.warning("maison_illisible", status=r.status_code, **error_info(exc))
-        raise OriaError("La réponse de Home Assistant est illisible.") from exc
+        raise AiraError("La réponse de Home Assistant est illisible.") from exc
 
 
 def _clean(name: str) -> str:
@@ -361,7 +361,7 @@ def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bo
 
 def _open_plan(ctx: ToolContext) -> Plan:
     if not isinstance(ctx.home, Plan):
-        raise OriaError("La maison ne se pilote que depuis une conversation de l'administrateur.")
+        raise AiraError("La maison ne se pilote que depuis une conversation de l'administrateur.")
     return ctx.home
 
 
@@ -379,7 +379,7 @@ async def perform(calls: list[dict[str, Any]]) -> str:
     async def run(c: dict[str, Any]) -> bool:
         try:
             r = await _request(f"services/{c['domain']}/{c['service']}", c["data"])
-        except OriaError:
+        except AiraError:
             return False
         if r.status_code >= 400:
             log.warning("maison_refus", domain=c["domain"], service=c["service"], status=r.status_code)
@@ -399,7 +399,7 @@ async def perform(calls: list[dict[str, Any]]) -> str:
         await asyncio.sleep(pause)
         try:
             states = {d.id: d.state for d in await devices()}
-        except OriaError:
+        except AiraError:
             break
         late = [n for i, (state, n) in expected.items() if states.get(i) != state]
         if not late:
@@ -455,7 +455,7 @@ async def home_camera(ctx: ToolContext, a: dict[str, Any]) -> str:
 async def snapshot(d: Device) -> bytes | None:
     try:
         r = await _request(f"camera_proxy/{d.id}", None)
-    except OriaError:
+    except AiraError:
         return None
     return r.content if r.status_code == 200 and r.content else None
 

@@ -2,8 +2,8 @@ import { t } from "@/i18n";
 import { deviceName, isNative, storage } from "./platform";
 import type { User } from "./types";
 
-const REFRESH_KEY = "oria.refresh";
-const URL_KEY = "oria.server";
+const REFRESH_KEY = "aira.refresh";
+const URL_KEY = "aira.server";
 
 export class ApiError extends Error {
   constructor(
@@ -113,7 +113,7 @@ export function refreshSession(): Promise<User | null> {
     throw error;
   };
   // Verrou partagé entre onglets : le jeton ne sert qu'une fois.
-  refreshing ??= (navigator.locks ? navigator.locks.request("oria-refresh", () => attempt(true)) : attempt(true)).finally(
+  refreshing ??= (navigator.locks ? navigator.locks.request("aira-refresh", () => attempt(true)) : attempt(true)).finally(
     () => (refreshing = null),
   );
   return refreshing;

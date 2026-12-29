@@ -19,9 +19,9 @@ jobs:
     services: &services
       postgres:
         image: pgvector/pgvector:pg16
-        env: { POSTGRES_USER: oria, POSTGRES_PASSWORD: oria, POSTGRES_DB: oria_test }
+        env: { POSTGRES_USER: aira, POSTGRES_PASSWORD: aira, POSTGRES_DB: aira_test }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U oria" --health-interval 5s --health-retries 10
+        options: --health-cmd "pg_isready -U aira" --health-interval 5s --health-retries 10
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
@@ -97,8 +97,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: docker build -t oria-ha --build-context source=backend homeassistant/oria-server
-      - run: infrastructure/scripts/test-home-assistant.sh oria-ha
+      - run: docker build -t aira-ha --build-context source=backend homeassistant/aira-server
+      - run: infrastructure/scripts/test-home-assistant.sh aira-ha
 
   android:
     name: APK de test
@@ -118,4 +118,4 @@ jobs:
       - run: ./gradlew --no-daemon assembleDebug assembleRelease
         working-directory: apps/android
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: oria-debug-apk, path: apps/android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 14 }
+        with: { name: aira-debug-apk, path: apps/android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 14 }

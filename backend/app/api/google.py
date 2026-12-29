@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.api.deps import CurrentUser, Db
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import error_info, log
 from app.core.security import encrypt_secret
 from app.models import AuditLog, GoogleAccount
@@ -76,9 +76,9 @@ async def callback(state: str = "", code: str = "", error: str = "") -> HTMLResp
     title, text, status = "Compte Google relié", "Tu peux fermer cette page et revenir à Aira.", 200
     try:
         if error or not code:
-            raise OriaError("L'accord n'a pas été donné. Rien n'a été relié.")
+            raise AiraError("L'accord n'a pas été donné. Rien n'a été relié.")
         await google.finish(state, code)
-    except OriaError as exc:
+    except AiraError as exc:
         title, text, status = "Connexion interrompue", exc.message, 400
     except Exception as exc:
         log.error("google_en_echec", **error_info(exc))

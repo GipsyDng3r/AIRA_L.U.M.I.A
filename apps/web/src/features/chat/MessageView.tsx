@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AppWindow, Brush, Play, ChevronDown, Download, FoldVertical, FileArchive, FileCode, FileSpreadsheet, FileText, Globe, Info, Presentation, LoaderCircle, RotateCcw } from "lucide-react";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Face, type Mood } from "@/components/Oria";
+import { Face, type Mood } from "@/components/Aira";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/display";
 import { Dialog, Popover } from "@/components/ui/overlay";
@@ -101,7 +101,7 @@ function CreatedImage({ file }: { file: Attachment }) {
   );
 }
 const Painting = () => (
-  <div role="status" className="oria-canvas grid aspect-square w-64 max-w-full place-items-center rounded-2xl border border-border text-sm text-muted">
+  <div role="status" className="aira-canvas grid aspect-square w-64 max-w-full place-items-center rounded-2xl border border-border text-sm text-muted">
     <span className="flex items-center gap-2"><Brush className="size-4 text-primary" aria-hidden />{t("Aira dessine…")}</span>
   </div>
 );

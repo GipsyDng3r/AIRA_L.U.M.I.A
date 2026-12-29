@@ -11,7 +11,7 @@
 (() => {
   if (parent === window || self.origin !== "null") return;
   // Sur un très ancien composant Android, le pont vers le téléphone serait visible d'ici : rien n'est alors affiché.
-  if ("androidBridge" in window) return parent.postMessage({ oria: "bloque" }, "*");
+  if ("androidBridge" in window) return parent.postMessage({ aira: "bloque" }, "*");
   addEventListener("message", (e) => {
     if (e.source !== parent || typeof e.data?.html !== "string") return;
     const { html } = e.data;
@@ -20,7 +20,7 @@
     document.close();
   });
   // Remplacer une page encore en cours de lecture peut la laisser vide : on attend la fin du chargement.
-  addEventListener("load", () => parent.postMessage({ oria: "pret" }, "*"), { once: true });
+  addEventListener("load", () => parent.postMessage({ aira: "pret" }, "*"), { once: true });
 })();
 </script>
 </head>

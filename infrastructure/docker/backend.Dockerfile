@@ -7,12 +7,12 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
 FROM python:3.13-slim-bookworm
-RUN useradd --uid 10000 --create-home oria && mkdir /data && chown oria /data
+RUN useradd --uid 10000 --create-home aira && mkdir /data && chown aira /data
 WORKDIR /srv
 COPY --from=build /srv/.venv /srv/.venv
 COPY . .
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1 DATA_DIR=/data ENVIRONMENT=production
-USER oria
+USER aira
 EXPOSE 8000
 # Les en-têtes X-Forwarded-* ne sont acceptés que parce que seul le proxy Caddy peut joindre ce port.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header", \

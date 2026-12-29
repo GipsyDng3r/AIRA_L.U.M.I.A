@@ -1,5 +1,5 @@
 [project]
-name = "oria-backend"
+name = "aira-backend"
 version = "0.11.0"
 description = "Aira — backend FastAPI"
 requires-python = ">=3.12"

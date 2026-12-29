@@ -18,8 +18,8 @@ La dernière commande affiche un lien : ouvre-le et connecte-toi. Si Docker ou T
 ## 2. Aira Server
 
 ```bash
-git clone https://github.com/GipsyDng3r/AIRA_L.U.M.I.A.git oria
-cd oria
+git clone https://github.com/GipsyDng3r/AIRA_L.U.M.I.A.git aira
+cd aira
 sudo infrastructure/scripts/install.sh
 ```
 

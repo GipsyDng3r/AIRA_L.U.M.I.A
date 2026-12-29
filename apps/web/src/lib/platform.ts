@@ -11,7 +11,17 @@ import { t } from "@/i18n";
 export const isNative = Capacitor.isNativePlatform();
 
 export const storage = {
-  get: async (key: string) => (isNative ? (await Preferences.get({ key })).value : localStorage.getItem(key)),
+  get: async (key: string) => {
+    if (isNative) return (await Preferences.get({ key })).value;
+    // Valeurs rangées sous l'ancien nom, avant la 0.11.0 : reprises une fois, pour ne pas déconnecter.
+    const former = key.replace(/^aira\./, "oria.");
+    const old = localStorage.getItem(former);
+    if (old !== null) {
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, old);
+      localStorage.removeItem(former);
+    }
+    return localStorage.getItem(key);
+  },
   set: async (key: string, value: string) =>
     isNative ? Preferences.set({ key, value }) : localStorage.setItem(key, value),
   remove: async (key: string) => (isNative ? Preferences.remove({ key }) : localStorage.removeItem(key)),

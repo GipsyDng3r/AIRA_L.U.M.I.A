@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 
 MAX_BYTES = 20 * 1024 * 1024
 FONTS = Path(__file__).parent / "fonts"
@@ -37,7 +37,7 @@ BINARY = {
 }  # fmt: skip
 
 
-class RenderError(OriaError):
+class RenderError(AiraError):
     code = "fichier_impossible"
 
 
@@ -93,7 +93,7 @@ def render(name: str, content: str = "", *, encoding: str = "text", files: list[
     elif ext in WRITERS:
         try:
             data = WRITERS[ext](content)
-        except OriaError:
+        except AiraError:
             raise
         except Exception as exc:
             raise RenderError(f"La mise en forme du fichier .{ext} a échoué. Simplifie le contenu.") from exc

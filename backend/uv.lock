@@ -1964,7 +1964,7 @@ wheels = [
 ]
 
 [[package]]
-name = "oria-backend"
+name = "aira-backend"
 version = "0.11.0"
 source = { virtual = "." }
 dependencies = [

@@ -11,7 +11,7 @@ from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 from app.core.logging import error_info, log
 from app.core.security import decrypt_secret
 from app.models import McpServer
@@ -33,11 +33,11 @@ async def _with_client(url: str, headers: dict[str, str], action: Any) -> Any:
         async with httpx2.AsyncClient(headers=headers, timeout=60, follow_redirects=False) as http:
             async with Client(streamable_http_client(url, http_client=http), read_timeout_seconds=60) as client:
                 return await action(client)
-    except OriaError:
+    except AiraError:
         raise
     except Exception as exc:
         log.warning("mcp_en_echec", **error_info(exc))
-        raise OriaError("Le serveur MCP ne répond pas correctement.", code="mcp_injoignable") from exc
+        raise AiraError("Le serveur MCP ne répond pas correctement.", code="mcp_injoignable") from exc
 
 
 async def discover(url: str, headers: dict[str, str]) -> list[dict[str, Any]]:
@@ -85,7 +85,7 @@ def _spec(server: McpServer, tool: dict[str, Any]) -> ToolSpec:
                 )
             ).scalar_one_or_none()
             if s is None:
-                raise OriaError("Ce serveur MCP n'est plus disponible.")
+                raise AiraError("Ce serveur MCP n'est plus disponible.")
             url, headers = s.url, server_headers(s)
 
         async def action(client: Client) -> str:

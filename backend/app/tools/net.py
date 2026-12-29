@@ -8,12 +8,12 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 
 from app.core.config import get_settings
-from app.core.errors import OriaError
+from app.core.errors import AiraError
 
 MAX_BYTES = 2_000_000
 
 
-class BlockedAddress(OriaError):
+class BlockedAddress(AiraError):
     code = "adresse_interdite"
 
 
@@ -57,14 +57,14 @@ async def safe_get(url: str, transport: httpx.AsyncBaseTransport | None = None) 
                     url = urljoin(url, r.headers["location"])
                     continue
                 if r.status_code >= 400:
-                    raise OriaError(f"La page a répondu {r.status_code}.", code="page_inaccessible")
+                    raise AiraError(f"La page a répondu {r.status_code}.", code="page_inaccessible")
                 body = b""
                 async for block in r.aiter_bytes():
                     body += block
                     if len(body) > MAX_BYTES:
                         break
                 return url, r.headers.get("content-type", ""), body[:MAX_BYTES]
-    raise OriaError("Trop de redirections.", code="page_inaccessible")
+    raise AiraError("Trop de redirections.", code="page_inaccessible")
 
 
 async def check_mcp_url(url: str) -> None:

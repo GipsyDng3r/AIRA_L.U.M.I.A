@@ -158,3 +158,18 @@ async def test_oversized_request_is_rejected(anonymous, settings):
     settings(max_body_bytes=1000)
     r = await anonymous.post("/api/v1/auth/login", content=b"x" * 2000)
     assert r.status_code == 413
+
+
+def test_keys_saved_under_the_former_name_stay_readable():
+    import base64
+    import hashlib
+
+    from cryptography.fernet import Fernet
+
+    from app.core.config import get_settings
+
+    s = get_settings()
+    source = (s.encryption_key or s.secret_key).get_secret_value().encode()
+    former = Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"oria-secrets-v1:" + source).digest()))
+    assert security.decrypt_secret(former.encrypt(b"cle-api").decode()) == "cle-api"
+    assert security.decrypt_secret(security.encrypt_secret("autre")) == "autre"

@@ -3,7 +3,7 @@
 from typing import Any
 
 
-class OriaError(Exception):
+class AiraError(Exception):
     status = 400
     code = "erreur"
 
@@ -14,33 +14,33 @@ class OriaError(Exception):
         self.details = details or {}
 
 
-class NotFound(OriaError):
+class NotFound(AiraError):
     status, code = 404, "introuvable"
 
 
-class Forbidden(OriaError):
+class Forbidden(AiraError):
     status, code = 403, "interdit"
 
 
-class Unauthorized(OriaError):
+class Unauthorized(AiraError):
     status, code = 401, "non_authentifie"
 
 
-class Conflict(OriaError):
+class Conflict(AiraError):
     status, code = 409, "conflit"
 
 
-class RateLimited(OriaError):
+class RateLimited(AiraError):
     status, code = 429, "trop_de_requetes"
 
 
-class BudgetBlocked(OriaError):
+class BudgetBlocked(AiraError):
     status, code = 402, "budget_atteint"
 
 
-class NoModelAvailable(OriaError):
+class NoModelAvailable(AiraError):
     status, code = 503, "aucun_modele"
 
 
-class PrivacyViolation(OriaError):
+class PrivacyViolation(AiraError):
     status, code = 409, "confidentialite"

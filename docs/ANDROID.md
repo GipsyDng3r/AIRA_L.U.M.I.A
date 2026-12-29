@@ -4,7 +4,7 @@ La même interface que le site, dans une application Capacitor 9. Android 8 ou p
 
 ## Installer
 
-**APK de test** : dans l'onglet *Actions* du dépôt, ouvre la dernière exécution réussie de « Tests » et télécharge `oria-debug-apk`. Il s'installe à côté de la version définitive, sous un autre identifiant. Sa clé change à chaque compilation : désinstalle l'ancien avant d'en installer un nouveau.
+**APK de test** : dans l'onglet *Actions* du dépôt, ouvre la dernière exécution réussie de « Tests » et télécharge `aira-debug-apk`. Il s'installe à côté de la version définitive, sous un autre identifiant. Sa clé change à chaque compilation : désinstalle l'ancien avant d'en installer un nouveau.
 
 **Version publiée** : page *Releases* du dépôt.
 
@@ -15,8 +15,8 @@ Android demande d'autoriser l'installation depuis ton navigateur, puisque l'appl
 Crée ta clé une seule fois et garde-la : sans elle, plus aucune mise à jour n'est possible.
 
 ```bash
-keytool -genkeypair -v -keystore oria-release.jks -alias oria -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 oria-release.jks
+keytool -genkeypair -v -keystore aira-release.jks -alias aira -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 aira-release.jks
 ```
 
 Dans *Settings*, *Secrets and variables*, *Actions*, crée :
@@ -25,7 +25,7 @@ Dans *Settings*, *Secrets and variables*, *Actions*, crée :
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | la sortie de la commande `base64` |
 | `ANDROID_KEYSTORE_PASSWORD` | le mot de passe du fichier |
-| `ANDROID_KEY_ALIAS` | `oria` |
+| `ANDROID_KEY_ALIAS` | `aira` |
 | `ANDROID_KEY_PASSWORD` | le mot de passe de la clé |
 
 Sans ces secrets, la version publiée contient un APK de test, nommé `DEBUG` et marqué comme préversion.

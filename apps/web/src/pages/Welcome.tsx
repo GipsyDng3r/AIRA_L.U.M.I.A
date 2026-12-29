@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Face, Figure, Kana, Wordmark, type Mood } from "@/components/Oria";
+import { Face, Figure, Kana, Wordmark, type Mood } from "@/components/Aira";
 import { Button } from "@/components/ui/button";
 import { Load, Notice } from "@/components/ui/display";
 import { Field, Input } from "@/components/ui/form";
@@ -12,7 +12,7 @@ function Frame({ title, text, mood, children }: { title: string; text?: string; 
   return (
     <main className="h-full overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,0.8fr)]">
       <div className="relative h-[44vh] min-h-64 overflow-hidden rounded-b-3xl bg-[linear-gradient(#281f21,#1b1b26_30%,#1a1d30_65%,#121524)] lg:m-3 lg:h-auto lg:rounded-3xl">
-        <div role="img" aria-label={t("Aira, une fée blonde en robe noire, bras croisés, sourit")} className="oria-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
+        <div role="img" aria-label={t("Aira, une fée blonde en robe noire, bras croisés, sourit")} className="aira-fade absolute inset-0 mx-auto aspect-[2/3] h-full max-w-full lg:inset-y-0 lg:my-auto lg:h-auto lg:max-h-full">
           <Figure mood={mood} className="size-full" />
         </div>
         <Kana className="absolute top-[calc(var(--safe-top)+1rem)] right-4 h-24 text-white/85 drop-shadow-lg lg:top-8 lg:right-8 lg:h-56" />

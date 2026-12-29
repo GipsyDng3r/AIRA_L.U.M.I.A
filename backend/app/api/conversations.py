@@ -13,7 +13,7 @@ from app.api import serialize as ser
 from app.api.deps import CurrentUser, Db
 from app.billing.service import spent
 from app.core.config import get_settings
-from app.core.errors import NotFound, OriaError, PrivacyViolation
+from app.core.errors import AiraError, NotFound, PrivacyViolation
 from app.documents import service as documents
 from app.documents.extract import check_image, extract
 from app.memory.service import extract_memories
@@ -154,7 +154,7 @@ async def patch_conversation(
     changes = body.model_dump(exclude_unset=True)
     nullable = {"forced_model", "budget_usd", "project_id"}
     if any(v is None and k not in nullable for k, v in changes.items()):
-        raise OriaError("Une valeur obligatoire est vide.")
+        raise AiraError("Une valeur obligatoire est vide.")
     await check_project(db, user.id, changes.get("project_id"))
     if c.privacy_mode == "local" and changes.get("privacy_mode") == "memory":
         # Sinon tout l'historique local partirait chez un fournisseur au message suivant.
@@ -185,7 +185,7 @@ async def export_conversation(conversation_id: uuid.UUID, user: CurrentUser, db:
     c = await owned(db, Conversation, user.id, conversation_id, "Conversation")
     q = select(Message).where(Message.conversation_id == c.id, Message.content != "").order_by(Message.created_at)
     return {
-        "format": "oria-conversation-v1",
+        "format": "aira-conversation-v1",
         "title": c.title,
         "privacy_mode": c.privacy_mode,
         "messages": [{"role": m.role, "content": m.content} for m in (await db.execute(q)).scalars()],
@@ -240,7 +240,7 @@ async def read_body(request: Request) -> bytes:
     async for block in request.stream():
         data += block
         if len(data) > limit:
-            raise OriaError("Le fichier dépasse la taille maximale.", code="fichier_trop_grand")
+            raise AiraError("Le fichier dépasse la taille maximale.", code="fichier_trop_grand")
     return bytes(data)
 
 

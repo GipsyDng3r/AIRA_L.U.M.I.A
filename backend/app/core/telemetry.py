@@ -33,7 +33,7 @@ def record_generation(
         return
     try:
         with client.start_as_current_observation(
-            name=f"oria.{agent}", as_type="generation", model=model,
+            name=f"aira.{agent}", as_type="generation", model=model,
             usage_details={"input": input_tokens, "output": output_tokens},
             cost_details={"total": cost_usd},
             metadata={"task": task, "cost_status": cost_status, "latency_ms": latency_ms, "success": success},

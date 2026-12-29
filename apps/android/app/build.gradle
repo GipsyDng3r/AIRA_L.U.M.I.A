@@ -4,22 +4,22 @@ def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 
-// La version vient du tag Git (ORIA_VERSION=1.4.2), sinon de apps/web/package.json.
-def oriaVersion = System.getenv('ORIA_VERSION') ?: new groovy.json.JsonSlurper().parse(file('../../web/package.json')).version
-def parts = (oriaVersion.tokenize('-')[0].tokenize('.') + ['0', '0', '0']).take(3)*.toInteger()
-def oriaVersionCode = parts[0] * 1000000 + parts[1] * 1000 + parts[2]
+// La version vient du tag Git (AIRA_VERSION=1.4.2), sinon de apps/web/package.json.
+def airaVersion = System.getenv('AIRA_VERSION') ?: new groovy.json.JsonSlurper().parse(file('../../web/package.json')).version
+def parts = (airaVersion.tokenize('-')[0].tokenize('.') + ['0', '0', '0']).take(3)*.toInteger()
+def airaVersionCode = parts[0] * 1000000 + parts[1] * 1000 + parts[2]
 
 // Signature de production : fournie par l'environnement, jamais par le dépôt.
 def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
 
 android {
-    namespace = "io.github.gipsydng3r.oria"
+    namespace = "io.github.gipsydng3r.aira"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.gipsydng3r.oria"
+        applicationId "io.github.gipsydng3r.aira"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode oriaVersionCode
-        versionName oriaVersion
+        versionCode airaVersionCode
+        versionName airaVersion
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

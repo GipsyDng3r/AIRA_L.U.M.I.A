@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bot, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { Face, Scene, useGreeting } from "@/components/Oria";
+import { Face, Scene, useGreeting } from "@/components/Aira";
 import { MenuButton } from "@/components/layout/Shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Badge, Loading, Meter, Notice } from "@/components/ui/display";

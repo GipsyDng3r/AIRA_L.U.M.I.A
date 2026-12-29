@@ -10,10 +10,10 @@ from datetime import UTC, datetime, timedelta
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from app.core.config import get_settings
-from app.core.errors import OriaError, Unauthorized
+from app.core.errors import AiraError, Unauthorized
 
 _hasher = PasswordHasher()
 # Vérifié quand le compte n'existe pas, pour que la durée ne révèle pas l'existence d'une adresse.
@@ -70,10 +70,12 @@ def hash_token(token: str) -> str:
     return hmac.new(key, token.encode(), hashlib.sha256).hexdigest()
 
 
-def _fernet() -> Fernet:
+def _fernet() -> MultiFernet:
     s = get_settings()
     source = (s.encryption_key or s.secret_key).get_secret_value().encode()
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"oria-secrets-v1:" + source).digest()))
+    # La seconde relit les clés enregistrées avant la 0.11.0, quand le projet s'appelait encore ainsi.
+    labels = (b"aira-secrets-v1:", b"oria-secrets-v1:")
+    return MultiFernet([Fernet(base64.urlsafe_b64encode(hashlib.sha256(x + source).digest())) for x in labels])
 
 
 def encrypt_secret(value: str) -> str:
@@ -84,7 +86,7 @@ def decrypt_secret(value: str) -> str:
     try:
         return _fernet().decrypt(value.encode()).decode()
     except InvalidToken as exc:
-        raise OriaError(
+        raise AiraError(
             "Un secret enregistré ne peut plus être déchiffré : la clé de chiffrement a changé.",
             code="secret_illisible",
         ) from exc

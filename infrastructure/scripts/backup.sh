@@ -7,7 +7,7 @@ stamp="$(date -u +%Y%m%d-%H%M%S)"
 umask 077
 mkdir -p "$dir"
 trap 'rm -f "$dir/db-$stamp.dump.partiel" "$dir/data-$stamp.tar.gz.partiel"' EXIT
-docker compose exec -T db pg_dump -U oria -d oria -Fc >"$dir/db-$stamp.dump.partiel"
+docker compose exec -T db pg_dump -U aira -d aira -Fc >"$dir/db-$stamp.dump.partiel"
 docker compose exec -T backend tar -C /data -czf - . >"$dir/data-$stamp.tar.gz.partiel"
 # Un fichier n'est rendu visible que s'il est complet et relisible.
 docker compose exec -T db pg_restore --list <"$dir/db-$stamp.dump.partiel" >/dev/null

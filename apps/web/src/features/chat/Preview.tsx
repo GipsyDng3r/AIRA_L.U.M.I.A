@@ -12,7 +12,7 @@ import { CopyButton } from "./Markdown";
 import { fileUrl } from "./files";
 import { prepare } from "./preview";
 
-type Signal = { oria: "pret" } | { oria: "bloque" } | { oria: "erreur"; message: string };
+type Signal = { aira: "pret" } | { aira: "bloque" } | { aira: "erreur"; message: string };
 
 /** Le cadre isolé. Il n'a pas l'origine d'Aira : ni session, ni stockage, ni requête vers le serveur. */
 function Frame({ name, source, onError }: { name: string; source: string; onError: (message: string) => void }) {
@@ -29,9 +29,9 @@ function Frame({ name, source, onError }: { name: string; source: string; onErro
     const listen = (e: MessageEvent<Signal>) => {
       // Tout ce qui vient du cadre est écrit par la page affichée : on n'en lit que du texte.
       if (!frame.current || e.source !== frame.current.contentWindow) return;
-      if (e.data?.oria === "pret") send();
-      else if (e.data?.oria === "bloque") setBlocked(true);
-      else if (e.data?.oria === "erreur") onError(String(e.data.message).slice(0, 400));
+      if (e.data?.aira === "pret") send();
+      else if (e.data?.aira === "bloque") setBlocked(true);
+      else if (e.data?.aira === "erreur") onError(String(e.data.message).slice(0, 400));
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);

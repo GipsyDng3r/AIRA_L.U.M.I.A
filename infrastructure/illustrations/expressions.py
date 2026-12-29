@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 # Cadrage de la tête dans l'original (832 x 1248). Le dessin en pied (1664 x 2496) l'entoure de ciel : l'original y occupe
-# le rectangle (116, 120, 1547, 2267), dont `components/Oria.tsx` déduit la place de la tête.
+# le rectangle (116, 120, 1547, 2267), dont `components/Aira.tsx` déduit la place de la tête.
 HEAD = (295, 50, 575, 330)
 SIZE, OUT, SS = 800, 560, 4
 INK = (38, 18, 24, 255)

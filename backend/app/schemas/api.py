@@ -254,7 +254,7 @@ class McpServerPatch(In):
 
 
 class ConversationImportIn(In):
-    format: Literal["oria-conversation-v1"]
+    format: Literal["aira-conversation-v1", "oria-conversation-v1"]  # second : exports d'avant la 0.11.0
     title: Short
     privacy_mode: Privacy = "memory"
     messages: list[TurnIn] = Field(max_length=5000)
