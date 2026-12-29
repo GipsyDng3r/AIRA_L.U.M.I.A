@@ -13,6 +13,8 @@ boot: auto
 timeout: 60
 backup: cold
 tmpfs: true
+# Piloter la maison : Aira passe par le Supervisor, sans jeton à créer. Le serveur limite lui-même ce qu'elle peut faire.
+homeassistant_api: true
 options:
   hostname: oria
 schema:

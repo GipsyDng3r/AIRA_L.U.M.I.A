@@ -1,9 +1,11 @@
 """Règles des trois modes de confidentialité, réunies en un seul endroit."""
 
 import ipaddress
+import re
 import socket
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 from urllib.parse import urlsplit
 
 from app.core.config import get_settings
@@ -37,6 +39,16 @@ RULES = {
 
 def rules(mode: str) -> Rules:
     return RULES[PrivacyMode(mode)]
+
+
+HOME_NOTE = "(Demande sur la maison traitée. Le détail reste sur le serveur.)"
+
+
+def without_home(content: str, meta: dict[str, Any]) -> str:
+    """Texte d'une réponse sans l'état de la maison, avant de le confier à un modèle."""
+    for said in meta.get("home") or []:
+        content = content.replace(said, HOME_NOTE)
+    return re.sub(rf"{re.escape(HOME_NOTE)}(\s*{re.escape(HOME_NOTE)})+", HOME_NOTE, content)
 
 
 def ollama_is_private() -> bool:

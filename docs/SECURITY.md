@@ -32,6 +32,12 @@ Le site et l'APK ne contiennent aucun secret. Le jeton de renouvellement est dan
 
 L'administrateur du serveur peut techniquement lire la base. Les conversations n'y sont pas chiffrées individuellement : chiffre le disque du VPS si c'est un risque pour toi.
 
+### Maison
+
+- L'application Home Assistant reçoit du Supervisor un jeton qui donne accès à toute l'API. Il n'est transmis qu'au serveur, et le serveur n'accepte qu'une liste fermée d'actions (`backend/app/tools/home.py`).
+- Le modèle ne fournit que des mots et une action. Le serveur choisit les appareils, décide si un accord est nécessaire et écrit la réponse. Ce texte est remplacé par une mention neutre dans l'historique, les résumés, les souvenirs et les missions.
+- L'image d'une caméra est enregistrée dans la conversation, sur le serveur, et marquée « local ». Elle disparaît avec la conversation.
+
 ## Risques connus
 
 - Un serveur MCP est contrôlé avant la connexion, mais son adresse IP n'est pas figée ensuite. N'ajoute que des serveurs de confiance.

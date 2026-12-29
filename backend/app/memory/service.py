@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import NotFound
 from app.memory.search import embed, hybrid_search
 from app.models import Conversation, Memory, Message, User
-from app.privacy.policy import rules
+from app.privacy.policy import rules, without_home
 from app.providers.base import ChatMessage
 from app.router.classifier import classify, estimate_tokens
 from app.router.escalation import extract_json
@@ -131,7 +131,7 @@ async def extract_memories(db: AsyncSession, conversation_id: uuid.UUID, consent
             .limit(12)
         )
     ).scalars()
-    transcript = "\n".join(f"{m.role} : {m.content[:2000]}" for m in reversed(list(rows)))
+    transcript = "\n".join(f"{m.role} : {without_home(m.content, m.meta)[:2000]}" for m in reversed(list(rows)))
     if len(transcript) < 40:
         return 0
     analysis = classify("Résume en JSON")
