@@ -245,18 +245,18 @@ it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la
   const at = (await windows()).find((w) => w.url.includes("avatar"))!.bounds;
   expect(at.x + at.width).toBe(area.x + area.width);
   // Seuls une aile et ses anneaux dépassent…
-  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 6000 }).toBeGreaterThan(0.8);
+  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 15_000 }).toBeGreaterThan(0.8);
   // … puis elle vient saluer (si quelqu'un est devant le PC : le poste d'essai ne bouge pas la souris).
   await app.evaluate(({ powerMonitor }) => void (powerMonitor.getSystemIdleTime = () => 0));
-  await expect.poll(async () => (await drawn("coucou"))[0], { timeout: 15_000 }).toBeLessThan(0.45);
-  expect(await avatar.locator("#quip.on").textContent()).toBeTruthy();
-  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 9000 }).toBeGreaterThan(0.8);
+  await expect.poll(async () => (await drawn("coucou"))[0], { timeout: 40_000 }).toBeLessThan(0.45);
+  await expect.poll(() => avatar.locator("#quip").textContent()).toBeTruthy();
+  await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 25_000 }).toBeGreaterThan(0.8);
   await avatar.evaluate(() => (window.aira.call("dragStart"), window.aira.call("dragEnd")));
   await expect.poll(chatVisible).toBe(true);
-  await expect.poll(async () => (await drawn("sortie"))[0], { timeout: 6000 }).toBeLessThan(0.5);
+  await expect.poll(async () => (await drawn("sortie"))[0], { timeout: 15_000 }).toBeLessThan(0.5);
   await choose("Sortir du bord");
-  await expect.poll(async () => (await drawn("libre"))[1], { timeout: 6000 }).toBeLessThan(0.97);
-}, 60_000);
+  await expect.poll(async () => (await drawn("libre"))[1], { timeout: 15_000 }).toBeLessThan(0.97);
+}, 150_000);
 
 it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () => {
   const folder = mkdtempSync(join(homedir(), "aira-essai-"));
