@@ -31,10 +31,13 @@ export interface Settings {
   files: boolean;
 }
 export const defaults: Settings = {
-  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 1, speed: 1.05, readAll: false,
+  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 10, speed: 1.05, readAll: false,
   notifications: true, hello: true, autostart: false, listen: false, mic: null, calls: [], outfit: "auto", city: "", files: true,
 };
+/** Estelle a son propre moteur, plus rapide, qui n'a pas de réglage de vitesse. */
+export const ESTELLE = 10;
 export const VOICES = [
+  { id: ESTELLE, label: "Estelle" },
   { id: 1, label: "Vive et enjouée" },
   { id: 3, label: "Assurée" },
   { id: 0, label: "Posée" },
@@ -165,7 +168,8 @@ export interface State {
 /** Messages du processus principal vers l'avatar. */
 export type AvatarEvent =
   | { type: "mood"; mood: Mood; ms?: number }
-  | { type: "speech"; samples: Float32Array; rate: number }
+  /** `more` : suite de la même phrase, à enchaîner sans pause. */
+  | { type: "speech"; samples: Float32Array; rate: number; more?: boolean }
   | { type: "hush" }
   /** `text` : petite phrase affichée, sans être dite. */
   | { type: "wave"; text?: string }

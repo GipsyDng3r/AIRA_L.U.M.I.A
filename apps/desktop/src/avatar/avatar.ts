@@ -32,14 +32,14 @@ function setMood(next: Mood, ms?: number) {
 const audio = new AudioContext();
 let playing: { source: AudioBufferSourceNode; start: number; end: number; track: Mouth[] }[] = [];
 
-function say(samples: Float32Array, rate: number) {
+function say(samples: Float32Array, rate: number, more = false) {
   void audio.resume();
   const buffer = audio.createBuffer(1, samples.length, rate);
   buffer.copyToChannel(new Float32Array(samples), 0);
   const source = audio.createBufferSource();
   source.buffer = buffer;
   source.connect(audio.destination);
-  const start = Math.max(audio.currentTime + 0.03, (playing.at(-1)?.end ?? 0) + 0.12);
+  const start = Math.max(audio.currentTime + 0.03, (playing.at(-1)?.end ?? 0) + (more ? 0 : 0.12));
   const item = { source, start, end: start + buffer.duration, track: mouthTrack(samples, rate) };
   source.onended = () => (playing = playing.filter((p) => p !== item));
   source.start(start);
@@ -89,7 +89,7 @@ function quip(text: string) {
 
 aira.onAvatar((e) => {
   if (e.type === "mood") setMood(e.mood, e.ms);
-  else if (e.type === "speech") say(e.samples, e.rate);
+  else if (e.type === "speech") say(e.samples, e.rate, e.more);
   else if (e.type === "hush") quiet();
   else if (e.type === "look") Object.assign(target, { x: e.x, y: e.y });
   else if (e.type === "spin" || e.type === "alert") rings[e.type] = e.on;

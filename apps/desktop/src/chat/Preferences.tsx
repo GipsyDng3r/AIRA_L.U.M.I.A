@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { VOICES, type Settings, type State } from "../shared/types";
+import { ESTELLE, VOICES, type Settings, type State } from "../shared/types";
 import { aira, useAction } from "./App";
 
 const names: Record<string, string> = { Control: "Ctrl", Shift: "Maj", Space: "Espace", Super: "Windows" };
@@ -63,7 +63,7 @@ export function Preferences({ state }: { state: State }) {
       <label className="line"><span>Voix d'Aira</span>
         <select value={s.speaker} onChange={(e) => set({ speaker: Number(e.target.value) })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
       </label>
-      <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>
+      {s.speaker !== ESTELLE && <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>}
       {check("readAll", "Lire aussi les longues réponses en entier")}
       <button onClick={() => void aira.call("tryVoice")}>Écouter</button>
       {state.voiceError && <p className="error">{state.voiceError}</p>}
@@ -167,7 +167,7 @@ export function Preferences({ state }: { state: State }) {
           {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => aira.call("logout"))}>Se déconnecter</button>}
         </>
       )}
-      <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix est calculée sur ce PC avec Supertonic 3, et l'écoute avec Kroko ASR.</small>
+      <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix est calculée sur ce PC avec Pocket TTS ou Supertonic 3, et l'écoute avec Kroko ASR.</small>
     </div>
   );
 }
