@@ -331,6 +331,8 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
   const folder = mkdtempSync(join(homedir(), "aira-montre-"));
   const name = folder.split(/[\\/]/).at(-1)!;
   const windows = process.platform === "win32";
+  const start = Date.now();
+  const say = (what: string) => process.stderr.write(`[dossier ${Math.round((Date.now() - start) / 1000)} s] ${what}\n`);
   /** Emplacements ouverts : les vraies fenêtres sous Windows, l'appel ailleurs. */
   const shown = async () => windows
     ? execFileSync("powershell", ["-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.Folder.Self.Path }"]).toString()
@@ -349,24 +351,27 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
       return chat.getByRole("button", { name: "Envoyer" }).count();
     })();
     await chat.evaluate(() => (window as unknown as Window).aira.call("send", "Ouvre mon dossier utilisateur"));
-    await expect.poll(() => server.device.answers.length, { timeout: 15_000 }).toBe(from + 3);
+    await expect.poll(() => server.device.answers.length, { timeout: 60_000 }).toBe(from + 3);
+    say("ouverts");
     const [home, own, program] = server.device.answers.slice(from);
     expect(home).toMatchObject({ text: expect.stringContaining("est ouvert") });
     expect(home!.text).not.toContain(homedir());
     expect(own).toMatchObject({ text: expect.stringContaining("est ouvert") });
     expect(program!.error).toContain("autorisé");
-    await expect.poll(async () => (await shown()).split(/\r?\n/).map((p) => p.replace(/[\\/]$/, "")), { timeout: 15_000 }).toEqual(expect.arrayContaining([homedir(), folder]));
+    await expect.poll(async () => (await shown()).split(/\r?\n/).map((p) => p.replace(/[\\/]$/, "")), { timeout: 60_000 }).toEqual(expect.arrayContaining([homedir(), folder]));
 
+    say("fenêtres vues");
     expect(await drawing).toBe(0); // la réponse n'est pas finie
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     await chat.getByAltText("plage.png").waitFor();
     await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
   } finally {
+    say("image vue, ou essai arrêté");
     if (windows) execFileSync("powershell", ["-NoProfile", "-Command", "@((New-Object -ComObject Shell.Application).Windows()) | ForEach-Object { $_.Quit() }"]);
     await chat.evaluate((n) => (window as unknown as Window).aira.call("removeFolder", n), name);
     rmSync(folder, { recursive: true, force: true });
   }
-}, 60_000);
+}, 240_000);
 
 it("ouvre les réglages du serveur dans le navigateur, déjà connecté", async () => {
   await app.evaluate(({ shell }) => void (shell.openExternal = async (url) => void ((globalThis as { page?: string }).page = url)));
@@ -478,22 +483,23 @@ it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son i
 
 it.runIf(process.platform === "win32")("lance une application et saisit du texte, jamais un mot de passe", async () => {
   const folder = mkdtempSync(join(tmpdir(), "aira-saisie-"));
-  const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${command}`], { timeout: 30_000 }).toString();
+  const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${command}`], { timeout: 90_000 }).toString();
   const card = chat.getByRole("alertdialog");
   /** Demande une action, répond à la carte s'il en vient une, et rend ce que le PC a dit. */
   const act = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
-    const from = server.device.answers.length;
+    const [from, start] = [server.device.answers.length, Date.now()];
     server.device.calls = [[tool, args]];
     await chat.evaluate(() => void (window as unknown as Window).aira.call("send", "Écris dans le Bloc-notes"));
     if (click) {
-      await card.waitFor({ timeout: 40_000 });
+      await card.waitFor({ timeout: 120_000 });
       if (tool === "pc_type") await chat.screenshot({ path: join(shots, "saisie.png"), omitBackground: true });
       await card.getByRole("button", { name: click }).click();
     }
-    await expect.poll(() => server.device.answers.length, { timeout: 40_000 }).toBe(from + 1);
+    await expect.poll(() => server.device.answers.length, { timeout: 120_000 }).toBe(from + 1);
     await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
+    process.stderr.write(`[${tool} ${Math.round((Date.now() - start) / 1000)} s] ${(error ?? text)!.slice(0, 100)}\n`);
     return error ?? text;
   };
   /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */
@@ -513,10 +519,10 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
 
     page("Lettre", "<textarea></textarea>");
     expect(await act("pc_type", { window: "Lettre", text: "Bonjour,\nà demain" }, "Autoriser")).toContain("Texte saisi");
-    await expect.poll(titles, { timeout: 10_000 }).toContain('Lettre "Bonjour,\\nà demain"');
+    await expect.poll(titles, { timeout: 40_000 }).toContain('Lettre "Bonjour,\\nà demain"');
     page("Recherche", "<input>");
     expect(await act("pc_type", { window: "Recherche", text: "deux\nlignes" }, "Autoriser")).toContain("Texte saisi");
-    await expect.poll(titles, { timeout: 10_000 }).toContain('Recherche "');
+    await expect.poll(titles, { timeout: 40_000 }).toContain('Recherche "');
     page("Connexion", '<input type="password">');
     expect(await act("pc_type", { window: "Connexion", text: "secret" }, "Autoriser")).toContain("mot de passe");
     expect(titles()).not.toMatch(/ENVOI|Connexion "/);
@@ -538,7 +544,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     ps("Get-Process notepad,msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
-}, 240_000);
+}, 600_000);
 
 it.runIf(process.platform === "win32")("prend la main dans une application, avec les bords allumés, et la rend", async () => {
   const folder = mkdtempSync(join(tmpdir(), "aira-main-"));

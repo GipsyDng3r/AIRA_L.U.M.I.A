@@ -215,6 +215,9 @@ export async function createStage(canvas: HTMLCanvasElement) {
 
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true });
   if (!gl) throw new Error("WebGL indisponible");
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  /** Sans carte graphique, c'est le processeur qui dessine : chaque image coûte cher à tout le PC. */
+  const software = /swiftshader|basic render|llvmpipe/i.test(String(gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)));
   // Carte graphique réinitialisée (veille, pilote mis à jour) : on repart d'une page neuve.
   canvas.addEventListener("webglcontextlost", () => window.setTimeout(() => location.reload(), 1000));
   const program = gl.createProgram();
@@ -346,6 +349,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
 
   let place = { flip: 1, slide: 0, lean: 0 };
   return {
+    software,
     wear,
     /** x et y vont de 0 à 1 dans la fenêtre. */
     touches(x: number, y: number): boolean {

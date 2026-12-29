@@ -114,6 +114,8 @@ aira.onAvatar((e) => {
 
 // --- Boucle d'animation : fluide quand elle bouge, à 30 images par seconde au repos pour ménager le PC ---
 let previous = 0;
+/** Temps minimal entre deux images, en ms. Sans carte graphique, moins d'images : les autres programmes gardent le processeur. */
+const pace = stage.software ? { lively: 60, calm: 120 } : { lively: 14, calm: 31 };
 /** Mouvements réduits dans Windows : elle garde la pose, seuls la bouche et les yeux bougent. */
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const ease = (from: number, to: number, seconds: number, dt: number) => from + (to - from) * (1 - Math.exp(-dt / seconds));
@@ -121,7 +123,7 @@ const ease = (from: number, to: number, seconds: number, dt: number) => from + (
 function frame(now: number) {
   requestAnimationFrame(frame);
   const passed = now - previous;
-  if (passed < (motion.lively ? 14 : 31)) return;
+  if (passed < (motion.lively ? pace.lively : pace.calm)) return;
   previous = now;
   // Le vrai temps écoulé : sur un PC lent, elle sort du bord et y rentre aussi vite, avec moins d'images.
   const real = passed / 1000;
