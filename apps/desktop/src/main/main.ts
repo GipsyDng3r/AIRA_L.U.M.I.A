@@ -10,7 +10,7 @@ import { addFolder, clearJournal, cut, forget, removeFolder, settle, setupDevice
 import { setupObjects } from "./objects";
 import type { Box } from "./control";
 import { setupWindows } from "./windows";
-import { clean, store, stored } from "./store";
+import { clean, keyWritten, store, stored } from "./store";
 
 const SITE = "https://gipsydng3r.github.io/AIRA_L.U.M.I.A/";
 const HEIGHT = { petite: 330, moyenne: 460, grande: 640 };
@@ -33,7 +33,9 @@ app.on("before-quit", () => {
   quitting = true;
   // Il arrive que Chromium reste bloqué en se démontant, et l'installateur attendrait alors qu'Aira se ferme.
   // Tout est déjà enregistré : le programme s'arrête net, et ses processus avec lui.
-  process.on("exit", () => process.kill(process.pid, "SIGKILL"));
+  process.on("exit", () => {
+    if (keyWritten()) process.kill(process.pid, "SIGKILL");
+  });
 });
 
 function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions, hash = ""): BrowserWindow {

@@ -689,6 +689,8 @@ it("retrouve la session et la conversation au redémarrage", async () => {
   if (!JSON.parse(saved).session) return; // pas de coffre système sur ce poste d'essai
   await app.close();
   await launch();
+  await expect.poll(() => chat.evaluate(async () => ((await window.aira.call("state")) as { phase: string }).phase), { timeout: 20_000 }).toBe("ready");
   await chat.evaluate(() => window.aira.call("view", "chat"));
-  await chat.getByText("Une idée pour ce soir ?").waitFor();
-}, 40_000);
+  // Lancé seul, cet essai n'a pas de conversation à retrouver.
+  if (server.seen.some((r) => r.path === "/conversations/c1/messages")) await chat.getByText("Une idée pour ce soir ?").waitFor();
+}, 60_000);

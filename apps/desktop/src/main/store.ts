@@ -91,3 +91,16 @@ export function setRefreshToken(token: string | null): void {
   volatileToken = token && !safe ? token : null;
   store({ session: token && safe ? safeStorage.encryptString(token).toString("base64") : "" });
 }
+
+/**
+ * Chromium n'écrit la clé qui protège la session (« Local State ») que quelques secondes après le premier démarrage.
+ * Tant qu'elle n'y est pas, il faut le laisser se fermer jusqu'au bout, sinon la session deviendrait illisible.
+ */
+export function keyWritten(): boolean {
+  if (process.platform !== "win32") return true;
+  try {
+    return readFileSync(join(app.getPath("userData"), "Local State"), "utf8").includes('"encrypted_key"');
+  } catch {
+    return false;
+  }
+}
