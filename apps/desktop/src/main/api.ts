@@ -149,6 +149,8 @@ export const api = {
   get: async <T>(path: string) => (await (await authorized(path)).json()) as T,
   post: async <T>(path: string, body: unknown) => (await (await authorized(path, json("POST", body))).json()) as T,
   patch: async <T>(path: string, body: unknown) => (await (await authorized(path, json("PATCH", body))).json()) as T,
+  put: async <T>(path: string, body: unknown) => (await (await authorized(path, json("PUT", body))).json()) as T,
+  delete: async (path: string) => void (await authorized(path, { method: "DELETE" })),
   /** Pour une réponse vide. */
   tell: async (path: string, body: unknown) => void (await authorized(path, json("POST", body))),
   bytes: async (path: string) => {

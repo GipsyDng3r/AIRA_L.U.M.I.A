@@ -44,11 +44,12 @@ Aira peut chercher, lire et ranger des fichiers, ouvrir des dossiers, lancer des
 - Créer, modifier, déplacer ou supprimer demande ton accord à chaque fois, avec le contenu sous les yeux. Les suppressions et les anciennes versions vont dans la corbeille.
 - Elle peut ouvrir un dossier dans l'Explorateur, ou y montrer un fichier sans le lancer. Le dossier utilisateur, le Bureau, Documents, Téléchargements, Images, Musique et Vidéos s'ouvrent ainsi sans être autorisés : tu les vois, elle n'en lit rien.
 - Elle lance une application du menu Démarrer, par son nom, sans commande ni argument. Elle dit ce qu'elle ouvre, sans attendre de clic.
-- Elle connaît les logiciels du menu Démarrer. Quand tu lui demandes de l'aide sur l'un d'eux, elle peut lire sa documentation sur Internet et te proposer d'en retenir l'essentiel. Ces notes restent sur le PC et s'effacent dans les paramètres ; Aira les relit, donc le modèle aussi, quand tu parles du logiciel.
+- « Trouve-moi une lampe de bureau » : elle cherche, dit ce qu'elle a retenu et ouvre la page dans ton navigateur, sans attendre de clic. Le serveur n'accepte qu'une adresse trouvée par une recherche ou donnée par toi : une page piégée ne peut pas lui en faire composer une qui contiendrait tes données.
+- Elle connaît les logiciels du menu Démarrer. Quand tu lui demandes de l'aide sur l'un d'eux, elle peut lire sa documentation sur Internet et te proposer d'en retenir l'essentiel. Ces notes rejoignent tes souvenirs, sur ton serveur, et s'effacent dans les paramètres. Aira les relit quand tu parles du logiciel : le modèle utilisé les reçoit alors, quel que soit son fournisseur.
 - Elle saisit un texte là où se trouve ton curseur. La carte d'accord montre le texte exact et la fenêtre visée. Elle n'appuie jamais sur Entrée. Terminaux, boîtes de dialogue, Explorateur, coffres de mots de passe, programmes en administrateur et champs de mot de passe restent fermés ; un champ que Windows ne sait pas décrire aussi.
 - Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès au PC*, dans le menu du clic droit, coupe tout.
 
-Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle crée un fichier. Le texte lu est envoyé au modèle qui répond, sauf dans une conversation 100 % locale. Il faut un serveur en version 0.7.0 ou plus récente ; ouvrir un dossier, lancer une application et saisir du texte demandent la version publiée après le compagnon 0.5.0.
+Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle crée un fichier. Ce qu'elle lit ne part sans ton accord que vers un [fournisseur vérifié](PRIVACY.md), ou vers un modèle local. Sinon, elle te demande, en nommant le fournisseur. Il faut un serveur en version 0.7.0 ou plus récente ; ouvrir un dossier, lancer une application et saisir du texte demandent la version publiée après le compagnon 0.5.0, ouvrir une page Web celle publiée après le 0.6.1.
 
 ## Objets 3D
 
@@ -59,7 +60,7 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 « Mets 80 % de remplissage cubique et 6 contours » : elle fait le réglage elle-même. Remplissage, motif, contours, couches du dessus et du dessous, hauteur de couche, supports et bordure se changent pour cette pièce seulement. Tes profils restent tels quels : OrcaSlicer affiche ces valeurs dans le projet ouvert. Cela marche aussi avec tes propres pièces en STL, 3MF ou OBJ, que tu choisis dans une fenêtre. Un modèle SolidWorks doit d'abord être exporté en STL. Aira ouvre un nouveau projet : elle ne modifie pas celui qui est déjà ouvert à l'écran.
 
 - Le modèle n'écrit jamais de programme : il donne des formes et des mesures, vérifiées sur le PC, puis assemblées par un script fixe livré avec Aira.
-- Aira lit le nom de tes profils OrcaSlicer, qui part vers le modèle. Leur contenu, dont une adresse ou une clé d'imprimante, reste sur le PC et n'est jamais modifié.
+- Aira lit le nom de tes profils OrcaSlicer, qui part vers le modèle, avec la même règle que tes fichiers. Leur contenu, dont une adresse ou une clé d'imprimante, reste sur le PC et n'est jamais modifié.
 - Elle réussit les objets utiles et les formes simples : boîtes, supports, crochets, plaques, engrenages, vases, petits personnages ronds. Un visage ou une figurine détaillée dépasse ses moyens.
 - Mesure et vérifie avant d'imprimer une pièce qui porte une charge ou qui s'ajuste à une autre.
 
@@ -74,7 +75,7 @@ Par défaut, sa tenue suit la météo : plage par ciel dégagé en journée, pul
 - Le son du micro est lu sur le PC, sans être enregistré ni envoyé. Seul le texte de la question posée après « Dis Aira » part vers ton serveur. L'écoute est coupée tant que tu ne l'actives pas.
 - L'emplacement réel de chaque fichier est vérifié sur le PC : ni raccourci ni « .. » ne permet de sortir d'un dossier autorisé. Le serveur ne connaît que le nom des dossiers.
 - Une page Web ou un document peut contenir des consignes piégées. Aira les traite comme des données, et tes accords restent le dernier rempart : lis ce que tu autorises.
-- Le compagnon ne clique pas, n'ouvre pas d'application et ne lit pas l'écran.
+- Le compagnon ne clique pas et ne lit pas l'écran.
 
 ## Limites
 
