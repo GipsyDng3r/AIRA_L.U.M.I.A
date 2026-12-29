@@ -433,7 +433,6 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
-    console.log(tool, JSON.stringify(args), "→", (error ?? text)!.slice(0, 300));
     return error ?? text;
   };
   /** Une vraie page dans Edge, qui recopie dans son titre ce qu'elle reçoit. */
@@ -447,7 +446,9 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     expect(await act("pc_launch", { app: "cmd.exe /c calc" })).toContain("Aucune application");
     expect(await act("pc_launch", { app: "Notepad" })).toContain("se lance");
     expect(await act("pc_type", { window: "Notepad", text: "Été à Toulouse 😀" }, "Autoriser")).toContain("Texte saisi");
-    expect(ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $r=[Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Where-Object MainWindowTitle)[0].MainWindowHandle); $c=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty,$true); $r.FindFirst('Descendants',$c).GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)")).toContain("Été à Toulouse 😀");
+    expect(ps(`Add-Type -Name Lu -Namespace Essai -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr w, int m, IntPtr n, System.Text.StringBuilder s);'
+      $w = (Get-Process notepad | Where-Object MainWindowTitle)[0].MainWindowHandle
+      $s = New-Object Text.StringBuilder 200; [void][Essai.Lu]::SendMessage([Essai.Lu]::FindWindowEx($w, 0, 'Edit', [NullString]::Value), 13, 200, $s); $s.ToString()`)).toContain("Été à Toulouse 😀");
 
     page("Lettre", "<textarea></textarea>");
     expect(await act("pc_type", { window: "Lettre", text: "Bonjour,\nà demain" }, "Autoriser")).toContain("Texte saisi");
@@ -470,12 +471,9 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     await chat.getByRole("button", { name: "Oublier Notepad" }).click();
     await expect.poll(() => chat.getByText("Ce qu'Aira a appris de tes logiciels").count()).toBe(0);
     await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
-
-    ps("Start-Process cmd -ArgumentList '/k title Invite'");
-    expect(await act("pc_type", { window: "Invite", text: "dir" })).toContain("terminaux");
   } finally {
-    // Seulement l'invite ouverte ici : l'essai lui-même tourne dans un autre cmd. Un programme déjà fermé n'est pas une erreur.
-    ps("$all = @(Get-Process notepad,msedge -ErrorAction SilentlyContinue) + @(Get-Process cmd,WindowsTerminal -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*Invite*'); $all | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
+    // Pas d'invite de commandes ici : ouverte dans la console de la machine d'essai, elle la fige. Voir windows.test.ts.
+    ps("Get-Process notepad,msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
 }, 240_000);

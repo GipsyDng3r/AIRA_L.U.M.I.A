@@ -91,13 +91,7 @@ export const listApps = async () => (await run<{ apps: App[] }>({ do: "apps" }))
 export const findApp = async (name: string) => pickApp(await listApps(), name);
 
 /** L'identifiant vient de Windows, jamais d'Aira. */
-export async function launchApp(app: App): Promise<void> {
-  await new Promise<void>((done, fail) => {
-    const child = spawn(join(system(), "explorer.exe"), [`shell:AppsFolder\\${app.id}`], { detached: true, stdio: "ignore" });
-    child.on("error", fail);
-    child.on("spawn", () => (child.unref(), done()));
-  });
-}
+export const launchApp = (app: App) => run<{ done: true }>({ do: "launch", id: app.id });
 
 /** Une application lancée à l'instant met quelques secondes à montrer sa fenêtre. */
 export async function findWindow(wanted: string, own: () => number[], signal: AbortSignal): Promise<Pane> {
