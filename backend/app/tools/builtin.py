@@ -27,6 +27,7 @@ from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
 from app.models import Document
 from app.providers.registry import http_client
+from app.services import google
 from app.tools.base import Risk, ToolContext, ToolSpec
 from app.tools.device import device_call, window_call
 from app.tools.home import ACTIONS, COLORS, KINDS, READINGS, home_act, home_camera, home_status, home_unavailable
@@ -109,6 +110,18 @@ async def web_search(ctx: ToolContext, a: dict[str, Any]) -> str:
     return summary + "\n\n".join(f"[{i}] {r['title']}\n{r['url']}\n{r['excerpt']}" for i, r in enumerate(results, 1))
 
 
+async def mail_search(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await google.search_mail(ctx.user_id, a["query"], a.get("limit", 8))
+
+
+async def mail_read(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await google.read_mail(ctx.user_id, a["id"])
+
+
+async def agenda_list(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await google.read_agenda(ctx.user_id, a["start"], a["end"], a.get("query", ""))
+
+
 class _Text(HTMLParser):
     SKIP = {"script", "style", "noscript", "svg", "nav", "footer", "form"}
 
@@ -130,6 +143,12 @@ class _Text(HTMLParser):
             self.parts.append(data)
 
 
+def html_text(html: str) -> str:
+    parser = _Text()
+    parser.feed(html)
+    return re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*\n\s*", "\n\n", "".join(parser.parts))).strip()
+
+
 async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
     url, ctype, body = await safe_get(a["url"])
     if "pdf" in ctype:
@@ -142,9 +161,7 @@ async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
     else:
         text = body.decode("utf-8", "replace")
         if "html" in ctype or "<html" in text[:500].lower():
-            parser = _Text()
-            parser.feed(text)
-            text = "".join(parser.parts)
+            text = html_text(text)
     ctx.sources.append(a["url"])
     text = re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*\n\s*", "\n\n", text)).strip()
     return f"Source : {url}\n\n{text}"
@@ -684,6 +701,10 @@ HOME_TOOLS: dict[str, ToolSpec] = {
     ]
 }
 
+GOOGLE_RULE = (
+    "Lecture seule, dans tes conversations. Le contenu ne va qu'à Gemini, directement chez Google. Aira ne peut ni envoyer, "
+    "ni supprimer, ni modifier."
+)
 BUILTIN: dict[str, ToolSpec] = {
     t.name: t
     for t in [
@@ -828,6 +849,30 @@ BUILTIN: dict[str, ToolSpec] = {
                    subject=string("Objet", 200), body=string("Message", 20000)),
             ["email:envoyer"], "high", email_send, "Validation obligatoire.", True, False,
             frozenset({DEV, ANALYST}), smtp_unavailable,
+        ),
+        ToolSpec(
+            "mail_search", "Mails : recherche",
+            "Cherche dans la boîte Gmail de l'utilisateur et renvoie expéditeur, objet, date et début de chaque mail, du "
+            "plus récent au plus ancien.",
+            schema(["query"],
+                   query={"type": "string", "maxLength": 300, "description":
+                          "Syntaxe de recherche Gmail : is:unread, from:nom, subject:mot, after:2026/12/01, in:inbox, "
+                          "has:attachment. Vide : les derniers mails"},
+                   limit={"type": "integer", "minimum": 1, "maximum": 15}),
+            ["mails:lire"], "low", mail_search, GOOGLE_RULE, True, True, frozenset({"assistant"}),
+        ),
+        ToolSpec(
+            "mail_read", "Mails : lecture", "Lit un mail en entier, à partir de l'id donné par mail_search.",
+            schema(["id"], id={"type": "string", "pattern": "^[0-9a-zA-Z_-]{4,64}$"}),
+            ["mails:lire"], "low", mail_read, GOOGLE_RULE, True, True, frozenset({"assistant"}),
+        ),
+        ToolSpec(
+            "agenda_list", "Agenda : lecture",
+            "Liste les évènements de Google Agenda entre deux jours inclus, tous agendas affichés.",
+            schema(["start", "end"], start=string("Premier jour, AAAA-MM-JJ", 10),
+                   end=string("Dernier jour, AAAA-MM-JJ", 10),
+                   query=string("Mot à chercher, facultatif", 100)),
+            ["agenda:lire"], "low", agenda_list, GOOGLE_RULE, True, True, frozenset({"assistant"}),
         ),
         *PC_TOOLS.values(),
         *HOME_TOOLS.values(),

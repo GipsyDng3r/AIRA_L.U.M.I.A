@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Load, Section } from "@/components/ui/display";
 import { Field, Input, Select, SwitchRow } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/overlay";
+import { GoogleAccount } from "@/features/GoogleAccount";
 import { t, when } from "@/i18n";
 import { api, serverUrl } from "@/lib/api";
 import { useAct, useGet } from "@/lib/hooks";
@@ -210,6 +211,7 @@ export default function Settings() {
       <Section title={t("Notifications")}>
         <SwitchRow label={t("Prévenir des missions et du budget")} hint={t("Fonctionne tant que l'application est ouverte ou en arrière-plan récent. Il n'y a pas encore de notification quand elle est fermée.")} checked={s.notifications} onCheckedChange={(v) => void setNotifications(v)} />
       </Section>
+      <GoogleAccount />
       <Account user={u} />
       <Sessions />
       {u.role === "admin" && <Users me={u} />}

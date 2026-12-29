@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.agents.runner import close_pool
-from app.api import accounts, conversations, missions, platform
+from app.api import accounts, conversations, google, missions, platform
 from app.api.deps import current_user
 from app.core import telemetry
 from app.core.background import drain
@@ -153,9 +153,10 @@ def create_app() -> FastAPI:
         return JSONResponse({"status": "ok" if ok else "degrade", "checks": checks}, 200 if ok else 503)
 
     app.include_router(accounts.router, prefix="/api/v1")
+    app.include_router(google.public, prefix="/api/v1")
     # Défense en profondeur : l'authentification est exigée ici même si une route l'oubliait.
     private = APIRouter(prefix="/api/v1", dependencies=[Depends(current_user)])
-    for module in (conversations, platform, missions):
+    for module in (conversations, platform, missions, google):
         private.include_router(module.router)
     app.include_router(private)
     return app
