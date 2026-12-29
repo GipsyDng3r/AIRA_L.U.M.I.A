@@ -51,6 +51,8 @@ class ToolContext:
 
     # Hors mission : demande en attente auprès du compagnon Windows.
     device_request: str | None = None
+    # Hors mission : tableaux de la conversation, sur lesquels data_query calcule.
+    tables: Any = None
 
     @property
     def workspace(self) -> Path:

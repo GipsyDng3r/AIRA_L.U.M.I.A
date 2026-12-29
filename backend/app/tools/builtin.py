@@ -18,6 +18,7 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import OriaError
 from app.database.session import session_maker
+from app.documents import tables
 from app.documents.render import clean_name, render
 from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
@@ -219,6 +220,10 @@ def evaluate(expression: str) -> float:
         return walk(ast.parse(expression, mode="eval"))
     except (SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as exc:
         raise OriaError("Calcul impossible.") from exc
+
+
+async def data_query(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await tables.query(a["sql"], ctx.tables)
 
 
 async def calculator(_: ToolContext, a: dict[str, Any]) -> str:
@@ -631,6 +636,14 @@ BUILTIN: dict[str, ToolSpec] = {
             "calculator", "Calculatrice", "Évalue une expression arithmétique (+ - * / // % **).",
             schema(["expression"], expression=string("Expression", 300)), [], "low", calculator,
             untrusted_output=False, agents=EVERYONE,
+        ),
+        ToolSpec(
+            "data_query", "Calcul sur des données", "Exécute une requête SQL SQLite de lecture sur les tableaux de la "
+            "conversation, ou sans tableau pour une simulation. En plus de SQLite : median(x), stddev(x), quantile(x, 0.9), "
+            "corr(x, y), pow, sqrt, exp, ln, rand_uniform(min, max), rand_normal(moyenne, écart_type). 200 lignes au plus.",
+            schema(["sql"], sql=string("Une seule requête SELECT ou WITH … SELECT", 8000)), [], "low", data_query,
+            "Calcul fait sur ton serveur, en lecture seule. Le résultat est envoyé au modèle.",
+            agents=frozenset({"assistant"}),
         ),
         ToolSpec(
             "workspace_list", "Liste des fichiers", "Liste les fichiers de la mission.", schema([]),
