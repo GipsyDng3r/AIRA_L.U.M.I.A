@@ -50,7 +50,7 @@ export function Preferences({ state }: { state: State }) {
       <h2>Accès au PC</h2>
       {check("files", "Laisser Aira agir sur ce PC")}
       {s.files && state.phase === "ready" && !state.deviceReady && <p>Ton serveur doit d'abord être mis à jour pour utiliser cette fonction.</p>}
-      <p>Aira n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier un fichier, de lancer une application ou de saisir un texte. Ce qu'elle lit est envoyé au modèle qui répond.</p>
+      <p>Aira n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier un fichier ou de saisir un texte. Ouvrir un dossier ou une application se fait sans clic, et reste noté plus bas. Ce qu'elle lit est envoyé au modèle qui répond.</p>
       {state.folders.map((f) => (
         <div className="line" key={f.name}><span className="folder"><b>{f.name}</b><small>{f.path}</small></span><button onClick={() => void oria.call("removeFolder", f.name)} aria-label={`Retirer ${f.name}`}>Retirer</button></div>
       ))}
