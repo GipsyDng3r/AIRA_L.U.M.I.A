@@ -5,9 +5,11 @@ import base64
 
 import pytest
 
+from app.services.chat import PC_PRIVATE
 from app.tools import device
 from tests.conftest import event, wait_until
-from tests.upstream import Reply
+from tests.test_pc_data import EUROPE, confirm, europe  # noqa: F401
+from tests.upstream import Reply, search_result
 
 ASK = "Retrouve ma facture de mai sur mon PC"
 READY = {"device": {"folders": ["Documents"]}}
@@ -27,11 +29,18 @@ async def exchange(user, upstream, call, answer, ask=ASK, other=None):
         return next(iter(device._waiting), None)
 
     _, request_id = await wait_until(pending)
+    if call[0] in PC_PRIVATE:  # aucun fournisseur européen n'est réglé : l'accord est demandé d'abord
+        assert (await user.post(f"/api/v1/device/{request_id}", json={"text": "Accepté"})).status_code == 204
+
+        async def following():
+            return next((r for r in device._waiting if r[1] != request_id), None)
+
+        _, request_id = await wait_until(following)
     if other:
         assert (await other.post(f"/api/v1/device/{request_id}", json=answer)).status_code == 404
     assert (await user.post(f"/api/v1/device/{request_id}", json=answer)).status_code == 204
     events = await asking
-    assert event(events, "device") == {"id": request_id, "tool": call[0], "args": call[1]}
+    assert [d for e, d in events if e == "device"][-1] == {"id": request_id, "tool": call[0], "args": call[1]}
     assert event(events, "done") and not device._waiting
     assert (await user.post(f"/api/v1/device/{request_id}", json=answer)).status_code == 404
     return upstream.chats[-1][1]["messages"][-1]["content"]
@@ -164,3 +173,85 @@ async def test_an_object_is_described_never_scripted(registry, alice, upstream):
     c = await alice.conversation()
     events = await alice.say(c["id"], "Un marteau en 3D", **READY)
     assert event(events, "device") is None
+
+
+# --- Données du PC : https://github.com/GipsyDng3r/ORIA/blob/main/docs/PRIVACY.md -------------------
+
+
+async def replies(user, conversation, text, *answers):
+    """Répond dans l'ordre à chaque demande faite au compagnon."""
+    asking, done = asyncio.create_task(user.say(conversation["id"], text, **READY)), set()
+    for answer in answers:
+
+        async def pending():
+            return next((r for r in device._waiting if r[1] not in done), None)
+
+        _, request_id = await wait_until(pending)
+        done.add(request_id)
+        assert (await user.post(f"/api/v1/device/{request_id}", json=answer)).status_code == 204
+    events = await asking
+    return events, [d for e, d in events if e == "device"]
+
+
+READ = Reply("", tools=[("pc_read", {"path": "Documents/a.txt"})])
+SECRET = {"text": "SECRET-DU-PC"}
+
+
+async def test_nothing_is_read_without_a_provider_or_a_yes(registry, alice, upstream):
+    """Refus, ou compagnon trop ancien pour poser la question : même résultat."""
+    upstream.queue(READ, "Je n'ai rien lu.")
+    c = await alice.conversation()
+    events, asked = await replies(alice, c, ASK, {"error": "L'utilisateur a refusé."})
+    assert [a["tool"] for a in asked] == ["pc_share"] and asked[0]["args"]["provider"]
+    assert "rien n'a été lu" in upstream.chats[-1][1]["messages"][-1]["content"]
+    assert "pc_data" not in event(events, "done")["meta"]
+
+
+async def test_a_yes_names_one_provider_and_lasts(registry, alice, upstream):
+    upstream.queue(READ, "Voilà.")
+    c = await alice.conversation()
+    events, asked = await replies(alice, c, ASK, {"text": "Accepté"}, SECRET)
+    assert [a["tool"] for a in asked] == ["pc_share", "pc_read"]
+    meta = event(events, "done")["meta"]
+    assert meta["pc_data"] is True and meta["pc_allowed"] == ["openrouter"]
+    upstream.queue(READ, "Encore.")
+    _, asked = await replies(alice, c, ASK, SECRET)
+    assert [a["tool"] for a in asked] == ["pc_read"]
+
+
+async def test_a_european_provider_is_used_without_asking(europe, alice, upstream):  # noqa: F811
+    await confirm(alice)
+    upstream.queue(READ, "Voilà.")
+    c = await alice.conversation()
+    events, asked = await replies(alice, c, ASK, SECRET)
+    assert [a["tool"] for a in asked] == ["pc_read"]
+    assert {h for h, b in upstream.chats if "SECRET" in str(b)} == {EUROPE}
+    assert event(events, "done")["meta"]["pc_data"] is True
+
+
+# --- Pages Web ------------------------------------------------------------------------------------------
+
+
+async def test_finding_something_ends_in_the_browser(registry, alice, upstream):
+    upstream.searches.append(search_result("https://lampes.fr/a?ref=1", "https://b.fr/"))
+    page = ("pc_browse", {"url": "https://lampes.fr/a?ref=1"})
+    upstream.queue(Reply("", tools=[("web_search", {"query": "lampe"})]), Reply("Celle-ci.", tools=[page]), "Voilà.")
+    c = await alice.conversation()
+    _, asked = await replies(alice, c, "Trouve-moi une lampe de bureau", {"text": "Page ouverte"})
+    assert (asked[0]["tool"], asked[0]["args"]) == page
+    # « Ouvre la deuxième » : trouvée au message précédent.
+    upstream.queue(Reply("", tools=[("pc_browse", {"url": "https://b.fr/"})]), "Voilà.")
+    _, asked = await replies(alice, c, "Ouvre la deuxième", {"text": "Page ouverte"})
+    assert asked[0]["args"] == {"url": "https://b.fr/"}
+
+
+@pytest.mark.parametrize("url", ["https://lampes.fr/?nom=Zoe", "https://a.fr", "file:///C:/a.html", "javascript:alert(1)"])
+async def test_an_invented_address_is_never_opened(registry, alice, upstream, url):
+    upstream.searches.append(search_result("https://lampes.fr/"))
+    tools = [Reply("", tools=[("web_search", {"query": "lampe"})]), Reply("", tools=[("pc_browse", {"url": url})])]
+    upstream.queue(*tools, "Lien : https://lampes.fr/?nom=Zoe", Reply("", tools=[("pc_browse", {"url": url})]), "Non.")
+    c = await alice.conversation()
+    assert event(await alice.say(c["id"], "Trouve-moi une lampe", **READY), "device") is None
+    # Le lien qu'elle a écrit elle-même n'est pas devenu une adresse sûre.
+    assert event(await alice.say(c["id"], "Ouvre-la", **READY), "device") is None
+    assert "ACTION REFUSÉE" in upstream.chats[-1][1]["messages"][-1]["content"]

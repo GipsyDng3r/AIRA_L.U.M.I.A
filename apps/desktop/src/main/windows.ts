@@ -47,10 +47,11 @@ const CLOSED_CLASS = /^(consolewindowclass|cascadia_hosting_window_class|pseudoc
 export function pickWindow(panes: readonly Pane[], own: readonly number[], wanted = ""): Pane | null {
   const words = plain(wanted);
   const others = panes.filter((p) => !own.includes(p.pid) && !/^(progman|workerw|shell_traywnd)$/i.test(p.class));
+  // Les refus ne citent pas le titre : il peut contenir l'objet d'un message, et rien n'a encore été accepté.
   const pane = words ? others.find((p) => holds(p.title, words) || holds(p.process, words)) : others.find((p) => !p.minimised);
   if (!pane) return null;
-  if (CLOSED.test(pane.process) || CLOSED_CLASS.test(pane.class)) throw new Refused(`Aira n'écrit pas dans « ${pane.title} » : terminaux, boîtes de dialogue, réglages de Windows et coffres de mots de passe restent fermés.`);
-  if (!pane.open) throw new Refused(`« ${pane.title} » tourne en administrateur : Aira ne peut pas y écrire.`);
+  if (CLOSED.test(pane.process) || CLOSED_CLASS.test(pane.class)) throw new Refused(`Aira n'écrit pas dans cette fenêtre : terminaux, boîtes de dialogue, réglages de Windows et coffres de mots de passe restent fermés.`);
+  if (!pane.open) throw new Refused("Cette fenêtre tourne en administrateur : Aira ne peut pas y écrire.");
   return pane;
 }
 
@@ -60,6 +61,13 @@ export function cleanText(text: string): string {
   if (!clean.trim()) throw new Refused("Il n'y a rien à saisir.");
   if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(clean)) throw new Refused("Ce texte contient des caractères invisibles : écris-le sans eux.");
   return clean;
+}
+
+/** Une vraie page Web : ni fichier, ni programme, ni identifiants cachés dans l'adresse. */
+export function webPage(address: string): string {
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) throw new Refused("Cette adresse n'est pas une page Web.");
+  return url.href;
 }
 
 // --- Windows -----------------------------------------------------------------

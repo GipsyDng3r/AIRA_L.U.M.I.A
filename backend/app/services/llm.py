@@ -311,6 +311,19 @@ async def compliant(ctx: CallContext, analysis: Analysis) -> ModelInfo | None:
         return None
 
 
+async def ready_for_pc(ctx: CallContext, analysis: Analysis) -> bool:
+    """Les données du PC peuvent partir sans rien demander : fournisseur conforme, ou déjà accepté dans la conversation."""
+    if await compliant(ctx, analysis):
+        return True
+    if not ctx.pc_allowed:
+        return False
+    held = replace(ctx, pc_data=True)
+    try:
+        return (await _plan(held, analysis, _constraints(held)))[0].model.provider in ctx.pc_allowed
+    except NoModelAvailable:
+        return False
+
+
 async def provider_for(ctx: CallContext, analysis: Analysis) -> tuple[str, str]:
     """Fournisseur à nommer dans la demande d'accord : son identifiant, pour `pc_allowed`, et son nom affiché."""
     free = replace(ctx, pc_data=False)

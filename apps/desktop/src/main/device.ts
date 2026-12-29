@@ -3,9 +3,10 @@ import { app, dialog, shell, type BrowserWindow } from "electron";
 import { basename, join, sep } from "node:path";
 import type { Demand, Folder, JournalEntry, Note } from "../shared/types";
 import { checkFolder, list, locate, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
+import { api, ApiError } from "./api";
 import { store, stored } from "./store";
 import { buildObject, checkDesign, checkTuning, measures, namedPiece, prepare, PRINTABLE, recall, saveObject, showInSlicer, userPiece, type Piece } from "./objects";
-import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto } from "./windows";
+import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto, webPage } from "./windows";
 
 export interface DeviceAnswer {
   text?: string;
@@ -35,11 +36,34 @@ export function clearJournal(): void {
   host.changed({ journal: [] });
 }
 
-function keepNotes(notes: Note[]): void {
-  store({ notes });
+// --- Notes sur les logiciels ---------------------------------------------------
+
+/** Elles sont avec les souvenirs du serveur. Celles des versions 0.6 y sont envoyées, puis effacées du PC une fois reçues. */
+export async function loadNotes(): Promise<Note[]> {
+  for (const n of stored().notes) {
+    try {
+      await api.put("/memories/software", { app: n.app, note: n.text, replace: false });
+    } catch {
+      break; // serveur ancien ou injoignable : la note reste ici jusqu'à la prochaine fois
+    }
+    store({ notes: stored().notes.filter((o) => o.id !== n.id) });
+  }
+  let notes = [...stored().notes];
+  try {
+    const { items } = await api.get<{ items: { id: string; app: string; note: string }[] }>("/memories/software");
+    notes = [...items.map((n) => ({ id: n.id, app: n.app, text: n.note })), ...notes.filter((o) => !items.some((n) => n.app === o.app))];
+  } catch {
+    // Un ancien serveur ne connaît pas ces notes.
+  }
   host.changed({ notes });
+  return notes;
 }
-export const forget = (id: string) => keepNotes(stored().notes.filter((n) => n.id !== id));
+
+export async function forget(id: string): Promise<void> {
+  if (stored().notes.some((n) => n.id === id)) store({ notes: stored().notes.filter((n) => n.id !== id) });
+  else await api.delete(`/memories/${encodeURIComponent(id)}`);
+  await loadNotes();
+}
 
 /** Affiche une demande et attend le clic. L'arrêt de la réponse, ou la coupure de l'accès, vaut refus. */
 async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boolean> {
@@ -126,8 +150,8 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
-  const subject = String(args.path ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_browse: "Page Web", pc_share: "Envoi", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
+  const subject = String(args.path ?? args.url ?? args.provider ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
     if (!host.enabled()) throw new Refused("L'utilisateur a coupé l'accès à son PC.");
@@ -173,10 +197,24 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       log(label, found.name);
       return { text: `« ${found.name} » se lance.` };
     }
+    if (tool === "pc_browse") {
+      const url = webPage(field(args, "url", 2000));
+      await shell.openExternal(url);
+      log(label, url);
+      return { text: "La page est ouverte dans le navigateur, devant l'utilisateur." };
+    }
+    if (tool === "pc_share") {
+      const provider = field(args, "provider", 80);
+      const detail = `Pour te répondre, ${provider} recevrait ce qu'Aira lit sur ton PC. Ce fournisseur n'est pas vérifié pour le RGPD. Ton accord vaut pour lui seul, dans cette conversation.`;
+      if (!(await ask({ kind: "share", path: provider, detail }, signal))) throw new Refused("L'utilisateur a refusé.");
+      open();
+      log(label, provider);
+      return { text: "Accepté" };
+    }
     if (tool === "pc_apps") {
       const query = typeof args.query === "string" ? args.query.slice(0, 120) : "";
       const names = matching(await listApps(), query).map((a) => a.name);
-      const notes = stored().notes.filter((n) => !query || matching([{ name: n.app, id: "note" }], query).length || names.includes(n.app));
+      const notes = (await loadNotes()).filter((n) => !query || matching([{ name: n.app, id: "note" }], query).length || names.includes(n.app));
       open();
       log(label, query || "Liste entière");
       return {
@@ -189,10 +227,16 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
     if (tool === "pc_learn") {
       const { name } = await findApp(field(args, "app", 120));
       const text = cleanText(field(args, "note", 3000));
-      const before = stored().notes.find((n) => n.app === name)?.text;
-      if (!(await ask({ kind: "learn", path: name, ...(before !== undefined && { before }), after: text, detail: "Aira relira cette note quand tu lui parleras de ce logiciel. Elle reste sur ce PC." }, signal))) throw new Refused("L'utilisateur a refusé.");
+      const before = (await loadNotes()).find((n) => n.app === name)?.text;
+      if (!(await ask({ kind: "learn", path: name, ...(before !== undefined && { before }), after: text, detail: "Cette note ira dans tes souvenirs, sur ton serveur. Aira la relira quand tu parleras de ce logiciel : le modèle utilisé à ce moment-là la recevra, quel que soit son fournisseur." }, signal))) throw new Refused("L'utilisateur a refusé.");
       open();
-      keepNotes([{ id: crypto.randomUUID(), app: name, text }, ...stored().notes.filter((n) => n.app !== name)].slice(0, 200));
+      try {
+        await api.put("/memories/software", { app: name, note: text });
+      } catch (e) {
+        throw new Refused(e instanceof ApiError && [404, 405, 422].includes(e.status) ? "Aira Server doit être mis à jour pour retenir cette note." : "Le serveur n'a pas pu garder cette note.");
+      }
+      store({ notes: stored().notes.filter((n) => n.app !== name) });
+      await loadNotes();
       log(label, name);
       return { text: `Retenu pour « ${name} ».` };
     }

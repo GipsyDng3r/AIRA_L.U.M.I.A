@@ -7,6 +7,7 @@ import operator
 import re
 import smtplib
 import uuid
+from collections.abc import Callable
 from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
@@ -437,12 +438,14 @@ PC_CONSENT = "Dans les dossiers autorisés. Ton accord est demandé sur le PC à
 
 
 def pc_tool(
-    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str
-) -> ToolSpec:
+    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str,
+    dynamic_risk: Callable[[ToolContext, dict[str, Any]], Risk] | None = None,
+) -> ToolSpec:  # fmt: skip
     """Risque « low » : le contrôle et l'accord ont lieu sur le PC, là où l'utilisateur voit ce qui va changer."""
     return ToolSpec(
-        name, label, description, parameters, [permission], "low", device_call, conditions, agents=frozenset({"assistant"})
-    )
+        name, label, description, parameters, [permission], "low", device_call, conditions,
+        agents=frozenset({"assistant"}), dynamic_risk=dynamic_risk,
+    )  # fmt: skip
 
 
 def numbers(count: int, description: str) -> dict[str, Any]:
@@ -527,6 +530,13 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc_launch", "PC : lancement d'une application", "Lance une application installée sur le PC, par son nom.",
             schema(["app"], app=string("Nom dans le menu Démarrer, sans chemin ni argument : Bloc-notes, Spotify…", 120)),
             "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
+        ),
+        pc_tool(
+            "pc_browse", "PC : ouverture d'une page Web", "Ouvre une page Web dans le navigateur du PC.",
+            schema(["url"], url={**string("Adresse exacte, telle que web_search ou l'utilisateur l'a donnée", 2000),
+                                 "pattern": "^https?://"}),
+            "pc:montrer", "Seulement une adresse trouvée par une recherche ou donnée par toi. Aira n'en lit rien.",
+            fetch_risk,
         ),
         pc_tool(
             "pc_apps", "PC : logiciels installés",

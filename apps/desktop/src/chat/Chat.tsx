@@ -61,7 +61,7 @@ const Message = memo(function Message({ m }: { m: ChatMessage }) {
   );
 });
 
-const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", type: "Aira voudrait saisir un texte", learn: "Aira voudrait retenir ceci", object: "Aira voudrait enregistrer cet objet", print: "Aira a préparé cette impression" };
+const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", type: "Aira voudrait saisir un texte", share: "Aira voudrait envoyer des données de ton PC", learn: "Aira voudrait retenir ceci", object: "Aira voudrait enregistrer cet objet", print: "Aira a préparé cette impression" };
 
 /** Rien ne change sur le PC sans ce clic. Le contenu entier est affiché : c'est lui qu'on autorise. */
 function Permission({ demand: d }: { demand: Demand }) {
@@ -86,7 +86,7 @@ function Permission({ demand: d }: { demand: Demand }) {
       {d.before !== undefined && <details><summary>Contenu actuel</summary><pre>{d.before}</pre></details>}
       {d.after !== undefined && <><small>{d.kind === "type" ? "Texte exact" : d.before === undefined ? "Contenu" : "Nouveau contenu"}</small><pre>{d.after || "(vide)"}</pre></>}
       <div className="buttons">
-        <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : d.kind === "object" ? "Enregistrer" : d.kind === "print" ? "Ouvrir OrcaSlicer" : "Autoriser"}</button>
+        <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : d.kind === "object" ? "Enregistrer" : d.kind === "print" ? "Ouvrir OrcaSlicer" : d.kind === "share" ? "Envoyer à ce fournisseur" : "Autoriser"}</button>
         <button disabled={sent} onClick={() => settle(false)}>Refuser</button>
       </div>
     </div>

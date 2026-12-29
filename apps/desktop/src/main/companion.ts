@@ -6,7 +6,7 @@ import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
 import { outfitFor, type Weather } from "../shared/weather";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
-import { handle } from "./device";
+import { handle, loadNotes } from "./device";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
 
@@ -98,7 +98,7 @@ async function enter(found: User): Promise<void> {
   host.avatar({ type: "wave" });
   void dress();
   void hasFeature("device").then((deviceReady) => update({ deviceReady }));
-  await Promise.allSettled([reload(), watch()]);
+  await Promise.allSettled([reload(), watch(), loadNotes()]);
 }
 
 export async function connect(address: string): Promise<void> {
@@ -209,6 +209,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
   if (tool === "pc_launch") return `J'ouvre l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_browse") return "J'ouvre la page";
   if (tool === "pc_apps") return "Je regarde tes logiciels";
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
