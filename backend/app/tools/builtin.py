@@ -25,6 +25,7 @@ from app.memory.service import search_memories
 from app.providers.registry import http_client
 from app.tools.base import Risk, ToolContext, ToolSpec
 from app.tools.device import device_call
+from app.tools.home import ACTIONS, COLORS, KINDS, READINGS, home_act, home_camera, home_status, home_unavailable
 from app.tools.net import safe_get
 from app.tools.weather import weather
 
@@ -591,6 +592,55 @@ PC_TOOLS: dict[str, ToolSpec] = {
     ]
 }
 
+HOME_NAME = {"type": "string", "maxLength": 120, "description":
+             "Appareil, scène ou script, avec les mots de l'utilisateur. À omettre s'il n'en nomme pas"}  # fmt: skip
+HOME_ROOM = {"type": "string", "maxLength": 80, "description": "Pièce, étage ou zone, si l'utilisateur la donne"}
+HOME_TOOLS: dict[str, ToolSpec] = {
+    t.name: t
+    for t in [
+        ToolSpec(
+            "home_act", "Maison : commandes",
+            "Agit dans la maison par Home Assistant : lumières, chauffage, volets, prises, musique, scènes, serrures, "
+            "alarme. Un ordre par action et par pièce.",
+            schema(["orders"], orders={"type": "array", "minItems": 1, "maxItems": 12, "items": schema(
+                ["action"],
+                action={"type": "string", "enum": list(ACTIONS), "description":
+                        "start lance une scène, un script ou l'aspirateur. dock le renvoie à sa base. close baisse un "
+                        "volet, open le monte"},
+                kind={"type": "string", "enum": list(KINDS), "description": "Genre d'appareil"},
+                name=HOME_NAME, room=HOME_ROOM,
+                everywhere={"type": "boolean", "description": "true s'il dit « tout » ou « partout »"},
+                value={"type": "number", "description":
+                       "brightness, volume, position (100 = ouvert) en %, temperature en °C"},
+                color={"type": "string", "enum": list(COLORS)},
+            )}),
+            ["maison:agir"], "low", home_act,
+            "Réservé à l'administrateur. Aira demande ton accord pour les serrures, l'alarme, le portail, le garage et les "
+            "scripts. Les appareils et leur état ne sont pas envoyés aux fournisseurs d'IA.",
+            untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
+        ),
+        ToolSpec(
+            "home_status", "Maison : état",
+            "Affiche à l'utilisateur l'état d'appareils ou de capteurs de la maison.",
+            schema([], kind={"type": "string", "enum": [*(k for k in KINDS if k not in ("scene", "script")), *READINGS],
+                             "description": "opening : portes et fenêtres. air : fumée, gaz, CO2"},
+                   name=HOME_NAME, room=HOME_ROOM,
+                   only={"type": "string", "enum": ["active", "inactive"], "description":
+                         "active : seulement ce qui est allumé, ouvert ou en marche. inactive : l'inverse"}),
+            ["maison:lire"], "low", home_status,
+            "Réservé à l'administrateur. Le serveur répond lui-même : l'état n'est pas envoyé aux fournisseurs d'IA.",
+            untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
+        ),
+        ToolSpec(
+            "home_camera", "Maison : caméras",
+            "Montre à l'utilisateur l'image actuelle d'une caméra de la maison. Toi, tu ne la vois pas.",
+            schema([], name=HOME_NAME, room=HOME_ROOM), ["maison:cameras"], "low", home_camera,
+            "Réservé à l'administrateur. L'image reste sur ton serveur : aucun fournisseur d'IA ne la reçoit.",
+            untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
+        ),
+    ]
+}
+
 BUILTIN: dict[str, ToolSpec] = {
     t.name: t
     for t in [
@@ -736,5 +786,6 @@ BUILTIN: dict[str, ToolSpec] = {
             frozenset({DEV, ANALYST}), smtp_unavailable,
         ),
         *PC_TOOLS.values(),
+        *HOME_TOOLS.values(),
     ]
 }  # fmt: skip
