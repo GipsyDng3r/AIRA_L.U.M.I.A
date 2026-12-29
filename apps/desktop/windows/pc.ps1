@@ -285,10 +285,8 @@ public static class Ui {
   Add-Type -TypeDefinition $code -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
   [Ui]::Aware()
   # Décrit aussi les commandes classiques de Windows, que PowerShell voit sinon comme de simples cadres.
-  try {
-    $old = New-Object Reflection.AssemblyName 'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'
-    [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($old)
-  } catch {}
+  Add-Type -AssemblyName UIAutomationClientsideProviders
+  [System.Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)
 } else { Add-Type -TypeDefinition $code }
 
 

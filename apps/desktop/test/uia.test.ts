@@ -16,13 +16,14 @@ it.runIf(process.platform === "win32")("lit le contenu d'une fenêtre", async ()
     const pane = await findWindow("Essai Aira", () => [], new AbortController().signal);
     const view = await run<{ items: { type: string; name: string }[] }>({ do: "look", id: pane.id, pid: pane.pid });
     const names = view.items.map((i) => `${i.type} ${i.name}`);
-    if (names.length < 3)
-      console.log(JSON.stringify(view), ps(`
+    if (!names.includes("Text Rien à régler ici"))
+      console.log(names, ps(`
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
         $A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]; $C = [System.Windows.Automation.Condition]::TrueCondition
-        function Try-It($n) { try { $r = $A::FromHandle([IntPtr]${pane.id}); $l = $r.FindAll($T::Descendants, $C); "$n : $($l.Count)"; foreach ($e in $l) { "$($e.Current.ControlType.ProgrammaticName) | $($e.Current.Name) | off=$($e.Current.IsOffscreen) | $($e.Current.BoundingRectangle)" } } catch { "$n : $_" } }
-        Try-It 'sans'
-        try { $n = New-Object Reflection.AssemblyName 'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'; [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($n); 'ok' } catch { "enregistrement : $_" }
+        function Try-It($n) { try { $l = $A::FromHandle([IntPtr]${pane.id}).FindAll($T::Descendants, $C); "$n : $($l.Count)"; foreach ($e in $l) { "  $($e.Current.ControlType.ProgrammaticName) | $($e.Current.Name) | off=$($e.Current.IsOffscreen)" } } catch { "$n : $_" } }
+        $m = Add-Type -AssemblyName UIAutomationClientsideProviders -PassThru -ErrorAction SilentlyContinue; $m | ForEach-Object { $_.FullName } | Select-Object -First 30
+        [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.FullName -match 'UIAuto' } | ForEach-Object { $_.FullName }
+        try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly(([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'UIAutomationClientsideProviders' }).GetName()); 'ok' } catch { "enregistrement : $_" }
         Try-It 'avec'`));
     expect(names).toContain("Text Rien à régler ici");
     expect(names).toContain("TabItem Audio");

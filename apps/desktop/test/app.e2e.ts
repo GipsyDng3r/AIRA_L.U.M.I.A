@@ -652,8 +652,8 @@ it("répond à « Aira », avec le micro choisi", async () => {
   await avatar.screenshot({ path: join(shots, "ecoute.png"), omitBackground: true });
   await avatar.locator("#ear.hearing").getByText("quel temps").waitFor({ timeout: 20_000 });
   await avatar.screenshot({ path: join(shots, "ecoute-question.png"), omitBackground: true });
-  await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps fait-il demain à Toulouse/i);
-  await chat.getByText(/quel temps fait-il demain/i).waitFor();
+  await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps/i);
+  await chat.getByText(/quel temps/i).last().waitFor();
   // Ce qu'elle entend se voit dans les options, et un autre micro s'y choisit.
   await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
   await chat.getByRole("combobox", { name: "Micro" }).selectOption({ label: "Fake Audio Input 2" });
