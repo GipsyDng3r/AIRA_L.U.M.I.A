@@ -118,7 +118,7 @@ class Upstream:
     @property
     def chats(self):
         """Corps des appels de génération, avec l'hôte appelé."""
-        return [(h, b) for h, p, b in self.requests if "chat" in p or p.endswith("/messages") or "generate" in p]
+        return [(h, b) for h, p, b in self.requests if "chat" in p or p.endswith("/messages") or "generate" in p.lower()]
 
     @property
     def drawings(self):
@@ -152,6 +152,11 @@ class Upstream:
             item = {"id": "claude-opus-9-1", "display_name": "Claude Opus 9.1", "capabilities": caps,
                     "max_input_tokens": 500000, "max_tokens": 64000, "lifecycle": "active"}  # fmt: skip
             return httpx.Response(200, json={"data": [item], "has_more": False})
+        if host == "generativelanguage.googleapis.com":
+            if path.endswith("/models"):
+                item = {"name": "models/gemini-test", "supportedGenerationMethods": ["generateContent"], "thinking": True}
+                return httpx.Response(200, json={"models": [item]})
+            return self.gemini(self.next())
         if path.endswith("/embeddings"):
             data = [{"index": i, "embedding": embed(t)} for i, t in enumerate(body["input"])]
             return httpx.Response(200, json={"data": data})
@@ -214,6 +219,13 @@ class Upstream:
         usage = {"output_tokens": r.tokens[1]}
         events.append({"type": "message_delta", "delta": {"stop_reason": stop}, "usage": usage})
         return httpx.Response(200, text="".join(f"event: x\ndata: {json.dumps(e)}\n\n" for e in events))
+
+    def gemini(self, r: Reply) -> httpx.Response:
+        parts = [{"text": r.text}] if r.text else []
+        parts += [{"functionCall": {"name": n, "args": a}} for n, a in r.tools]
+        chunk = {"candidates": [{"content": {"parts": parts}, "finishReason": "STOP"}],
+                 "usageMetadata": {"promptTokenCount": r.tokens[0], "candidatesTokenCount": r.tokens[1]}}  # fmt: skip
+        return httpx.Response(r.status, text=f"data: {json.dumps(chunk)}\n\n")
 
     def ollama(self, path, body) -> httpx.Response:
         if path == "/api/tags":

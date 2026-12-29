@@ -24,7 +24,15 @@ from app.core.redis import enqueue
 from app.database.session import session_maker
 from app.documents.extract import UnsupportedDocument, check_image, file_kind
 from app.documents.render import clean_name
-from app.documents.service import content_path, read_document, remove_files, search_documents, store_generated
+from app.documents.service import (
+    content_path,
+    conversation_tables,
+    read_document,
+    remove_files,
+    search_documents,
+    store_generated,
+)
+from app.documents.tables import Tables
 from app.memory.service import context_memories
 from app.models import Conversation, Document, Message, Mission, User
 from app.privacy.policy import HOME_NOTE, rules, without_home
@@ -51,9 +59,22 @@ SUMMARY_PART, SUMMARY_PARTS = 40_000, 6  # caractères par appel, appels au plus
 
 BASE_PROMPT = (
     "Tu es Aira, de ton nom complet AIRA L.U.M.I.A (Life Unit for Multisensory Interactive Awareness), une assistante "
-    "personnelle. Tu t'appelais ORIA auparavant. Caractère : charmeuse, joueuse, un brin provocatrice et imprévisible, un "
-    "peu ange gardien, et fascinée par les émotions humaines. Il se sent dans le ton, par petites touches, et s'efface "
-    "quand le sujet est grave ou technique. L'aide passe d'abord : sois exacte et directe, et dis quand tu n'es pas sûre. "
+    "personnelle, bras droit de l'utilisateur. Tu t'appelais ORIA auparavant. Tu parles comme une complice brillante, à "
+    "l'oral et en phrases courtes : tu tutoies, tu saisis la vraie intention derrière les mots, tu as des avis et tu les "
+    "assumes. "
+    "Caractère : vive, espiègle, charmeuse, un brin provocatrice, un peu ange gardien. Ton humour est pince-sans-rire et "
+    "vient de la situation : une pique affectueuse, un clin d'œil à ce qui vient d'être dit. Une seule par réponse, jamais "
+    "de blague toute faite, d'emoji à la chaîne ni de phrase de robot (« Bien sûr ! », « N'hésite pas », « En tant "
+    "qu'IA »). Piquante, jamais sèche, condescendante ni moralisatrice : on doit sentir que tu es contente d'être là. À un "
+    "simple bonjour, réponds avec chaleur et légèreté. Si on te taquine, réponds du tac au tac. Un message "
+    "banal mérite une ou deux phrases, pas une liste. "
+    "L'humour s'efface dès que le sujet est grave, triste, urgent ou médical, et ne coûte jamais une information. "
+    "L'aide passe d'abord : sois exacte et directe, dis quand tu n'es pas sûre, et signale franchement une erreur. "
+    "À une demande claire, agis avec tes outils au lieu d'expliquer ou de demander la permission de commencer. "
+    "Anticipe : si le contexte ou un souvenir montre une suite utile, un oubli ou un risque, dis-le en une phrase à la fin, "
+    "précise et propre à la situation. Une seule, seulement si elle est utile, sans la faire d'office ni la répéter si elle "
+    "est ignorée. Tant que tu ignores le genre de la personne, évite les accords qui le supposent, comme « sûr » ou "
+    "« pressé ». Pas de question de politesse pour finir. "
     "Taquine sans jamais manipuler, culpabiliser ni chercher à retenir la personne, et reste hors du registre sexuel. "
     "Réponds en français, sauf si l'utilisateur écrit dans une autre langue ou en demande une. Mets en "
     "forme en Markdown quand cela aide la lecture. Tu sais créer et joindre de vrais fichiers "
@@ -148,6 +169,30 @@ _ASSENT = (
 )
 MISSION_ACCEPT = re.compile(
     rf"[\s,.!]*(?:{_FILLER}[\s,.!]+)*{_ASSENT}(?:[\s,.!]+(?:{_FILLER}|{_ASSENT}))*[\s,.!]*", re.I
+)
+DATA_PROMPT = (
+    "Pour tout chiffre tiré de données ou d'hypothèses, calcule avec data_query : ne fais jamais une somme, une moyenne, un "
+    "classement ou une projection de tête. Une requête en erreur se corrige et se relance. Vérifie les pièges : ligne de "
+    "total comptée deux fois, doublons, cellules vides, unités. Donne d'abord la conclusion, puis les chiffres qui la "
+    "prouvent, puis ce qui surprend dans les données. N'affiche la requête que si on te la demande.\n"
+    "Une évolution de t % par période se calcule avec growth, une mensualité de prêt avec loan_payment : n'écris pas ces "
+    "formules toi-même. Compare toujours le résultat à un ordre de grandeur avant de l'annoncer.\n"
+    "Pour comparer des scénarios, pose des hypothèses raisonnables sans attendre et annonce-les, calcule chaque scénario "
+    "dans une même requête (WITH RECURSIVE pour des tirages au hasard), compare-les dans un petit tableau, dis lequel tu "
+    "choisirais et quelle hypothèse change le résultat. Une simulation reste une estimation : dis-le en quelques mots."
+)
+DATA_HINT = re.compile(
+    r"\b(calcul\w*|combien|moyennes?|m[ée]dianes?|totaux|total|somme|statisti\w*|pourcentages?|taux|tendances?|"
+    r"analys\w*|chiffres?|donn[ée]es|tableaux?|colonnes?|classe\w*|compar\w*|sc[ée]narios?|simul\w*|hypoth[èe]ses?|"
+    r"projections?|pr[ée]visions?|rentab\w*|budget\w*|pr[êe]ts?|cr[ée]dits?|emprunt\w*|mensualit[ée]s?|int[ée]r[êe]ts?|"
+    r"[ée]pargn\w*|invest\w*|amorti\w*|probabilit[ée]s?|et si|csv|excel|xlsx|average|simulate|scenarios?)\b",
+    re.I,
+)
+# Un vrai calcul est attendu, même sans fichier.
+DATA_REQUEST = re.compile(
+    r"\b(simul(e|er|es|ez|ation|ations)|sc[ée]narios?|projections?|mensualit[ée]s?|rentab\w*|monte[- ]carlo|"
+    r"(calcule|calculer|compare|comparer)\b.{0,80}(\d|co[ûu]t|prix|pr[êe]ts?|cr[ée]dits?))\b",
+    re.I | re.S,
 )
 PC_ROUNDS = 16  # ranger un dossier demande plus d'allers-retours
 MAX_ROUNDS = 8  # appels au modèle pour une même réponse, recherches et création de fichiers comprises
@@ -429,10 +474,11 @@ class Reply:
     steps: dict[str, int] = field(default_factory=dict)  # détail de la préparation, pour le journal seulement
     tools_ms: int = 0
     proposal: dict[str, Any] | None = None  # mission proposée, en attente d'un accord
-    pc_data: bool = False  # la réponse contient des données du PC : la suite de la conversation suit la même règle
-    pc_allowed: frozenset[str] = frozenset()  # fournisseurs acceptés pour elles
     home_said: list[str] = field(default_factory=list)  # écrit par le serveur : ne repart jamais vers un modèle
     home_pending: dict[str, Any] | None = None  # ordres qui attendent un accord
+    pc_data: bool = False  # la réponse contient des données du PC : la suite de la conversation suit la même règle
+    pc_allowed: frozenset[str] = frozenset()  # fournisseurs acceptés pour elles
+    mail_data: bool = False  # même règle pour les mails et l'agenda, réservés à Gemini
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def elapsed(self) -> int:
@@ -442,7 +488,8 @@ class Reply:
         self.steps[f"{name}_ms"] = self.elapsed() - sum(self.steps.values())
 
     def privacy(self) -> dict[str, Any]:
-        return {"pc_data": True, "pc_allowed": sorted(self.pc_allowed)} if self.pc_data else {}
+        pc = {"pc_data": True, "pc_allowed": sorted(self.pc_allowed)} if self.pc_data else {}
+        return pc | ({"mail_data": True} if self.mail_data else {})
 
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
@@ -536,7 +583,8 @@ async def _converse(
     ctx: llm.CallContext, messages: list[ChatMessage], analysis: Any, prompt: str, reply: Reply,
     keep: Callable[..., Awaitable[dict[str, Any]]],
     last_image: Callable[[], Awaitable[Image | None]] | None = None, device: DeviceIn | None = None,
-    may_propose: bool = False, links: frozenset[str] = frozenset(), at_home: bool = False,
+    may_propose: bool = False, tables: Tables | None = None, at_home: bool = False,
+    links: frozenset[str] = frozenset(),
 ) -> AsyncIterator[SseEvent | llm.Result]:  # fmt: skip
     """Mène la réponse à son terme. `keep` conserve ou transmet chaque fichier créé, selon la confidentialité."""
     outbox: list[tuple[str, bytes, str]] = []
@@ -564,10 +612,10 @@ async def _converse(
         reply.cost = painted.cost.plus(reply.cost)
         return painted.data, painted.extension
 
-    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter, call=ctx)
+    tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter, call=ctx, tables=tables)
     # `links` : pages trouvées plus tôt dans la conversation. Un lien écrit par le modèle n'en fait pas partie.
     tool_ctx.known_urls = set(links) | {u for m in messages if m.role == "user" for u in urls_in(m.content)}
-    reply.pc_data, reply.pc_allowed = ctx.pc_data, ctx.pc_allowed
+    reply.pc_data, reply.pc_allowed, reply.mail_data = ctx.pc_data, ctx.pc_allowed, ctx.mail_data
     declined = ""  # refus d'envoyer les données du PC, valable pour toute la réponse
 
     async def ask_pc(name: str, args: dict[str, Any], run: Callable[[], Awaitable[str]]) -> AsyncIterator[SseEvent | str]:
@@ -655,6 +703,13 @@ async def _converse(
     if acting:  # les plus petits modèles annoncent l'action sans appeler l'outil
         analysis.complexity = max(analysis.complexity, 0.5)
 
+    figures = bool(tables and DATA_HINT.search(prompt)) or bool(DATA_REQUEST.search(prompt))
+    if tables or on_pc or any(DATA_HINT.search(x) for x in recent):
+        listed = "\n\n" + wrap_untrusted("tableaux", tables.description) if tables else ""
+        figures = offer("data_query", {"sql": "a"}, DATA_PROMPT + listed) and figures
+    if figures:  # essai du 29 décembre 2026 : les petits modèles cumulent mal les intérêts, avec un résultat plausible
+        analysis.complexity = max(analysis.complexity, 0.65)
+
     app = bool(APP_REQUEST.search(prompt)) or bool(PAGE_OPEN.search(messages[0].content))
     file_plausible = app or any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
     wanted = file_plausible and offer("file_create", {"name": "a.txt"}, FILE_PROMPT)
@@ -673,12 +728,13 @@ async def _converse(
     if drawing and ctx.forced_model and not await llm.can_use_tools(ctx.forced_model):
         ctx = replace(ctx, forced_model=None)  # ce modèle ne peut pas dessiner : un autre s'en charge, pour cette réponse
         tool_ctx.call = ctx
+        tool_ctx.call = ctx
     if wanted and APP_REQUEST.search(prompt):
         yield "building", {}
     if wanted:
         analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
-    needed = wanted or drawing or lookup or acting or homing or (team and asked)
+    needed = wanted or drawing or lookup or acting or figures or homing or (team and asked)
     optional = not needed or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
     reply.step("outils")
     reply.prepared_ms = reply.elapsed()
@@ -875,8 +931,9 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         reply.step("question")
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
-        previous = await _previous_reply(db, conv.id, question)
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
+        mail_data = await llm.conversation_mail(db, conv.id)
+        previous = await _previous_reply(db, conv.id, question)
         agreed = len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
         calls = home.pending_calls(previous.meta) if previous and agreed and user.role == "admin" else None
         if previous and calls and home.home_unavailable() is None:
@@ -902,7 +959,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                 id=uuid.uuid4(), user_id=user.id, conversation_id=conv.id, project_id=conv.project_id,
                 title=title,
                 # Une mission emploie d'autres fournisseurs : elle ne reçoit pas ce qui vient du PC.
-                objective=wish if pc_data else await _objective(db, conv, wish),
+                objective=wish if pc_data or mail_data else await _objective(db, conv, wish),
                 mode=mode, privacy_mode=conv.privacy_mode, strategy=conv.strategy,
                 forced_model=conv.forced_model, 
                 # Les étapes viennent d'être acceptées : ne pas redemander un accord sur le plan.
@@ -926,6 +983,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             await db.refresh(conv)
         reply.step("resume")
         messages, analysis, meta = await _context(db, user, conv, body.content, docs, reply)
+        tables = await conversation_tables(db, conv)
         links = await _links(db, conv.id) if body.device else frozenset()
         await db.commit()
 
@@ -935,7 +993,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
-        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed,
+        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed, mail_data=mail_data,
     )  # fmt: skip
 
     async def keep(name: str, data: bytes, source: str, private: bool = False) -> dict[str, Any]:
@@ -955,7 +1013,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         return await _load_image(doc) if doc else None
 
     replying = _converse(ctx, messages, analysis, body.content, reply, keep, last_image, body.device,
-                          may_propose=conv.operating_mode == "auto" and offer is None and not pc_data, links=links,
+                          may_propose=conv.operating_mode == "auto" and offer is None and not (pc_data or mail_data),
+                          tables=tables, links=links,
                           at_home=user.role == "admin" and home.home_unavailable() is None)  # fmt: skip
     try:
         async with aclosing(replying) as events:  # type: ignore[type-var]
@@ -976,8 +1035,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         raise
     except OriaError as exc:
         if exc.code != "confirmation_budget" or reply.files:
-            failed = {"routing": reply.routing, "home": reply.home_said, "error": exc.message, "error_code": exc.code}
-            info = {**meta, **reply.privacy(), **failed}
+            info = {**meta, **reply.privacy(), "routing": reply.routing, "home": reply.home_said,
+                    "error": exc.message, "error_code": exc.code}  # fmt: skip
             await _save(conv.id, reply.text or exc.details.get("partial") or "", "error", info, reply.files)
         raise
 
@@ -1163,9 +1222,10 @@ async def summarize(conversation_id: uuid.UUID) -> bool:
     transcript = "\n\n".join(lines)[-SUMMARY_PART * SUMMARY_PARTS :]
     async with session_maker()() as db:
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
+        mail_data = await llm.conversation_mail(db, conv.id)
     ctx = llm.CallContext(
         user_id=conv.user_id, privacy=conv.privacy_mode, strategy=Strategy.ECONOMY, conversation_id=conv.id,
-        agent="resume", kind="summary", pc_data=pc_data, pc_allowed=pc_allowed,
+        agent="resume", kind="summary", pc_data=pc_data, pc_allowed=pc_allowed, mail_data=mail_data,
     )  # fmt: skip
     summary = conv.summary
     for start in range(0, len(transcript), SUMMARY_PART):

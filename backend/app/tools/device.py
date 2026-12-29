@@ -7,10 +7,14 @@ PC. Une demande vit dans ce processus, qui tient aussi la réponse en cours. Ell
 import asyncio
 import base64
 import binascii
+import tempfile
 import uuid
+from pathlib import Path
 from typing import Any
 
 from app.core.errors import NotFound, OriaError
+from app.core.logging import error_info, log
+from app.documents import tables
 from app.documents.extract import extract
 from app.providers.base import Image
 from app.schemas.api import DeviceAnswerIn
@@ -80,8 +84,26 @@ async def device_call(ctx: ToolContext, args: dict[str, Any]) -> str:
     kind, sections = await asyncio.to_thread(extract, answer.name, data)
     if kind == "image":
         raise OriaError("Une image ne se lit pas ainsi : propose à l'utilisateur de la glisser sur le compagnon.")
+    found = await _tabulate(ctx, answer.name, kind, data) if not args.get("start") else ""
     text = "\n\n".join(f"[{s.location}]\n{s.text}" if s.location else s.text for s in sections)
     start = int(args.get("start") or 0)
-    part, end = text[start : start + PAGE], start + PAGE
+    end = start + PAGE - len(found)
+    part = text[start:end]
     more = f"\n[… suite : rappelle pc_read avec start={end}, sur {len(text)} caractères]" if end < len(text) else ""
-    return (part or "(rien à cet endroit du fichier)") + more
+    return found + (part or "(rien à cet endroit du fichier)") + more
+
+
+async def _tabulate(ctx: ToolContext, name: str, kind: str, data: bytes) -> str:
+    """Un tableau lu sur le PC devient calculable, jusqu'à la fin de la réponse."""
+    if kind not in ("csv", "xlsx"):
+        return ""
+    ctx.scratch = ctx.scratch or tempfile.TemporaryDirectory(prefix="aira-")
+    path = Path(ctx.scratch.name) / f"{uuid.uuid4().hex}.db"
+    try:
+        if not await asyncio.to_thread(tables.build, name, kind, data, path):
+            return ""
+    except Exception as exc:  # le texte du fichier reste lisible
+        log.warning("tableau_illisible", **error_info(exc))
+        return ""
+    ctx.tables = await asyncio.to_thread(tables.join, ctx.tables, name, path)
+    return f"[Calculable avec data_query pendant cette réponse]\n{ctx.tables.description[: PAGE // 2]}\n\n"

@@ -61,6 +61,17 @@ def enforce_pc(m: ModelInfo, confirmed: str, agreed: frozenset[str]) -> None:
     raise PrivacyViolation("Les données de ton PC ne partent pas vers ce fournisseur sans ton accord.")
 
 
+# Mails et agenda sont déjà chez Google : ils ne vont qu'à Gemini, en direct, sans intermédiaire ni repli.
+MAIL_PROVIDER = "gemini"
+MAIL_REFUSED = "Le contenu de tes mails et de ton agenda ne va qu'à Gemini, directement chez Google."
+
+
+def enforce_mail(m: ModelInfo) -> None:
+    """Dernier contrôle avant l'envoi. OpenRouter ne convient pas, même pour un modèle Gemini."""
+    if m.provider != MAIL_PROVIDER:
+        raise PrivacyViolation(MAIL_REFUSED)
+
+
 HOME_NOTE = "(Demande sur la maison traitée. Le détail reste sur le serveur.)"
 
 
