@@ -188,8 +188,8 @@ OBJECT_PROMPT = (
     "n'est pas dite. Tu règles OrcaSlicer toi-même avec pc_3d_print : remplissage, motif, contours, couches, supports, "
     "bordure. « Fais le réglage » te demande d'appliquer ce que tu viens de conseiller : choisis une valeur précise, "
     "appelle l'outil, et ne dicte pas les réglages à la main. Pour une pièce que tu n'as pas créée, appelle-le sans name "
-    "ni path. Ces réglages ne valent que pour cette pièce, les profils de l'utilisateur ne changent pas. Annonce seulement ceux que "
-    "la réponse de l'outil dit appliqués : si elle n'en cite aucun, le compagnon doit être mis à jour en 0.6.1. "
+    "ni path. Ces réglages ne valent que pour cette pièce, les profils de l'utilisateur ne changent pas. Annonce "
+    "seulement ceux que la réponse de l'outil dit appliqués : si elle n'en cite aucun, le compagnon doit être mis à jour en 0.6.1. "
     "Dis franchement qu'un visage ou un personnage détaillé dépasse ce que ces formes permettent."
 )
 OBJECT_HINT = re.compile(
