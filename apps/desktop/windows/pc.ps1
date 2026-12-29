@@ -131,6 +131,15 @@ public static class Ui {
 
   /// Coordonnées en pixels réels, quel que soit l'agrandissement de l'écran.
   public static void Aware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+  /// Décrit aussi les commandes classiques de Windows. Dans un fil à part : .NET cherche qui l'appelle, et échoue sinon
+  /// devant le code que PowerShell fabrique en mémoire. Tout ne serait alors que de simples cadres.
+  public static void Classic() {
+    var t = new System.Threading.Thread(() => {
+      try { ClientSettings.RegisterClientSideProviderAssembly(new System.Reflection.AssemblyName("UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")); } catch {}
+    });
+    t.Start();
+    t.Join();
+  }
 
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr w, uint how);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr w, uint how);
@@ -284,9 +293,7 @@ public static class Ui {
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
   Add-Type -TypeDefinition $code -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
   [Ui]::Aware()
-  # Décrit aussi les commandes classiques de Windows, que PowerShell voit sinon comme de simples cadres.
-  Add-Type -AssemblyName UIAutomationClientsideProviders
-  [System.Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)
+  [Ui]::Classic()
 } else { Add-Type -TypeDefinition $code }
 
 
