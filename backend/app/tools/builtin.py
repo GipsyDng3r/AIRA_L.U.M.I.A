@@ -520,7 +520,7 @@ PC_TOOLS: dict[str, ToolSpec] = {
         pc_tool(
             "pc_launch", "PC : lancement d'une application", "Lance une application installée sur le PC, par son nom.",
             schema(["app"], app=string("Nom dans le menu Démarrer, sans chemin ni argument : Bloc-notes, Spotify…", 120)),
-            "pc:lancer", "Applications du menu Démarrer seulement. Ton accord est demandé sur le PC à chaque fois.",
+            "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
         ),
         pc_tool(
             "pc_apps", "PC : logiciels installés",

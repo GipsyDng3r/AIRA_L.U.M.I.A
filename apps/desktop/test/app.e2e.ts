@@ -445,9 +445,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
   const titles = () => ps("(Get-Process | Where-Object MainWindowTitle).MainWindowTitle -join [char]10");
   try {
     expect(await act("pc_launch", { app: "cmd.exe /c calc" })).toContain("Aucune application");
-    expect(await act("pc_launch", { app: "Notepad" }, "Refuser")).toContain("refusé");
-    expect(ps("@(Get-Process notepad -ErrorAction SilentlyContinue).Count").trim()).toBe("0");
-    expect(await act("pc_launch", { app: "Notepad" }, "Autoriser")).toContain("se lance");
+    expect(await act("pc_launch", { app: "Notepad" })).toContain("se lance");
     expect(await act("pc_type", { window: "Notepad", text: "Été à Toulouse 😀" }, "Autoriser")).toContain("Texte saisi");
     expect(ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $r=[Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Where-Object MainWindowTitle)[0].MainWindowHandle); $c=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::IsTextPatternAvailableProperty,$true); $r.FindFirst('Descendants',$c).GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1)")).toContain("Été à Toulouse 😀");
 
