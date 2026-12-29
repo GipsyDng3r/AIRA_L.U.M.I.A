@@ -10,7 +10,7 @@ from app.core.background import spawn
 from app.core.errors import OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
-from app.privacy.policy import enforce, rules
+from app.privacy.policy import enforce, enforce_pc, rules
 from app.providers.base import ModelInfo, ProviderError, Usage
 from app.providers.openai_compatible import Found, OpenRouterProvider
 from app.providers.registry import get_providers
@@ -29,6 +29,8 @@ def urls_in(text: str) -> list[str]:
 
 async def search(ctx: llm.CallContext, query: str) -> tuple[Found, llm.CallCost]:
     enforce(ctx.privacy, ModelInfo("openrouter", "recherche", "recherche"))
+    if ctx.pc_data:
+        enforce_pc(ModelInfo("openrouter", "recherche", "recherche"), "none", ctx.pc_allowed)
     async with session_maker()() as db:
         provider = (await get_providers(db)).get("openrouter")
     if not isinstance(provider, OpenRouterProvider):

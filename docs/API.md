@@ -162,6 +162,8 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `POST` | `/api/v1/memories` |  |
 | `GET` | `/api/v1/memories/export` |  |
 | `POST` | `/api/v1/memories/import` |  |
+| `GET` | `/api/v1/memories/software` |  |
+| `PUT` | `/api/v1/memories/software` |  |
 | `PATCH` | `/api/v1/memories/{memory_id}` |  |
 | `DELETE` | `/api/v1/memories/{memory_id}` |  |
 

@@ -72,6 +72,8 @@ beforeAll(async () => {
   // Hors de Windows, un modèle déjà téléchargé peut servir : ORIA_ECOUTE donne son dossier.
   if (process.env.ORIA_ECOUTE) cpSync(process.env.ORIA_ECOUTE, join(data, "ecoute"), { recursive: true });
   server = await startServer();
+  // Une note des versions 0.6, gardée sur le PC.
+  writeFileSync(join(data, "oria.json"), JSON.stringify({ notes: [{ id: "vieille", app: "Blender", text: "F12 calcule l'image." }] }));
   await launch();
 }, 60_000);
 afterAll(async () => {
@@ -93,6 +95,8 @@ it("se connecte au serveur", async () => {
   await chat.getByLabel("Mot de passe").fill("motdepasse1");
   await chat.getByRole("button", { name: "Se connecter" }).click();
   await chat.getByText("Salut Ludo !").waitFor();
+  await expect.poll(() => server.notes).toEqual([{ id: "n1", app: "Blender", note: "F12 calcule l'image." }]);
+  await expect.poll(() => JSON.parse(readFileSync(join(data, "oria.json"), "utf8")).notes).toEqual([]);
 }, 30_000);
 
 it("dessine Aira, sur un fond transparent", async () => {
@@ -352,6 +356,27 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
     rmSync(folder, { recursive: true, force: true });
   }
 }, 60_000);
+
+it("ouvre une page dans le navigateur, et demande avant d'envoyer des données du PC", async () => {
+  await app.evaluate(({ shell }) => void (shell.openExternal = async (url) => void ((globalThis as { page?: string }).page = url)));
+  const from = server.device.answers.length;
+  server.device.calls = [["pc_browse", { url: "https://lampes.fr/a?ref=1" }], ["pc_browse", { url: "file:///C:/Windows/notepad.exe" }], ["pc_share", { provider: "OpenRouter" }], ["pc_share", { provider: "OpenAI" }]];
+  await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Trouve-moi une lampe"));
+  const card = chat.getByRole("alertdialog");
+  await card.getByText("OpenRouter recevrait").waitFor();
+  await chat.screenshot({ path: join(shots, "envoi.png"), omitBackground: true });
+  await card.getByRole("button", { name: "Envoyer à ce fournisseur" }).click();
+  await card.getByText("OpenAI recevrait").waitFor();
+  await card.getByRole("button", { name: "Refuser" }).click();
+  await expect.poll(() => server.device.answers.length).toBe(from + 4);
+  const [page, file, yes, no] = server.device.answers.slice(from);
+  expect(page!.text).toContain("ouverte");
+  expect(await app.evaluate(() => (globalThis as { page?: string }).page)).toBe("https://lampes.fr/a?ref=1");
+  expect(file!.error).toContain("pas une page Web");
+  expect([yes!.text, no!.error]).toEqual(["Accepté", "L'utilisateur a refusé."]);
+  await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+  await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+}, 40_000);
 
 /** Demande un vrai Blender et un vrai OrcaSlicer. ORIA_3D donne le dossier d'OrcaSlicer, dont viennent les profils de base. */
 it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son impression", async () => {

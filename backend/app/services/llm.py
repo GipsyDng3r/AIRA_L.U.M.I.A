@@ -8,9 +8,12 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
+
+from sqlalchemy import select as select_rows
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.billing import service as billing
 from app.core import telemetry
@@ -18,8 +21,8 @@ from app.core.background import spawn
 from app.core.errors import BudgetBlocked, NoModelAvailable, OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
-from app.models import ModelEntry, UsageRecord, User
-from app.privacy.policy import enforce, rules
+from app.models import Message, ModelEntry, UsageRecord, User
+from app.privacy.policy import EUROPE_SURCHARGE, enforce, enforce_pc, pc_ready, rules
 from app.providers import credit
 from app.providers.base import (
     ChatMessage,
@@ -59,6 +62,10 @@ class CallContext:
     kind: str = "chat"
     confirm_over_budget: bool = False
     prefer_fast: bool = False
+    # Des données du PC font partie de l'envoi : seuls conviennent un fournisseur européen vérifié, un modèle local, ou un
+    # fournisseur que l'utilisateur a accepté nommément. Aucun repli n'en sort.
+    pc_data: bool = False
+    pc_allowed: frozenset[str] = frozenset()
 
 
 @dataclass(slots=True)
@@ -198,13 +205,22 @@ async def _plan(
         m.latency_ms = _observed.get(m.id, m.latency_ms)
     # Avant le choix du fournisseur des questions simples : sans crédit chez Mistral, OpenAI doit prendre sa place.
     now = time.monotonic()
-    empty = credit.empty()
-    empty |= {p for p, since in _down.items() if now - since < DOWN_RETRY_SECONDS}
+    empty = _resting()
+    forced = ctx.forced_model
     everything = models
-    if empty and not ctx.forced_model:
+    if ctx.pc_data:
+        ready, agreed = _for_pc(models, _confirmed(user), ctx.pc_allowed)
+        everything = ready + agreed
+        # Un fournisseur européen passe avant ceux acceptés au cas par cas.
+        models = [m for m in ready if m.provider not in empty] or agreed or ready
+        if not models:
+            raise NoModelAvailable(NO_PC_PROVIDER, code="aucun_fournisseur_europeen")
+        # Un modèle imposé qui ne convient pas cède sa place : l'imposer n'est pas accepter cet envoi.
+        forced = forced if any(m.id == forced for m in models) else None
+    if empty and not forced:
         models = [m for m in models if m.provider not in empty] or models
     refused = tuple(p for p, since in _refused.items() if now - since < REFUSED_RETRY_SECONDS)
-    if refused and not ctx.forced_model:
+    if refused and not forced:
         models = [m for m in models if not m.id.startswith(refused)] or models
     if user and user.settings.get("prefer_onemin", True):
         constraints.prefer = "onemin"
@@ -215,13 +231,13 @@ async def _plan(
     if state.remaining is not None and not ctx.confirm_over_budget:
         constraints.max_cost = state.remaining
         if state.exhausted and rules(ctx.privacy).external_models:
-            forced_local = any(m.id == ctx.forced_model and m.is_local for m in models)
+            forced_local = any(m.id == forced and m.is_local for m in models)
             if state.policy == "local_only":
                 constraints.local_only = True
             elif state.policy in ("block", "confirm") and not forced_local:
                 raise budget_error(state)
     try:
-        decision = select(models, analysis, ctx.strategy, constraints, ctx.forced_model)
+        decision = select(models, analysis, ctx.strategy, constraints, forced)
     except NoModelAvailable as exc:
         if exc.code == "budget_insuffisant":
             raise budget_error(state) from exc
@@ -238,6 +254,88 @@ async def _plan(
                 return cheaper, models, everything
             raise budget_error(state, unknown_price=cost is None)
     return decision, models, everything
+
+
+async def conversation_pc(db: AsyncSession, conversation_id: uuid.UUID | None) -> tuple[bool, frozenset[str]]:
+    """Une réponse écrite à partir du PC en contient des données : la règle vaut alors pour toute la conversation.
+
+    Renvoie aussi les fournisseurs déjà acceptés dans cette conversation."""
+    if conversation_id is None:
+        return False, frozenset()
+    q = select_rows(Message.meta).where(Message.conversation_id == conversation_id, Message.meta["pc_data"].as_boolean())
+    metas = list((await db.execute(q)).scalars())
+    return bool(metas), frozenset(p for m in metas for p in m.get("pc_allowed") or [])
+
+
+NO_PC_PROVIDER = (
+    "Cette réponse contient des données de ton PC, réservées à un fournisseur européen, et aucun n'est disponible. "
+    "Vérifie « Données du PC » dans Modèles IA, ou continue dans une nouvelle conversation."
+)
+
+
+def _resting() -> set[str]:
+    """Fournisseurs mis de côté : compte sans crédit ou panne récente."""
+    now = time.monotonic()
+    return credit.empty() | {p for p, since in _down.items() if now - since < DOWN_RETRY_SECONDS}
+
+
+def _confirmed(user: User | None) -> str:
+    return user.settings.get("pc_provider", "none") if user else "none"
+
+
+def _for_pc(
+    models: list[ModelInfo], confirmed: str, agreed: frozenset[str] = frozenset()
+) -> tuple[list[ModelInfo], list[ModelInfo]]:
+    """Modèles autorisés à recevoir les données du PC : sans demander, puis ceux acceptés pour cette conversation."""
+    ready = [m for m in models if pc_ready(m) and (m.is_local or m.provider == confirmed)]
+    known = {m.id for m in ready}
+    return [_european(m) for m in ready], [m for m in models if m.provider in agreed and m.id not in known]
+
+
+def _european(m: ModelInfo) -> ModelInfo:
+    if m.is_local or m.input_price is None or m.output_price is None:
+        return m
+    return replace(m, input_price=m.input_price * EUROPE_SURCHARGE, output_price=m.output_price * EUROPE_SURCHARGE)
+
+
+async def compliant(ctx: CallContext, analysis: Analysis) -> ModelInfo | None:
+    """Modèle qui recevrait les données du PC sans demander d'accord, ou None : il faut alors le demander."""
+    async with session_maker()() as db:
+        models = await load_models(db)
+        user = await db.get(User, ctx.user_id)
+    resting = _resting()
+    ready = [m for m in _for_pc(models, _confirmed(user))[0] if m.provider not in resting]
+    try:
+        return select(ready, analysis, ctx.strategy, _constraints(ctx)).model
+    except NoModelAvailable:
+        return None
+
+
+async def ready_for_pc(ctx: CallContext, analysis: Analysis) -> bool:
+    """Les données du PC peuvent partir sans rien demander : fournisseur conforme, ou déjà accepté dans la conversation."""
+    if await compliant(ctx, analysis):
+        return True
+    if not ctx.pc_allowed:
+        return False
+    held = replace(ctx, pc_data=True)
+    try:
+        return (await _plan(held, analysis, _constraints(held)))[0].model.provider in ctx.pc_allowed
+    except NoModelAvailable:
+        return False
+
+
+async def provider_for(ctx: CallContext, analysis: Analysis) -> tuple[str, str]:
+    """Fournisseur à nommer dans la demande d'accord : son identifiant, pour `pc_allowed`, et son nom affiché."""
+    free = replace(ctx, pc_data=False)
+    model = (await _plan(free, analysis, _constraints(free)))[0].model
+    return model.provider, PROVIDER_NAMES.get(model.provider, model.provider)
+
+
+def _constraints(ctx: CallContext) -> Constraints:
+    policy = rules(ctx.privacy)
+    return Constraints(
+        local_only=not policy.external_models, prefer_fast=ctx.prefer_fast, no_retention=policy.no_retention
+    )
 
 
 def budget_error(state: billing.BudgetState, unknown_price: bool = False) -> BudgetBlocked:
@@ -310,11 +408,7 @@ async def run(
     analysis.input_tokens = max(sent, 1)
     analysis.needs_tools = bool(tools) and not optional_tools
     analysis.needs_json = analysis.needs_json or json_mode
-    constraints = Constraints(
-        local_only=not policy.external_models,
-        prefer_fast=ctx.prefer_fast,
-        no_retention=policy.no_retention,
-    )
+    constraints = _constraints(ctx)
     clock = time.monotonic()
     decision, models, everything = await _plan(ctx, analysis, constraints)
     yield Routed(decision)
@@ -326,6 +420,9 @@ async def run(
         record, allowed = await _reserve(ctx, model, analysis, min(max_tokens, model.max_output or max_tokens))
         async with session_maker()() as db:
             provider = (await get_providers(db)).get(model.provider)
+            user = await db.get(User, ctx.user_id) if ctx.pc_data else None
+        if ctx.pc_data:
+            enforce_pc(model, _confirmed(user), ctx.pc_allowed)
         text, usage, done = "", None, None
         error: ProviderError | None = None
         started, first_token, heard, first_text = time.monotonic(), None, False, None
@@ -333,6 +430,8 @@ async def run(
         try:
             if provider is None:
                 raise ProviderError(model.provider, "auth")
+            if ctx.pc_data and pc_ready(model) and model.provider == _confirmed(user):
+                provider = provider.in_europe()
             usable = tools if tools and "tools" in model.capabilities else []
             effort = _effort(model, analysis, ctx.strategy)
             request = ChatRequest(model.model_id, messages, usable, allowed, json_mode, policy.no_retention, effort)

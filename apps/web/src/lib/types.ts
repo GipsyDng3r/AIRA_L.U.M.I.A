@@ -13,6 +13,8 @@ export interface UserSettings {
   notifications: boolean;
   prefer_onemin: boolean;
   simple_provider: "auto" | "mistral" | "openai" | "none";
+  /** Fournisseur européen réglé pour les données du PC. */
+  pc_provider: "none" | "mistral";
   city: string;
   image_model: string;
 }

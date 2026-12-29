@@ -125,6 +125,13 @@ def static_denial(ctx: ToolContext, spec: ToolSpec, policy: str | None) -> str |
         return "l'utilisateur a interdit cet outil"
     if spec.external and not rules(ctx.privacy).external_tools:
         return "le mode de confidentialité interdit les services externes"
+    # Une page Web n'est ouverte qu'à une adresse déjà connue, et la météo ne reçoit qu'une ville.
+    if spec.external and spec.name not in ("web_fetch", "weather") and getattr(ctx.call, "pc_data", False):
+        if spec.name not in ("web_search", "image_create") or "openrouter" not in ctx.call.pc_allowed:
+            return (
+                "cette conversation contient des données du PC de l'utilisateur, qui ne partent que vers un fournisseur "
+                "européen. Dis-le, et propose de poser cette question dans une nouvelle conversation"
+            )
     return spec.unavailable()
 
 

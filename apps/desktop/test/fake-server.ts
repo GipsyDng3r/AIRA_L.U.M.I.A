@@ -15,6 +15,8 @@ export async function startServer() {
   const fail = { next: "" };
   /** Actions demandées au PC pendant la prochaine réponse, et ce qu'il en dit. */
   const device: { calls: [string, Record<string, unknown>][]; answers: Record<string, string>[] } = { calls: [], answers: [] };
+  /** Notes sur les logiciels, gardées par le serveur. */
+  const notes: { id: string; app: string; note: string }[] = [];
   const paint = { next: false };
   let answered = () => {};
   const read = async (r: IncomingMessage) => {
@@ -42,6 +44,18 @@ export async function startServer() {
     if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
     if (path === "/documents/f2/image") return void res.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(PIXEL, "base64"));
     if (path === "/missions") return json([mission]);
+    if (path === "/memories/software" && req.method === "GET") return json({ items: notes });
+    if (path === "/memories/software") {
+      const { app, note, replace = true } = JSON.parse(body);
+      const known = notes.find((n) => n.app === app);
+      if (!known) notes.push({ id: `n${notes.length + 1}`, app, note });
+      else if (replace) known.note = note;
+      return json({});
+    }
+    if (path.startsWith("/memories/") && req.method === "DELETE") {
+      notes.splice(notes.findIndex((n) => path.endsWith(n.id)), 1);
+      return void res.writeHead(204).end();
+    }
     if (path === "/approvals") return json([]);
     if (path.startsWith("/device/")) {
       device.answers.push(JSON.parse(body));
@@ -87,5 +101,5 @@ export async function startServer() {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, device, paint, close: () => { server.closeAllConnections(); server.close(); } };
+  return { url: `http://127.0.0.1:${port}`, seen, notes, mission, fail, device, paint, close: () => { server.closeAllConnections(); server.close(); } };
 }

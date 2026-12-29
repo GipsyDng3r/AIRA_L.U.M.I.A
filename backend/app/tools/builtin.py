@@ -7,6 +7,7 @@ import operator
 import re
 import smtplib
 import uuid
+from collections.abc import Callable
 from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
@@ -432,12 +433,14 @@ PC_CONSENT = "Dans les dossiers autorisés. Ton accord est demandé sur le PC à
 
 
 def pc_tool(
-    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str
-) -> ToolSpec:
+    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str,
+    dynamic_risk: Callable[[ToolContext, dict[str, Any]], Risk] | None = None,
+) -> ToolSpec:  # fmt: skip
     """Risque « low » : le contrôle et l'accord ont lieu sur le PC, là où l'utilisateur voit ce qui va changer."""
     return ToolSpec(
-        name, label, description, parameters, [permission], "low", device_call, conditions, agents=frozenset({"assistant"})
-    )
+        name, label, description, parameters, [permission], "low", device_call, conditions,
+        agents=frozenset({"assistant"}), dynamic_risk=dynamic_risk,
+    )  # fmt: skip
 
 
 def numbers(count: int, description: str) -> dict[str, Any]:
@@ -524,6 +527,13 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
         ),
         pc_tool(
+            "pc_browse", "PC : ouverture d'une page Web", "Ouvre une page Web dans le navigateur du PC.",
+            schema(["url"], url={**string("Adresse exacte, telle que web_search ou l'utilisateur l'a donnée", 2000),
+                                 "pattern": "^https?://"}),
+            "pc:montrer", "Seulement une adresse trouvée par une recherche ou donnée par toi. Aira n'en lit rien.",
+            fetch_risk,
+        ),
+        pc_tool(
             "pc_apps", "PC : logiciels installés",
             "Liste les logiciels installés sur le PC, et rend ce que tu as déjà appris de celui que tu nommes.",
             schema([], query=string("Nom ou début du nom d'un logiciel, sinon tous", 120)),
@@ -534,7 +544,7 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "Retient comment se servir d'un logiciel du PC. Remplace la note précédente.",
             schema(["app", "note"], app=string("Nom exact du logiciel installé", 120),
                    note=string("Ce qui servira ensuite : version, menus, raccourcis, réglages, page officielle", 3000)),
-            "pc:apprendre", "La note reste sur ton PC. Ton accord est demandé à chaque fois.",
+            "pc:apprendre", "La note est gardée avec tes souvenirs. Ton accord est demandé à chaque fois.",
         ),
         pc_tool(
             "pc_type", "PC : saisie de texte",
