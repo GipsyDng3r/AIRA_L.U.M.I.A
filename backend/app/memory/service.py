@@ -118,11 +118,13 @@ Maximum 5 souvenirs. Liste vide si rien n'est durable."""
 async def extract_memories(db: AsyncSession, conversation_id: uuid.UUID, consent: str) -> int:
     """`consent` : « suggest » crée des propositions à valider, « auto » les active directement."""
     from app.router.selector import Strategy
-    from app.services.llm import CallContext, complete
+    from app.services.llm import CallContext, complete, conversation_pc
 
     conv = await db.get(Conversation, conversation_id)
     if conv is None or not rules(conv.privacy_mode).create_memory or consent not in ("suggest", "auto"):
         return 0
+    if (await conversation_pc(db, conversation_id))[0]:
+        return 0  # un souvenir partirait ensuite avec d'autres conversations
     rows = (
         await db.execute(
             select(Message)

@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from app.core.config import get_settings
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
@@ -426,7 +427,7 @@ class MistralProvider(OpenAICompatible):
     PAUSE = 1.5  # secondes : l'offre gratuite n'accepte qu'environ une requête par seconde
 
     async def list_models(self) -> list[ModelInfo]:
-        data = await self._get("/models")
+        data, regional = await asyncio.gather(self._get("/models"), self._regional())
         found: dict[str, ModelInfo] = {}
         known: set[str] = set()
         # Un même modèle est listé sous plusieurs noms : on garde le plus précis.
@@ -438,6 +439,8 @@ class MistralProvider(OpenAICompatible):
             caps = {"json"} | {ours for ours, theirs in
                                (("tools", "function_calling"), ("vision", "vision"), ("reasoning", "reasoning"))
                                if can.get(theirs)}  # fmt: skip
+            if regional & {m["id"], *(m.get("aliases") or [])}:
+                caps.add("europe")
             found[m["id"]] = ModelInfo(
                 provider=self.name, model_id=m["id"], name=m.get("name") or m["id"], capabilities=caps,
                 modalities={"text", "image"} if "vision" in caps else {"text"},
@@ -445,6 +448,18 @@ class MistralProvider(OpenAICompatible):
                 released_at=datetime.fromtimestamp(m["created"], UTC) if m.get("created") else None,
             )  # fmt: skip
         return list(found.values())
+
+    async def _regional(self) -> set[str]:
+        """Modèles que Mistral sert en Europe, parmi ceux dont les conditions ont été vérifiées."""
+        checked = {m.strip() for m in get_settings().mistral_eu_models.split(",")}
+        try:
+            data = await self.in_europe()._get("/models")
+        except ProviderError:
+            return set()  # sans certitude, aucun
+        return checked & {n for m in data.get("data", []) for n in (m["id"], *(m.get("aliases") or []))}
+
+    def in_europe(self) -> "MistralProvider":
+        return MistralProvider(get_settings().mistral_eu_base_url, self.api_key, self.client)
 
     @staticmethod
     def _call_id(value: str | None) -> str:

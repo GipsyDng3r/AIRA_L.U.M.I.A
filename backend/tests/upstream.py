@@ -68,8 +68,8 @@ FORECAST = {
 }  # fmt: skip
 
 
-def mistral(mid, chat=True, tools=True, **extra):
-    can = {"completion_chat": chat, "function_calling": tools, "vision": False, "reasoning": True}
+def mistral(mid, chat=True, tools=True, vision=False, **extra):
+    can = {"completion_chat": chat, "function_calling": tools, "vision": vision, "reasoning": True}
     return {"id": mid, "capabilities": can, "max_context_length": 262144, "aliases": [], **extra}
 
 
@@ -101,6 +101,8 @@ class Upstream:
         self.catalog = list(CATALOG)
         self.local = {"models": []}
         self.down: set[str] = set()
+        self.mistral = list(MISTRAL)
+        self.mistral_eu: list[dict] = []
         self.bad_key = False
         self.images: deque[httpx.Response] = deque()
         self.image_price = 0.02
@@ -157,8 +159,9 @@ class Upstream:
             return httpx.Response(200, json={"results": self.places})
         if host == "api.open-meteo.com":
             return httpx.Response(200, json=FORECAST)
-        if host == "api.mistral.ai" and path == "/v1/models":
-            return httpx.Response(200, json={"object": "list", "data": MISTRAL})
+        if host in ("api.mistral.ai", "api.eu.mistral.ai") and path == "/v1/models":
+            data = self.mistral_eu if ".eu." in host else self.mistral
+            return httpx.Response(200, json={"object": "list", "data": data})
         if path.endswith("/chat/completions") and is_search(body):
             found = self.searches.popleft() if self.searches else search_result()
             return found if isinstance(found, httpx.Response) else httpx.Response(200, json=found)

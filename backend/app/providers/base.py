@@ -247,6 +247,10 @@ class Provider(ABC):
         self.api_key = api_key
         self.client = client
 
+    def in_europe(self) -> "Provider":
+        """Même compte, mais avec un traitement garanti en Europe. Échoue si le fournisseur ne le propose pas."""
+        raise ProviderError(self.name, "forbidden")
+
     @abstractmethod
     async def list_models(self) -> list[ModelInfo]: ...
 

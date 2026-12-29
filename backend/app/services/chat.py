@@ -597,6 +597,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
         offer = await _pending_proposal(db, conv.id, question)
+        pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
         agreed = len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
         proposal = offer.meta["proposal"] if offer and agreed else None
         if proposal or conv.operating_mode in ("agent", "mission"):
@@ -605,7 +606,9 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                 title, wish, mode = proposal["title"], proposal["objective"], "mission"
             mission = Mission(
                 id=uuid.uuid4(), user_id=user.id, conversation_id=conv.id, project_id=conv.project_id,
-                title=title, objective=await _objective(db, conv, wish),
+                title=title,
+                # Une mission emploie d'autres fournisseurs : elle ne reçoit pas ce qui vient du PC.
+                objective=wish if pc_data else await _objective(db, conv, wish),
                 mode=mode, privacy_mode=conv.privacy_mode, strategy=conv.strategy,
                 forced_model=conv.forced_model, 
                 # Les étapes viennent d'être acceptées : ne pas redemander un accord sur le plan.
@@ -637,7 +640,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
-        prefer_fast=True,
+        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed,
     )  # fmt: skip
 
     async def keep(name: str, data: bytes, source: str) -> dict[str, Any]:
@@ -655,7 +658,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         return await _load_image(doc) if doc else None
 
     replying = _converse(ctx, messages, analysis, body.content, reply, keep, last_image, body.device,
-                          may_propose=conv.operating_mode == "auto" and offer is None)  # fmt: skip
+                          may_propose=conv.operating_mode == "auto" and offer is None and not pc_data)  # fmt: skip
     try:
         async with aclosing(replying) as events:  # type: ignore[type-var]
             async for ev in events:
@@ -845,9 +848,11 @@ async def summarize(conversation_id: uuid.UUID) -> bool:
         return False
     names = {"user": "Utilisateur", "assistant": "Aira"}
     transcript = "\n\n".join(f"{names.get(m.role, m.role)} : {m.content}" for m in rows)[-SUMMARY_PART * SUMMARY_PARTS :]
+    async with session_maker()() as db:
+        pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
     ctx = llm.CallContext(
         user_id=conv.user_id, privacy=conv.privacy_mode, strategy=Strategy.ECONOMY, conversation_id=conv.id,
-        agent="resume", kind="summary",
+        agent="resume", kind="summary", pc_data=pc_data, pc_allowed=pc_allowed,
     )  # fmt: skip
     summary = conv.summary
     for start in range(0, len(transcript), SUMMARY_PART):
