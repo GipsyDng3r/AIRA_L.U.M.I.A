@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checkDesign, newestBlender, objectName, pickProfiles } from "../src/main/objects";
+import { applied, checkDesign, checkTuning, newestBlender, objectName, pickProfiles, userPiece } from "../src/main/objects";
 
 const box = { shape: "box", size: [10, 20, 30] };
 const design = (...parts: unknown[]) => checkDesign({ name: "Boîte", parts });
@@ -44,4 +44,24 @@ it("retrouve les profils d'OrcaSlicer, et demande dans le doute", () => {
   expect(() => pickProfiles(all, { filament: "", quality: "", printer: "" })).toThrow("Eryone TPU - Zoé ; PLA - Zoé");
   expect(() => pickProfiles(all, { filament: "PLA", quality: "PETG 0.2mm", printer: "" })).toThrow("la qualité");
   expect(() => pickProfiles({ ...all, process: [...all.process, "PLA rapide"] }, { filament: "PLA", quality: "", printer: "" })).toThrow("PLA rapide");
+});
+
+it("traduit les réglages demandés, et rien d'autre", () => {
+  expect(checkTuning({ infill: 80, pattern: "cubic", walls: 6, supports: false, brim: 5, post_process: "calc.exe" })).toEqual({
+    sparse_infill_density: "80%", sparse_infill_pattern: "cubic", wall_loops: "6", enable_support: "0", brim_type: "outer_only", brim_width: "5",
+  });
+  expect(checkTuning({ name: "Jante" })).toEqual({});
+  expect(() => checkTuning({ infill: 120 })).toThrow("infill");
+  expect(() => checkTuning({ walls: "6 --post-process=x" })).toThrow("walls");
+  expect(() => checkTuning({ pattern: "constructor" })).toThrow("pattern vaut");
+});
+
+it("annonce les réglages lus dans le G-code", () => {
+  const gcode = "; sparse_infill_density = 80%\r\n; sparse_infill_pattern = cubic\r\n; wall_loops = 5\r\n";
+  expect(applied(checkTuning({ infill: 80, pattern: "cubic", walls: 6 }), gcode)).toBe("remplissage 80 %, motif cubique, 5 contours");
+});
+
+it("accepte une pièce de l'utilisateur", () => {
+  expect(userPiece("/tmp/Jante chariot.STL")).toEqual({ name: "Jante chariot", file: "/tmp/Jante chariot.STL" });
+  expect(() => userPiece("/tmp/jante.SLDPRT")).toThrow("exporté en STL");
 });
