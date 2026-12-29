@@ -71,7 +71,7 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 
 ## Objets 3D
 
-« Dis Aira, fais-moi un crochet de 4 cm pour une étagère de 18 mm » : elle décrit l'objet, [Blender](https://www.blender.org) 4.2 ou plus récent le construit sans ouvrir sa fenêtre, et son aperçu s'affiche avec ses dimensions. *Enregistrer* le range dans `Documents\Aira 3D`, en STL et en fichier Blender. « Plus grand », « ajoute mon prénom dessus » repartent de l'objet précédent.
+« Aira, fais-moi un crochet de 4 cm pour une étagère de 18 mm » : elle décrit l'objet, [Blender](https://www.blender.org) 4.2 ou plus récent le construit sans ouvrir sa fenêtre, et son aperçu s'affiche avec ses dimensions. *Enregistrer* le range dans `Documents\Aira 3D`, en STL et en fichier Blender. « Plus grand », « ajoute mon prénom dessus » repartent de l'objet précédent.
 
 « Imprime-le en PETG » prépare l'impression avec [OrcaSlicer](https://www.orcaslicer.com) 2.5 ou plus récent et tes propres profils d'imprimante, de filament et de qualité. Aira annonce la durée et le filament nécessaires, puis ouvre OrcaSlicer avec l'objet et les bons réglages. C'est toi qui lances l'impression. Le G-code est aussi enregistré à côté du STL.
 

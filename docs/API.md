@@ -4,7 +4,7 @@ Toutes les routes, sauf `/health` et `/ready`, commencent par `/api/v1`. La list
 
 ## Authentification
 
-`POST /auth/login` renvoie `access_token` (15 minutes) et `refresh_token` (30 jours, à usage unique). Les autres appels portent l'en-tête `Authorization: Bearer <access_token>`. `POST /auth/refresh` échange le jeton de renouvellement contre une nouvelle paire. Présenter deux fois le même jeton ferme la session.
+`POST /auth/login` renvoie `access_token` (15 minutes) et `refresh_token` (30 jours, à usage unique). Les autres appels portent l'en-tête `Authorization: Bearer <access_token>`. `POST /auth/refresh` échange le jeton de renouvellement contre une nouvelle paire. Présenter deux fois le même jeton ferme la session. `POST /auth/link` renvoie à une application connectée un code valable une minute, que `POST /auth/link/open` échange une seule fois contre une session : le compagnon ouvre ainsi le site sans jeton dans l'adresse.
 
 ```bash
 curl -s https://api.exemple.fr/api/v1/auth/login \
@@ -60,6 +60,8 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `GET` | `/api/v1/auth/status` | Indique à l'écran de connexion si une inscription est possible. |
 | `POST` | `/api/v1/auth/register` |  |
 | `POST` | `/api/v1/auth/login` |  |
+| `POST` | `/api/v1/auth/link` |  |
+| `POST` | `/api/v1/auth/link/open` |  |
 | `POST` | `/api/v1/auth/refresh` |  |
 | `POST` | `/api/v1/auth/logout` |  |
 | `GET` | `/api/v1/auth/sessions` |  |
@@ -114,6 +116,16 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `DELETE` | `/api/v1/documents/{document_id}` |  |
 | `GET` | `/api/v1/documents/{document_id}/image` |  |
 | `GET` | `/api/v1/documents/{document_id}/file` | Télécharge un fichier créé par Aira. Toujours en pièce jointe : son contenu n'est jamais affiché ici. |
+
+### Google
+
+| Méthode | Chemin | Remarque |
+|---|---|---|
+| `GET` | `/api/v1/google/callback` | Retour de Google. Sans session : seul l'état à usage unique désigne l'utilisateur. |
+| `GET` | `/api/v1/google` | État de la connexion. Le code secret et l'accès ne sont jamais renvoyés. |
+| `DELETE` | `/api/v1/google` | Retire l'accès chez Google et oublie le projet. |
+| `PUT` | `/api/v1/google/project` | Le code secret est chiffré et n'est jamais renvoyé par l'API. |
+| `POST` | `/api/v1/google/link` | Adresse de la page d'accord de Google, valable dix minutes. |
 
 ### Incognito
 

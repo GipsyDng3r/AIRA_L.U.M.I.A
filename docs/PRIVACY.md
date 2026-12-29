@@ -26,7 +26,9 @@ Le contrôle est refait juste avant l'envoi, dans `backend/app/privacy/policy.py
 
 ## Mails et agenda
 
-Aucune boîte ni aucun agenda n'est encore branché. La règle est déjà en place : leur contenu n'ira qu'à Gemini, directement chez Google, avec une clé Google Gemini ajoutée dans *Modèles IA*. OpenRouter ne convient pas, même pour un modèle Gemini. Sans clé ou en cas de panne, Aira s'arrête. Toute la conversation suit la règle, résumés compris ; aucun souvenir n'en est tiré, et les missions n'en reçoivent rien.
+Tu peux relier Gmail et Google Agenda, en lecture seule ([étapes](GOOGLE.md)). Leur contenu ne va qu'à Gemini, directement chez Google, avec une clé Google Gemini ajoutée dans *Modèles IA*. Ton serveur ne garde pas les mails : seuls restent la réponse d'Aira et l'accès, chiffré. OpenRouter ne convient pas, même pour un modèle Gemini. Sans clé ou en cas de panne, Aira s'arrête. Toute la conversation suit la règle, résumés compris ; aucun souvenir n'en est tiré, et les missions n'en reçoivent rien.
+
+Un mail est écrit par quelqu'un d'autre. Dès qu'Aira en lit un, elle perd jusqu'à la fin de sa réponse les outils du PC, de la maison et du Web. Ensuite, dans cette conversation, elle n'agit sur le PC que si ton message le demande, et sur la maison qu'après un oui.
 
 ## Tableaux
 

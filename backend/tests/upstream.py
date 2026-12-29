@@ -4,6 +4,7 @@ import base64
 import json
 from collections import deque
 from dataclasses import dataclass, field
+from urllib.parse import parse_qsl
 
 import httpx
 
@@ -107,6 +108,7 @@ class Upstream:
         self.images: deque[httpx.Response] = deque()
         self.image_price = 0.02
         self.searches: deque = deque()
+        self.google = None  # boîte et agenda simulés (tests/test_google.py)
         self.places = [
             {"name": "Lyon", "admin1": "Mississippi", "country": "États-Unis", "latitude": 34.2, "longitude": -90.5},
             {"name": "Lyon", "admin1": "Auvergne-Rhône-Alpes", "country": "France", "latitude": 45.7, "longitude": 4.8},
@@ -129,6 +131,9 @@ class Upstream:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         host, path = request.url.host, request.url.path
+        if host in ("oauth2.googleapis.com", "gmail.googleapis.com", "www.googleapis.com"):
+            self.requests.append((host, path, dict(request.url.params) | dict(parse_qsl(request.content.decode()))))
+            return self.google(host, path, request) if self.google else httpx.Response(404, json={})
         body = json.loads(request.content) if request.content else {}
         self.requests.append((host, path, body))
         if host in self.down:

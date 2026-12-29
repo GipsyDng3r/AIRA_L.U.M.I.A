@@ -168,6 +168,11 @@ class CredentialIn(In):
     value: str = Field(min_length=8, max_length=500)
 
 
+class GoogleProjectIn(In):
+    client_id: str = Field(pattern=r"^\s*[\w.-]{8,200}\.apps\.googleusercontent\.com\s*$")
+    client_secret: str = Field(min_length=8, max_length=300)
+
+
 class MemoryIn(In):
     category: Category
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]

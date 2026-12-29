@@ -7,7 +7,8 @@ from app.core import security
 from tests.conftest import load_user
 
 PUBLIC = {"/health", "/ready", "/api/v1/auth/status", "/api/v1/auth/register", "/api/v1/auth/login",
-          "/api/v1/auth/refresh", "/api/v1/auth/link/open"}  # fmt: skip
+          "/api/v1/auth/refresh", "/api/v1/auth/link/open",
+          "/api/v1/google/callback"}  # protégé par un état à usage unique, voir test_google.py  # fmt: skip
 
 
 async def test_first_account_is_admin_then_users(alice, bob):
