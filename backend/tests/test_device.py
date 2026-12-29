@@ -262,3 +262,61 @@ async def test_a_spreadsheet_on_the_pc_can_be_computed(registry, alice, upstream
     total = Reply("", tools=[("data_query", {"sql": "SELECT sum(montant) FROM ventes"})])
     last = await exchange(alice, upstream, ("pc_read", {"path": "Documents/ventes.csv"}), data, then=[total])
     assert "2000.5" in last
+
+
+# --- Prise en main d'une application ----------------------------------------------------------------------
+
+HANDS = {"device": {"folders": [], "features": ["control"]}}
+SHOT = base64.b64encode(b"\xff\xd8\xff" + b"0" * 40).decode()
+
+
+async def test_only_a_recent_companion_lends_its_hands(registry, alice, upstream):
+    assert "control" in (await alice.get("/health")).json()["features"]
+    c = await alice.conversation()
+    await alice.say(c["id"], "Vérifie le micro dans Discord", **READY)
+    assert "pc_act" not in names(upstream.chats[-1][1])
+    assert "Tu ne sais ni cliquer" in upstream.chats[-1][1]["messages"][0]["content"]
+    await alice.say(c["id"], "Vérifie le micro dans Discord", **HANDS)
+    assert {"pc_look", "pc_act"} <= names(upstream.chats[-1][1])
+    assert "prendre la main" in upstream.chats[-1][1]["messages"][0]["content"]
+
+
+async def test_a_window_is_read_then_only_its_last_view_is_kept(europe, alice, upstream, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(READY["device"], "features", ["control"])
+    await confirm(alice)
+    look = Reply("", tools=[("pc_look", {"window": "Discord", "picture": True})])
+    upstream.queue(look, Reply("", tools=[("pc_act", {"gesture": "click", "item": 4})]), "Ton micro est « Casque ».")
+    c = await alice.conversation()
+    first = {"text": "Fenêtre « Discord »\n" + "[0] bouton\n" * 60, "name": "fenetre.jpg", "data_b64": SHOT}
+    _, asked = await replies(alice, c, "Vérifie le micro dans Discord", first, {"text": "[7] Micro = Casque"})
+    assert [a["tool"] for a in asked] == ["pc_look", "pc_act"]
+    hosts = [h for h, b in upstream.chats if len(b["messages"]) > 2]
+    assert set(hosts) == {EUROPE}
+    seen, after = (b["messages"] for _, b in upstream.chats[-2:])
+    assert seen[-1]["role"] == "tool" and seen[-1]["content"][1]["image_url"]["url"].endswith(SHOT)
+    assert SHOT not in str(after) and "lecture plus récente" in str(after) and "Micro = Casque" in after[-1]["content"]
+
+
+async def test_a_file_is_not_a_window_picture(registry, alice, upstream, monkeypatch):
+    monkeypatch.setitem(READY["device"], "features", ["control"])
+    upstream.queue(Reply("", tools=[("pc_look", {})]), "Pardon.")
+    c = await alice.conversation()
+    program = {"text": "", "name": "a.jpg", "data_b64": base64.b64encode(b"MZ").decode()}
+    await replies(alice, c, "Vérifie Discord", {"text": "Accepté"}, program)
+    assert "illisible" in upstream.chats[-1][1]["messages"][-1]["content"]
+
+
+def test_each_provider_receives_the_picture_its_own_way():
+    from app.providers.anthropic import AnthropicProvider
+    from app.providers.base import ChatMessage, ChatRequest, Image, ToolCall
+    from app.providers.gemini import GeminiProvider
+    from app.providers.openai_compatible import MistralProvider, OpenRouterProvider
+
+    call = ChatMessage("assistant", "", tool_calls=[ToolCall("1", "pc_look", {}), ToolCall("2", "pc_look", {})])
+    tools = [ChatMessage("tool", "vue", [Image("image/jpeg", SHOT)], tool_call_id=i, tool_name="pc_look") for i in "12"]
+    req = ChatRequest("m", [ChatMessage("user", "Vérifie"), call, *tools], [], 100)
+    sent = {p: p("https://x", "k", None).payload(req) for p in
+            (OpenRouterProvider, MistralProvider, AnthropicProvider, GeminiProvider)}  # fmt: skip
+    assert all(str(body).count(SHOT) == 2 for body in sent.values())
+    assert [m["role"] for m in sent[OpenRouterProvider]["messages"]] == ["user", "assistant", "tool", "tool", "user"]
+    assert [m["role"] for m in sent[MistralProvider]["messages"]] == ["user", "assistant", "tool", "tool"]

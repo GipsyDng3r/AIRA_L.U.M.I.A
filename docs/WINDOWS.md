@@ -47,9 +47,20 @@ Aira peut chercher, lire et ranger des fichiers, ouvrir des dossiers, lancer des
 - « Trouve-moi une lampe de bureau » : elle cherche, dit ce qu'elle a retenu et ouvre la page dans ton navigateur, sans attendre de clic. Le serveur n'accepte qu'une adresse trouvée par une recherche ou donnée par toi : une page piégée ne peut pas lui en faire composer une qui contiendrait tes données.
 - Elle connaît les logiciels du menu Démarrer. Quand tu lui demandes de l'aide sur l'un d'eux, elle peut lire sa documentation sur Internet et te proposer d'en retenir l'essentiel. Ces notes rejoignent tes souvenirs, sur ton serveur, et s'effacent dans les paramètres. Aira les relit quand tu parles du logiciel : le modèle utilisé les reçoit alors, quel que soit son fournisseur.
 - Elle saisit un texte là où se trouve ton curseur. La carte d'accord montre le texte exact et la fenêtre visée. Elle n'appuie jamais sur Entrée. Terminaux, boîtes de dialogue, Explorateur, coffres de mots de passe, programmes en administrateur et champs de mot de passe restent fermés ; un champ que Windows ne sait pas décrire aussi.
+- Elle prend la main dans une application quand tu lui demandes d'y vérifier ou d'y changer quelque chose. Voir plus bas.
 - Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès au PC*, dans le menu du clic droit, coupe tout.
 
-Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle crée un fichier. Ce qu'elle lit ne part sans ton accord que vers un [fournisseur vérifié](PRIVACY.md), ou vers un modèle local. Sinon, elle te demande, en nommant le fournisseur. Il faut un serveur en version 0.7.0 ou plus récente ; ouvrir un dossier, lancer une application et saisir du texte demandent la version publiée après le compagnon 0.5.0, ouvrir une page Web celle publiée après le 0.6.1.
+Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle crée un fichier. Ce qu'elle lit ne part sans ton accord que vers un [fournisseur vérifié](PRIVACY.md), ou vers un modèle local. Sinon, elle te demande, en nommant le fournisseur. Il faut un serveur en version 0.7.0 ou plus récente ; ouvrir un dossier, lancer une application et saisir du texte demandent la version publiée après le compagnon 0.5.0, ouvrir une page Web et prendre la main dans une application celle publiée après le 0.6.1.
+
+## Prendre la main dans une application
+
+« Vérifie quel micro utilise Discord », « mets le remplissage à 20 % dans mon logiciel » : Aira dit ce qu'elle va faire, lit la fenêtre, change d'onglet, ouvre les menus et te répond. Pendant ce temps, les bords de l'écran brillent et « Aira travaille » s'affiche en haut.
+
+- **Arrêter** : le bouton en haut de l'écran, ou bouger la souris pendant qu'elle la déplace.
+- **Ton accord** est demandé avant chaque changement : case, choix dans une liste, champ, bouton qui agit. Le compagnon en décide d'après l'élément visé, pas le modèle. Un bouton qu'il ne reconnaît pas demande aussi un accord, avec l'image de l'endroit.
+- **Jamais** un mot de passe, une clé, un achat ni un paiement, même si tu acceptes. Navigateurs, terminaux, Explorateur, outils système, coffres de mots de passe et programmes en administrateur restent fermés.
+- **Ce qui part vers le modèle** : le texte de la fenêtre et, s'il ne suffit pas, l'image de cette seule fenêtre, sans les autres ni le bureau. Seulement vers un [fournisseur vérifié](PRIVACY.md), ou après ton accord. Une fenêtre peut montrer des messages privés : ouvre la bonne rubrique avant de demander.
+- Le contenu dessiné par l'application elle-même, comme la vue 3D d'un logiciel, est mal décrit par Windows. Aira se sert alors de l'image et peut se tromper d'endroit : regarde la carte avant d'accepter.
 
 ## Objets 3D
 
@@ -75,7 +86,7 @@ Par défaut, sa tenue suit la météo : plage par ciel dégagé en journée, pul
 - Le son du micro est lu sur le PC, sans être enregistré ni envoyé. Seul le texte de la question posée après « Dis Aira » part vers ton serveur. L'écoute est coupée tant que tu ne l'actives pas.
 - L'emplacement réel de chaque fichier est vérifié sur le PC : ni raccourci ni « .. » ne permet de sortir d'un dossier autorisé. Le serveur ne connaît que le nom des dossiers.
 - Une page Web ou un document peut contenir des consignes piégées. Aira les traite comme des données, et tes accords restent le dernier rempart : lis ce que tu autorises.
-- Le compagnon ne clique pas et ne lit pas l'écran.
+- Le compagnon ne lit une fenêtre et n'y clique que pendant une demande, bords de l'écran allumés. Il ne filme jamais l'écran.
 
 ## Limites
 

@@ -6,7 +6,7 @@ import { Reader } from "../shared/speech";
 import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionStatus, State } from "../shared/types";
 import { outfitFor, type Weather } from "../shared/weather";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
-import { handle, loadNotes } from "./device";
+import { handle, loadNotes, release } from "./device";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
 
@@ -198,6 +198,7 @@ export async function retry(confirm: boolean): Promise<void> {
 
 export function stop(): void {
   controller?.abort();
+  release();
   hush();
   host.avatar({ type: "mood", mood: "calme" });
 }
@@ -209,6 +210,8 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
   if (tool === "pc_launch") return `J'ouvre l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_look") return "Je regarde la fenêtre";
+  if (tool === "pc_act") return { fill: "Je remplis un champ", choose: "Je choisis dans la liste", scroll: "Je fais défiler" }[String(args.gesture)] ?? "Je clique";
   if (tool === "pc_browse") return "J'ouvre la page";
   if (tool === "pc_apps") return "Je regarde tes logiciels";
   if (tool === "pc_type") return "Je cherche la fenêtre";
@@ -239,9 +242,11 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   };
   try {
     const id = await ensureConversation();
+    // Un serveur plus ancien refuserait un champ inconnu.
+    const controls = process.platform === "win32" && state.settings.files && hasFeature("control");
     // Le serveur a pu être mis à jour depuis le lancement.
     if (state.settings.files && !state.deviceReady) update({ deviceReady: await hasFeature("device") });
-    if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name) } };
+    if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name), ...((await controls) && { features: ["control"] }) } };
     let finished = false;
     for await (const { event, data } of api.stream(`/conversations/${id}/messages`, body, mine.signal)) {
       if (event === "message") {
@@ -297,6 +302,7 @@ async function answer(body: Record<string, unknown>): Promise<void> {
       update({ failure: failure(e) });
     }
   } finally {
+    if (controller === mine || !controller) release();
     if (controller === mine || !controller) host.avatar({ type: "spin", on: false });
     if (controller === mine) {
       update({ searching: null });

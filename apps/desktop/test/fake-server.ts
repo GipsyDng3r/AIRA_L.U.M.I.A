@@ -14,7 +14,14 @@ export async function startServer() {
   const mission = { id: "m1", title: "Comparer trois aspirateurs", status: "running", report: "", error: "", created_at: "" };
   const fail = { next: "" };
   /** Actions demandées au PC pendant la prochaine réponse, et ce qu'il en dit. */
-  const device: { calls: [string, Record<string, unknown>][]; answers: Record<string, string>[] } = { calls: [], answers: [] };
+  type Call = [string, Record<string, unknown>];
+  let wake = () => {};
+  const device = {
+    calls: [] as Call[], answers: [] as Record<string, string>[],
+    /** La réponse reste ouverte et attend d'autres gestes, donnés un à un par `more`. */
+    hold: false,
+    more: (...calls: Call[]) => { device.calls.push(...calls); wake(); },
+  };
   /** Notes sur les logiciels, gardées par le serveur. */
   const notes: { id: string; app: string; note: string }[] = [];
   const paint = { next: false };
@@ -30,7 +37,7 @@ export async function startServer() {
     seen.push({ method: req.method!, path, body });
     const json = (value: unknown, status = 200) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     const session = () => json({ access_token: "acces", refresh_token: `r${++refresh}`, user });
-    if (path === "/health") return json({ status: "ok", features: ["device"] });
+    if (path === "/health") return json({ status: "ok", features: ["device", "control"] });
     if (path === "/auth/login") return JSON.parse(body).password === "motdepasse1" ? session() : json({ error: { code: "identifiants_invalides", message: "Adresse ou mot de passe incorrect.", details: {} } }, 401);
     if (path === "/auth/refresh") return JSON.parse(body).refresh_token === `r${refresh}` ? session() : json({ error: { code: "x", message: "x" } }, 401);
     if (req.headers.authorization !== "Bearer acces") return json({ error: { code: "x", message: "x" } }, 401);
@@ -71,7 +78,12 @@ export async function startServer() {
       await new Promise((r) => setTimeout(r, 700));
       send("search", { query: "idées soirée" });
       await new Promise((r) => setTimeout(r, 1500));
-      for (const [tool, args] of device.calls.splice(0)) {
+      while (device.calls.length || device.hold) {
+        if (!device.calls.length) {
+          await new Promise<void>((done) => (wake = done));
+          continue;
+        }
+        const [tool, args] = device.calls.shift()!;
         const reply = new Promise<void>((done) => (answered = done));
         send("device", { id: `r${device.answers.length}`, tool, args });
         await reply;
