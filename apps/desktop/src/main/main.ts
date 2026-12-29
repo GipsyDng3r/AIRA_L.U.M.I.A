@@ -11,7 +11,7 @@ import type { Box } from "./control";
 import { setupWindows } from "./windows";
 import { clean, store, stored } from "./store";
 
-const SITE = "https://gipsydng3r.github.io/ORIA/";
+const SITE = "https://gipsydng3r.github.io/AIRA_L.U.M.I.A/";
 const HEIGHT = { petite: 330, moyenne: 460, grande: 640 };
 const CHAT = { width: 400, height: 600 };
 

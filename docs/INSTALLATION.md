@@ -7,8 +7,8 @@ Pour un serveur accessible depuis ton téléphone, suis plutôt [DEPLOYMENT.md](
 Il faut Git, Docker avec Compose, et Node 24 pour l'interface.
 
 ```bash
-git clone https://github.com/GipsyDng3r/ORIA.git
-cd ORIA
+git clone https://github.com/GipsyDng3r/AIRA_L.U.M.I.A.git aira
+cd aira
 cp .env.example .env
 ```
 
