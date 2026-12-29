@@ -10,7 +10,7 @@ Privacy = Literal["memory", "local"]
 AnyPrivacy = Literal["memory", "incognito", "local"]
 Mode = Literal["chat", "auto", "agent", "mission"]
 StrategyName = Literal["economy", "balanced", "quality"]
-Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences"]
+Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences", "logiciels"]
 Sensitivity = Literal["normal", "sensitive"]
 Usd = Annotated[Decimal, Field(ge=0, le=100000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -64,6 +64,8 @@ class SettingsPatch(In):
     notifications: bool | None = None
     prefer_onemin: bool | None = None  # utiliser les crédits 1minAI avant OpenRouter
     simple_provider: Literal["auto", "mistral", "openai", "none"] | None = None  # répond aux questions simples
+    # Fournisseur européen que l'utilisateur a réglé (crédit, entraînement désactivé) pour les données de son PC.
+    pc_provider: Literal["none", "mistral"] | None = None
     city: str | None = Field(None, max_length=120)  # pour la météo quand aucun lieu n'est précisé
     image_model: str | None = Field(None, max_length=200)  # « auto » suit la stratégie de la conversation
 
@@ -101,6 +103,8 @@ class DeviceIn(In):
     """Compagnon Windows prêt à ouvrir des fichiers. Seul le nom des dossiers autorisés est donné, pas leur emplacement."""
 
     folders: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=50)
+    # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application.
+    features: list[Literal["control"]] = Field(default_factory=list, max_length=10)
 
 
 class DeviceAnswerIn(In):
@@ -174,6 +178,13 @@ class MemoryPatch(In):
     status: Literal["active", "archived"] | None = None
     local_only: bool | None = None
     project_id: uuid.UUID | None = None
+
+
+class SoftwareNoteIn(In):
+    app: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
+    # Faux pour reprendre les anciennes notes d'un PC sans écraser celles du serveur.
+    replace: bool = True
 
 
 class MemoryImportIn(In):

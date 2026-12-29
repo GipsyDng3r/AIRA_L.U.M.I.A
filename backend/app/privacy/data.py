@@ -81,7 +81,7 @@ async def erase_account(db: AsyncSession, user: User) -> None:
     for m in missions:
         await delete_state(m)
         await _remove_tree(get_settings().data_dir / "workspaces" / str(m))
-    for kind in ("images", "files"):
+    for kind in ("images", "files", "tables"):
         await _remove_tree(get_settings().data_dir / kind / str(user_id))
 
 

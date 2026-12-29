@@ -48,6 +48,7 @@ from app.schemas.api import (
     ModelPatch,
     PermissionIn,
     RouteIn,
+    SoftwareNoteIn,
 )  # fmt: skip
 from app.services import images, llm
 from app.tools import weather
@@ -102,6 +103,19 @@ async def import_memories(body: MemoryImportIn, user: CurrentUser, db: Db) -> di
         await memories.create_memory(db, user.id, source="import", **i.model_dump())
     await db.commit()
     return {"imported": len(fresh), "skipped": len(items) - len(fresh)}
+
+
+@router.get("/memories/software", tags=["mémoire"])
+async def list_software_notes(user: CurrentUser, db: Db) -> dict[str, Any]:
+    return {"items": await memories.software_notes(db, user.id)}
+
+
+@router.put("/memories/software", tags=["mémoire"])
+async def save_software_note(body: SoftwareNoteIn, user: CurrentUser, db: Db) -> dict[str, Any]:
+    m = await memories.save_software_note(db, user.id, body.app, body.note, replace=body.replace)
+    await db.commit()
+    await db.refresh(m)
+    return ser.memory(m)
 
 
 @router.patch("/memories/{memory_id}", tags=["mémoire"])

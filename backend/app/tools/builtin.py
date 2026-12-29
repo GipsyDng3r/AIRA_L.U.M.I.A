@@ -7,6 +7,8 @@ import operator
 import re
 import smtplib
 import uuid
+from collections.abc import Callable
+from dataclasses import replace
 from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
@@ -14,16 +16,20 @@ from textwrap import shorten
 from typing import Any
 
 import httpx
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.errors import OriaError
 from app.database.session import session_maker
+from app.documents import tables
 from app.documents.render import clean_name, render
 from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
+from app.models import Document
 from app.providers.registry import http_client
 from app.tools.base import Risk, ToolContext, ToolSpec
-from app.tools.device import device_call
+from app.tools.device import device_call, window_call
+from app.tools.home import ACTIONS, COLORS, KINDS, READINGS, home_act, home_camera, home_status, home_unavailable
 from app.tools.net import safe_get
 from app.tools.weather import weather
 
@@ -154,7 +160,9 @@ def fetch_risk(ctx: ToolContext, a: dict[str, Any]) -> Risk:
 
 async def documents_search(ctx: ToolContext, a: dict[str, Any]) -> str:
     async with session_maker()() as db:
-        hits = await search_documents(db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8)
+        hits = await search_documents(
+            db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8, elsewhere=True
+        )
         await db.commit()
     return (
         "\n\n".join(
@@ -171,12 +179,16 @@ async def document_read(ctx: ToolContext, a: dict[str, Any]) -> str:
     except ValueError as exc:
         raise OriaError("Identifiant de document invalide.") from exc
     async with session_maker()() as db:
-        from app.documents.service import get_document
+        from app.documents.service import get_document, reserved
         from app.privacy.policy import rules
 
         doc = await get_document(db, ctx.user_id, doc_id)
         if doc.local_only and rules(ctx.privacy).external_models:
             raise OriaError("Ce document est réservé au mode 100 % local.")
+        if rules(ctx.privacy).external_models and await db.scalar(
+            select(Document.id).where(Document.id == doc_id, reserved())
+        ):
+            raise OriaError("Ce document contient des données réservées à sa conversation.")
         parts = await read_document(db, ctx.user_id, doc_id, a.get("offset", 0), 10)
     return "\n\n".join(f"[{p.position}] {p.content}" for p in parts) or "Fin du document."
 
@@ -219,6 +231,10 @@ def evaluate(expression: str) -> float:
         return walk(ast.parse(expression, mode="eval"))
     except (SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as exc:
         raise OriaError("Calcul impossible.") from exc
+
+
+async def data_query(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await tables.query(a["sql"], ctx.tables)
 
 
 async def calculator(_: ToolContext, a: dict[str, Any]) -> str:
@@ -431,12 +447,14 @@ PC_CONSENT = "Dans les dossiers autorisés. Ton accord est demandé sur le PC à
 
 
 def pc_tool(
-    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str
-) -> ToolSpec:
+    name: str, label: str, description: str, parameters: dict[str, Any], permission: str, conditions: str,
+    dynamic_risk: Callable[[ToolContext, dict[str, Any]], Risk] | None = None,
+) -> ToolSpec:  # fmt: skip
     """Risque « low » : le contrôle et l'accord ont lieu sur le PC, là où l'utilisateur voit ce qui va changer."""
     return ToolSpec(
-        name, label, description, parameters, [permission], "low", device_call, conditions, agents=frozenset({"assistant"})
-    )
+        name, label, description, parameters, [permission], "low", device_call, conditions,
+        agents=frozenset({"assistant"}), dynamic_risk=dynamic_risk,
+    )  # fmt: skip
 
 
 def numbers(count: int, description: str) -> dict[str, Any]:
@@ -523,6 +541,13 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
         ),
         pc_tool(
+            "pc_browse", "PC : ouverture d'une page Web", "Ouvre une page Web dans le navigateur du PC.",
+            schema(["url"], url={**string("Adresse exacte, telle que web_search ou l'utilisateur l'a donnée", 2000),
+                                 "pattern": "^https?://"}),
+            "pc:montrer", "Seulement une adresse trouvée par une recherche ou donnée par toi. Aira n'en lit rien.",
+            fetch_risk,
+        ),
+        pc_tool(
             "pc_apps", "PC : logiciels installés",
             "Liste les logiciels installés sur le PC, et rend ce que tu as déjà appris de celui que tu nommes.",
             schema([], query=string("Nom ou début du nom d'un logiciel, sinon tous", 120)),
@@ -533,7 +558,7 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "Retient comment se servir d'un logiciel du PC. Remplace la note précédente.",
             schema(["app", "note"], app=string("Nom exact du logiciel installé", 120),
                    note=string("Ce qui servira ensuite : version, menus, raccourcis, réglages, page officielle", 3000)),
-            "pc:apprendre", "La note reste sur ton PC. Ton accord est demandé à chaque fois.",
+            "pc:apprendre", "La note est gardée avec tes souvenirs. Ton accord est demandé à chaque fois.",
         ),
         pc_tool(
             "pc_type", "PC : saisie de texte",
@@ -544,6 +569,30 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:saisir",
             "Jamais dans un terminal ni un champ de mot de passe. Ton accord est demandé sur le PC à chaque fois.",
         ),
+        replace(pc_tool(
+            "pc_look", "PC : lecture d'une fenêtre",
+            "Prend la main sur une application ouverte et lit ce que montre sa fenêtre : éléments numérotés et valeurs.",
+            schema([], window=string("Mot du titre ou nom de l'application. À omettre si elle est déjà en main", 200),
+                   picture={"type": "boolean", "description": "true pour recevoir aussi l'image si le texte ne suffit pas"}),
+            "pc:controler", "Une fenêtre à la fois. Navigateurs, terminaux et coffres de mots de passe restent fermés.",
+        ), handler=window_call),
+        replace(pc_tool(
+            "pc_act", "PC : geste dans une fenêtre",
+            "Fait un seul geste dans la fenêtre lue par pc_look, puis rend ce qu'elle montre ensuite.",
+            schema(["gesture"],
+                   gesture={"type": "string", "enum": ["click", "fill", "choose", "scroll"], "description":
+                            "click : cliquer. fill : remplacer la valeur d'un champ ou d'un curseur par text. choose : "
+                            "ouvrir une liste ou un menu et y prendre l'entrée nommée text. scroll : faire défiler"},
+                   item={"type": "integer", "minimum": 0, "description": "Numéro de l'élément, d'après la dernière lecture"},
+                   x={"type": "integer", "minimum": 0, "description": "Sans numéro : position dans l'image, en pixels"},
+                   y={"type": "integer", "minimum": 0},
+                   text=string("Valeur ou nom exact de l'entrée", 2000),
+                   direction={"type": "string", "enum": ["up", "down"]},
+                   change={"type": "string", "maxLength": 300, "description":
+                           "Ce que ce geste modifie, en une phrase pour l'utilisateur. Vide s'il ne fait que naviguer"},
+                   picture={"type": "boolean", "description": "true pour recevoir aussi l'image ensuite"}),
+            "pc:controler", "Changer un réglage demande ton accord. Ni mot de passe, ni paiement.",
+        ), handler=window_call),
         pc_tool(
             "pc_3d_create", "PC : objet 3D dans Blender",
             "Construit un objet 3D imprimable dans Blender, montre son aperçu à l'utilisateur et l'enregistre en STL s'il "
@@ -582,6 +631,55 @@ PC_TOOLS: dict[str, ToolSpec] = {
                    supports={"type": "boolean"},
                    brim={"type": "number", "minimum": 0, "maximum": 50, "description": "Bordure en mm, 0 pour aucune"}),
             "pc:objets", "Ton accord est demandé sur le PC. L'impression ne démarre jamais seule.",
+        ),
+    ]
+}
+
+HOME_NAME = {"type": "string", "maxLength": 120, "description":
+             "Appareil, scène ou script, avec les mots de l'utilisateur. À omettre s'il n'en nomme pas"}  # fmt: skip
+HOME_ROOM = {"type": "string", "maxLength": 80, "description": "Pièce, étage ou zone, si l'utilisateur la donne"}
+HOME_TOOLS: dict[str, ToolSpec] = {
+    t.name: t
+    for t in [
+        ToolSpec(
+            "home_act", "Maison : commandes",
+            "Agit dans la maison par Home Assistant : lumières, chauffage, volets, prises, musique, scènes, serrures, "
+            "alarme. Un ordre par action et par pièce.",
+            schema(["orders"], orders={"type": "array", "minItems": 1, "maxItems": 12, "items": schema(
+                ["action"],
+                action={"type": "string", "enum": list(ACTIONS), "description":
+                        "start lance une scène, un script ou l'aspirateur. dock le renvoie à sa base. close baisse un "
+                        "volet, open le monte"},
+                kind={"type": "string", "enum": list(KINDS), "description": "Genre d'appareil"},
+                name=HOME_NAME, room=HOME_ROOM,
+                everywhere={"type": "boolean", "description": "true s'il dit « tout » ou « partout »"},
+                value={"type": "number", "description":
+                       "brightness, volume, position (100 = ouvert) en %, temperature en °C"},
+                color={"type": "string", "enum": list(COLORS)},
+            )}),
+            ["maison:agir"], "low", home_act,
+            "Réservé à l'administrateur. Aira demande ton accord pour les serrures, l'alarme, le portail, le garage et les "
+            "scripts. Les appareils et leur état ne sont pas envoyés aux fournisseurs d'IA.",
+            untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
+        ),
+        ToolSpec(
+            "home_status", "Maison : état",
+            "Affiche à l'utilisateur l'état d'appareils ou de capteurs de la maison.",
+            schema([], kind={"type": "string", "enum": [*(k for k in KINDS if k not in ("scene", "script")), *READINGS],
+                             "description": "opening : portes et fenêtres. air : fumée, gaz, CO2"},
+                   name=HOME_NAME, room=HOME_ROOM,
+                   only={"type": "string", "enum": ["active", "inactive"], "description":
+                         "active : seulement ce qui est allumé, ouvert ou en marche. inactive : l'inverse"}),
+            ["maison:lire"], "low", home_status,
+            "Réservé à l'administrateur. Le serveur répond lui-même : l'état n'est pas envoyé aux fournisseurs d'IA.",
+            untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
+        ),
+        ToolSpec(
+            "home_camera", "Maison : caméras",
+            "Montre à l'utilisateur l'image actuelle d'une caméra de la maison. Toi, tu ne la vois pas.",
+            schema([], name=HOME_NAME, room=HOME_ROOM), ["maison:cameras"], "low", home_camera,
+            "Réservé à l'administrateur. L'image reste sur ton serveur : aucun fournisseur d'IA ne la reçoit.",
+            untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
         ),
     ]
 }
@@ -631,6 +729,15 @@ BUILTIN: dict[str, ToolSpec] = {
             "calculator", "Calculatrice", "Évalue une expression arithmétique (+ - * / // % **).",
             schema(["expression"], expression=string("Expression", 300)), [], "low", calculator,
             untrusted_output=False, agents=EVERYONE,
+        ),
+        ToolSpec(
+            "data_query", "Calcul sur des données", "Exécute une requête SQL SQLite de lecture sur les tableaux de la "
+            "conversation, ou sans tableau pour une simulation. En plus de SQLite : median(x), stddev(x), quantile(x, 0.9), "
+            "corr(x, y), pow, sqrt, exp, ln, growth(départ, pourcentage, périodes), loan_payment(capital, taux_annuel_en_%, "
+            "mois), rand_uniform(min, max), rand_normal(moyenne, écart_type). 200 lignes au plus.",
+            schema(["sql"], sql=string("Une seule requête SELECT ou WITH … SELECT", 8000)), [], "low", data_query,
+            "Calcul fait sur ton serveur, en lecture seule. Le résultat est envoyé au modèle.",
+            agents=frozenset({"assistant"}),
         ),
         ToolSpec(
             "workspace_list", "Liste des fichiers", "Liste les fichiers de la mission.", schema([]),
@@ -723,5 +830,6 @@ BUILTIN: dict[str, ToolSpec] = {
             frozenset({DEV, ANALYST}), smtp_unavailable,
         ),
         *PC_TOOLS.values(),
+        *HOME_TOOLS.values(),
     ]
 }  # fmt: skip

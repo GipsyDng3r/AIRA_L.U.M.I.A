@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
 
     environment: Literal["development", "test", "production"] = "development"
-    app_version: str = "0.10.1"
+    app_version: str = "0.10.2"
     log_level: str = "INFO"
 
     # Secrets serveur
@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     onemin_base_url: str = "https://api.1min.ai/openai/v1"
     mistral_api_key: SecretStr | None = None
     mistral_base_url: str = "https://api.mistral.ai/v1"
+    # Données du PC : traitement dans l'Union européenne ou l'AELE. https://docs.mistral.ai/inference/regional-inference
+    mistral_eu_base_url: str = "https://api.eu.mistral.ai/v1"
+    # Liste fermée : Mistral s'entraîne sur les échanges de ses modèles en avant-première, même après une opposition
+    # (conditions commerciales, 4.3). Vérifié le 29 décembre 2026 : ces deux-là n'en font pas partie et lisent les images.
+    mistral_eu_models: str = "mistral-small-2603,mistral-large-4-0,mistral-large-4"
     openai_api_key: SecretStr | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     gemini_api_key: SecretStr | None = None
@@ -73,6 +78,10 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     # Hôtes privés explicitement autorisés pour les serveurs MCP (ex. « mcp-notes:8000 »).
     mcp_allowed_private_hosts: str = ""
+
+    # Maison. L'application Home Assistant les fournit d'elle-même ; ailleurs, un jeton d'accès longue durée.
+    home_assistant_url: str | None = None
+    home_assistant_token: SecretStr | None = None
 
     data_dir: Path = Path("./data")
     max_upload_bytes: int = 25 * 1024 * 1024

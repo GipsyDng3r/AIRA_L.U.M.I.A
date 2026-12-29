@@ -20,6 +20,20 @@ Aira dessine : écris « Dessine… » ou « Génère une image de… ». Touche
 
 Aira crée aussi des fichiers : demande un PDF, un document Word, un tableau Excel, une présentation PowerPoint, un zip ou un fichier de code. Un bouton le télécharge, et sur Android ouvre le menu de partage pour l'enregistrer. Tu peux ensuite lui demander de le modifier.
 
+## Piloter la maison
+
+Quand AIRA Server est installé dans Home Assistant, Aira y est reliée d'elle-même, sans jeton à créer. Demande par exemple :
+
+- « Éteins le salon », « Mets le chauffage à 20 dans la chambre », « Ferme tous les volets », « Lance la scène Soirée film ».
+- « Il reste des lumières allumées ? », « Quelle température au salon ? », « La porte d'entrée est verrouillée ? »
+- « Montre-moi la caméra du jardin. »
+
+Elle dit ce qu'elle fait, le fait, puis dit si Home Assistant l'a confirmé. Elle attend ton « oui », pendant cinq minutes au plus, pour les serrures, l'alarme, les vannes, le portail, le garage et les scripts, dont elle ne connaît pas le contenu. Il en va de même pour une scène qui touche à l'un d'eux, pour plus de trois prises à la fois, pour les prises dont le nom évoque un congélateur, une box ou un serveur, et pour toute demande faite après la lecture d'une page ou d'un document.
+
+Le serveur écrit lui-même ces réponses : le nom de tes appareils, leur état et les images des caméras ne partent pas chez les fournisseurs d'IA. Ta phrase, elle, est lue par un modèle, comme toute question. En contrepartie, Aira ne peut pas encore raisonner sur l'état de la maison (« s'il fait moins de 18, chauffe »), ni décrire une image de caméra.
+
+Range tes appareils par pièces dans Home Assistant et donne-leur des noms simples : Aira s'en sert pour les retrouver. Un appareil masqué dans Home Assistant lui est invisible. Seul le compte administrateur peut piloter la maison, hors mode incognito. Pour couper cet accès, ouvre *Outils et intégrations*.
+
 ## Choisir la confidentialité
 
 | | Mémoire | Incognito | 100 % local |
@@ -38,6 +52,12 @@ Décris le résultat attendu, pas les étapes. Aira propose un plan que tu valid
 Une action à risque élevé (e-mail, suppression, publication) s'arrête toujours pour te montrer exactement ce qui va être fait. Ton accord vaut pour cette action précise, une seule fois.
 
 Le rapport indique pour chaque tâche si elle a été vérifiée, non vérifiée ou jugée non conforme.
+
+## Faire parler tes chiffres
+
+Joins un fichier Excel ou CSV et pose ta question : « quel est mon meilleur mois ? ». Aira fait un vrai calcul sur toutes les lignes, au lieu d'estimer. Avec le compagnon Windows, elle peut aussi partir d'un fichier de ton PC.
+
+Elle compare également des scénarios sans fichier : « un prêt de 10 000 € à 5 %, sur 3 ou 5 ans ? ». Elle annonce ses hypothèses, et tu peux les changer. Un fichier joint avant la version 0.11.0 doit être joint à nouveau pour être calculé.
 
 ## Gérer la mémoire
 

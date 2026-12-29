@@ -1,11 +1,13 @@
 /** Demandes d'Aira sur le PC, fichiers, applications, saisie et objets 3D : contrôle, accord affiché, journal et coupure. */
-import { app, dialog, shell, type BrowserWindow } from "electron";
+import { app, dialog, nativeImage, shell, type BrowserWindow } from "electron";
 import { basename, join, sep } from "node:path";
 import type { Demand, Folder, JournalEntry, Note } from "../shared/types";
 import { checkFolder, list, locate, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
+import { api, ApiError } from "./api";
+import { act, describe, gestures, judge, lookAt, mayControl, type Box, type Gesture, type Item, type View } from "./control";
 import { store, stored } from "./store";
 import { buildObject, checkDesign, checkTuning, measures, namedPiece, prepare, PRINTABLE, recall, saveObject, showInSlicer, userPiece, type Piece } from "./objects";
-import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto } from "./windows";
+import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto, webPage, type Pane } from "./windows";
 
 export interface DeviceAnswer {
   text?: string;
@@ -19,6 +21,10 @@ interface Host {
   asked: () => void;
   window: () => BrowserWindow;
   enabled: () => boolean;
+  /** Bords de l'écran allumés et bouton Arrêter, sur l'écran de cette fenêtre. Null les éteint. */
+  control: (box: Box | null) => void;
+  /** Écarte Aira et sa bulle de cet endroit, en pixels de l'écran, pendant un geste. */
+  aside: <T>(at: { x: number; y: number }, gesture: () => Promise<T>) => Promise<T>;
 }
 let host: Host;
 export const setupDevice = (h: Host) => void (host = h);
@@ -35,11 +41,34 @@ export function clearJournal(): void {
   host.changed({ journal: [] });
 }
 
-function keepNotes(notes: Note[]): void {
-  store({ notes });
+// --- Notes sur les logiciels ---------------------------------------------------
+
+/** Elles sont avec les souvenirs du serveur. Celles des versions 0.6 y sont envoyées, puis effacées du PC une fois reçues. */
+export async function loadNotes(): Promise<Note[]> {
+  for (const n of stored().notes) {
+    try {
+      await api.put("/memories/software", { app: n.app, note: n.text, replace: false });
+    } catch {
+      break; // serveur ancien ou injoignable : la note reste ici jusqu'à la prochaine fois
+    }
+    store({ notes: stored().notes.filter((o) => o.id !== n.id) });
+  }
+  let notes = [...stored().notes];
+  try {
+    const { items } = await api.get<{ items: { id: string; app: string; note: string }[] }>("/memories/software");
+    notes = [...items.map((n) => ({ id: n.id, app: n.app, text: n.note })), ...notes.filter((o) => !items.some((n) => n.app === o.app))];
+  } catch {
+    // Un ancien serveur ne connaît pas ces notes.
+  }
   host.changed({ notes });
+  return notes;
 }
-export const forget = (id: string) => keepNotes(stored().notes.filter((n) => n.id !== id));
+
+export async function forget(id: string): Promise<void> {
+  if (stored().notes.some((n) => n.id === id)) store({ notes: stored().notes.filter((n) => n.id !== id) });
+  else await api.delete(`/memories/${encodeURIComponent(id)}`);
+  await loadNotes();
+}
 
 /** Affiche une demande et attend le clic. L'arrêt de la réponse, ou la coupure de l'accès, vaut refus. */
 async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boolean> {
@@ -65,7 +94,82 @@ async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boo
 export function settle(id: string, accepted: boolean): void {
   if (waiting?.demand.id === id) waiting.settle(accepted);
 }
-export const cut = () => waiting?.settle(false);
+export function cut(): void {
+  waiting?.settle(false);
+  release();
+}
+
+// --- Prise en main d'une application -------------------------------------------
+
+/** Fenêtre qu'elle tient, telle qu'elle vient de la voir. `base` est celle d'avant une boîte de dialogue. */
+let hand: { base: Pane; view: View } | null = null;
+export function release(): void {
+  hand = null;
+  host.control(null);
+}
+
+const own = () => app.getAppMetrics().map((m) => m.pid);
+const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
+
+async function control(tool: "pc_look" | "pc_act", args: Record<string, unknown>, signal: AbortSignal, open: () => unknown): Promise<DeviceAnswer> {
+  const wanted = typeof args.window === "string" ? args.window.slice(0, 200) : "";
+  const picture = args.picture === true;
+  const show = (view: View, base: Pane): DeviceAnswer => {
+    open();
+    mayControl(view.window); // une boîte de dialogue a pu prendre sa place
+    hand = { base, view };
+    host.control(view);
+    return { text: describe(view), ...(view.picture && { name: "fenetre.jpg", data_b64: view.picture }) };
+  };
+  if (tool === "pc_look") {
+    const base = wanted || !hand ? await findWindow(wanted, own, signal, mayControl) : hand.base;
+    open();
+    host.control(hand?.view ?? { left: 0, top: 0, width: 0, height: 0 });
+    // Une boîte de dialogue se referme : on revient alors à la fenêtre d'où elle venait.
+    const first = !wanted && hand && hand.view.window.id !== base.id ? hand.view.window : base;
+    const view = await lookAt(first, picture, signal).catch((e: unknown) => (first === base ? Promise.reject(e) : lookAt(base, picture, signal)));
+    log("Regard", view.window.title);
+    return show(view, base);
+  }
+  if (!hand) throw new Refused("Regarde d'abord la fenêtre avec pc_look.");
+  const { base, view } = hand;
+  const gesture = gestures.find((g) => g === args.gesture) as Gesture | undefined;
+  if (!gesture) throw new Refused("Geste inconnu.");
+  const text = gesture === "fill" || gesture === "choose" ? cleanText(field(args, "text", 2000)) : "";
+  const change = typeof args.change === "string" ? args.change.trim().slice(0, 300) : "";
+  let item: Item | null = null;
+  let point: { x: number; y: number } | null = null;
+  const number = whole(args.item, view.items.length - 1);
+  if (number !== null) item = view.items[number]!;
+  else {
+    const [x, y] = [whole(args.x, view.width * view.scale), whole(args.y, view.height * view.scale)];
+    if (x !== null && y !== null) point = { x: Math.round(view.left + x / view.scale), y: Math.round(view.top + y / view.scale) };
+    else if (gesture === "scroll") point = { x: Math.round(view.left + view.width / 2), y: Math.round(view.top + view.height / 2) };
+    else throw new Refused("Donne le numéro d'un élément de la fenêtre, ou x et y dans l'image.");
+  }
+  const place = point ?? { x: item!.x + item!.w / 2, y: item!.y + item!.h / 2 };
+  // Un point de l'image peut tomber sur un élément que Windows connaît : les mêmes règles s'y appliquent.
+  const at = point && gesture !== "scroll" ? ((await host.aside(place, () => lookAt(view.window, false, signal, point!))).at ?? null) : null;
+  const named = at && !["Pane", "Window", "Custom", "Document", "Image"].includes(at.type) ? at : null;
+  const why = judge(gesture, item ?? named ?? (at?.password ? at : null), view.items, text, change);
+  open();
+  if (why) {
+    const crop = view.picture && nativeImage.createFromBuffer(Buffer.from(view.picture, "base64"));
+    const [x, y] = [(place.x - view.left) * view.scale, (place.y - view.top) * view.scale];
+    const { width = 0, height = 0 } = crop ? crop.getSize() : {};
+    const [w, h] = [Math.min(320, width), Math.min(160, height)];
+    const spot = crop && w && h ? crop.crop({ x: Math.round(Math.max(0, Math.min(width - w, x - w / 2))), y: Math.round(Math.max(0, Math.min(height - h, y - h / 2))), width: w, height: h }).toDataURL() : undefined;
+    if (!item && !named && !spot) throw new Refused("Demande d'abord l'image avec pc_look et picture : l'utilisateur doit voir l'endroit avant d'accepter.");
+    const detail = `${why}${change ? ` Aira précise : ${change}` : ""}`;
+    if (!(await ask({ kind: "change", path: view.window.title, detail, ...(gesture === "fill" && { after: text }), ...(spot && !item && { picture: spot }) }, signal))) throw new Refused("L'utilisateur a refusé ce changement.");
+    open();
+  }
+  const aim = item ? { target: item } : { ...point!, expect: `${at?.type ?? ""} ${at?.name ?? ""}` };
+  const notches = gesture === "scroll" ? (args.direction === "up" ? 5 : -5) : undefined;
+  const next = await host.aside(place, () => act(view.window, gesture, aim, { text, picture, ...(notches && { notches }) }, signal));
+  log({ click: "Clic", fill: "Saisie", choose: "Choix", scroll: "Défilement" }[gesture], `${view.window.title}${item?.name || named?.name ? ` : ${item?.name || named?.name}` : ""}${gesture === "choose" ? ` → ${text}` : ""}`);
+  return show(next, base);
+}
 
 // --- Dossiers autorisés ------------------------------------------------------
 
@@ -126,8 +230,8 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
-  const subject = String(args.path ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_browse: "Page Web", pc_look: "Regard", pc_act: "Geste", pc_share: "Envoi", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
+  const subject = String(args.path ?? args.url ?? args.provider ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
     if (!host.enabled()) throw new Refused("L'utilisateur a coupé l'accès à son PC.");
@@ -173,10 +277,24 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       log(label, found.name);
       return { text: `« ${found.name} » se lance.` };
     }
+    if (tool === "pc_browse") {
+      const url = webPage(field(args, "url", 2000));
+      await shell.openExternal(url);
+      log(label, url);
+      return { text: "La page est ouverte dans le navigateur, devant l'utilisateur." };
+    }
+    if (tool === "pc_share") {
+      const provider = field(args, "provider", 80);
+      const detail = `Pour te répondre, ${provider} recevrait ce qu'Aira lit sur ton PC. Ce fournisseur n'est pas vérifié pour le RGPD. Ton accord vaut pour lui seul, dans cette conversation.`;
+      if (!(await ask({ kind: "share", path: provider, detail }, signal))) throw new Refused("L'utilisateur a refusé.");
+      open();
+      log(label, provider);
+      return { text: "Accepté" };
+    }
     if (tool === "pc_apps") {
       const query = typeof args.query === "string" ? args.query.slice(0, 120) : "";
       const names = matching(await listApps(), query).map((a) => a.name);
-      const notes = stored().notes.filter((n) => !query || matching([{ name: n.app, id: "note" }], query).length || names.includes(n.app));
+      const notes = (await loadNotes()).filter((n) => !query || matching([{ name: n.app, id: "note" }], query).length || names.includes(n.app));
       open();
       log(label, query || "Liste entière");
       return {
@@ -189,10 +307,16 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
     if (tool === "pc_learn") {
       const { name } = await findApp(field(args, "app", 120));
       const text = cleanText(field(args, "note", 3000));
-      const before = stored().notes.find((n) => n.app === name)?.text;
-      if (!(await ask({ kind: "learn", path: name, ...(before !== undefined && { before }), after: text, detail: "Aira relira cette note quand tu lui parleras de ce logiciel. Elle reste sur ce PC." }, signal))) throw new Refused("L'utilisateur a refusé.");
+      const before = (await loadNotes()).find((n) => n.app === name)?.text;
+      if (!(await ask({ kind: "learn", path: name, ...(before !== undefined && { before }), after: text, detail: "Cette note ira dans tes souvenirs, sur ton serveur. Aira la relira quand tu parleras de ce logiciel : le modèle utilisé à ce moment-là la recevra, quel que soit son fournisseur." }, signal))) throw new Refused("L'utilisateur a refusé.");
       open();
-      keepNotes([{ id: crypto.randomUUID(), app: name, text }, ...stored().notes.filter((n) => n.app !== name)].slice(0, 200));
+      try {
+        await api.put("/memories/software", { app: name, note: text });
+      } catch (e) {
+        throw new Refused(e instanceof ApiError && [404, 405, 422].includes(e.status) ? "Aira Server doit être mis à jour pour retenir cette note." : "Le serveur n'a pas pu garder cette note.");
+      }
+      store({ notes: stored().notes.filter((n) => n.app !== name) });
+      await loadNotes();
       log(label, name);
       return { text: `Retenu pour « ${name} ».` };
     }
@@ -206,6 +330,7 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       log(label, pane.title);
       return { text: `Texte saisi dans « ${pane.title} ». La touche Entrée n'a pas été pressée : l'utilisateur envoie ou enregistre lui-même.` };
     }
+    if (tool === "pc_look" || tool === "pc_act") return await control(tool, args, signal, open);
     if (tool === "pc_3d_read") {
       const text = await recall(typeof args.name === "string" ? args.name : "");
       open();

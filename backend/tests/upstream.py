@@ -68,8 +68,8 @@ FORECAST = {
 }  # fmt: skip
 
 
-def mistral(mid, chat=True, tools=True, **extra):
-    can = {"completion_chat": chat, "function_calling": tools, "vision": False, "reasoning": True}
+def mistral(mid, chat=True, tools=True, vision=False, **extra):
+    can = {"completion_chat": chat, "function_calling": tools, "vision": vision, "reasoning": True}
     return {"id": mid, "capabilities": can, "max_context_length": 262144, "aliases": [], **extra}
 
 
@@ -101,6 +101,8 @@ class Upstream:
         self.catalog = list(CATALOG)
         self.local = {"models": []}
         self.down: set[str] = set()
+        self.mistral = list(MISTRAL)
+        self.mistral_eu: list[dict] = []
         self.bad_key = False
         self.images: deque[httpx.Response] = deque()
         self.image_price = 0.02
@@ -116,7 +118,7 @@ class Upstream:
     @property
     def chats(self):
         """Corps des appels de génération, avec l'hôte appelé."""
-        return [(h, b) for h, p, b in self.requests if "chat" in p or p.endswith("/messages") or "generate" in p]
+        return [(h, b) for h, p, b in self.requests if "chat" in p or p.endswith("/messages") or "generate" in p.lower()]
 
     @property
     def drawings(self):
@@ -150,6 +152,11 @@ class Upstream:
             item = {"id": "claude-opus-9-1", "display_name": "Claude Opus 9.1", "capabilities": caps,
                     "max_input_tokens": 500000, "max_tokens": 64000, "lifecycle": "active"}  # fmt: skip
             return httpx.Response(200, json={"data": [item], "has_more": False})
+        if host == "generativelanguage.googleapis.com":
+            if path.endswith("/models"):
+                item = {"name": "models/gemini-test", "supportedGenerationMethods": ["generateContent"], "thinking": True}
+                return httpx.Response(200, json={"models": [item]})
+            return self.gemini(self.next())
         if path.endswith("/embeddings"):
             data = [{"index": i, "embedding": embed(t)} for i, t in enumerate(body["input"])]
             return httpx.Response(200, json={"data": data})
@@ -157,8 +164,9 @@ class Upstream:
             return httpx.Response(200, json={"results": self.places})
         if host == "api.open-meteo.com":
             return httpx.Response(200, json=FORECAST)
-        if host == "api.mistral.ai" and path == "/v1/models":
-            return httpx.Response(200, json={"object": "list", "data": MISTRAL})
+        if host in ("api.mistral.ai", "api.eu.mistral.ai") and path == "/v1/models":
+            data = self.mistral_eu if ".eu." in host else self.mistral
+            return httpx.Response(200, json={"object": "list", "data": data})
         if path.endswith("/chat/completions") and is_search(body):
             found = self.searches.popleft() if self.searches else search_result()
             return found if isinstance(found, httpx.Response) else httpx.Response(200, json=found)
@@ -211,6 +219,13 @@ class Upstream:
         usage = {"output_tokens": r.tokens[1]}
         events.append({"type": "message_delta", "delta": {"stop_reason": stop}, "usage": usage})
         return httpx.Response(200, text="".join(f"event: x\ndata: {json.dumps(e)}\n\n" for e in events))
+
+    def gemini(self, r: Reply) -> httpx.Response:
+        parts = [{"text": r.text}] if r.text else []
+        parts += [{"functionCall": {"name": n, "args": a}} for n, a in r.tools]
+        chunk = {"candidates": [{"content": {"parts": parts}, "finishReason": "STOP"}],
+                 "usageMetadata": {"promptTokenCount": r.tokens[0], "candidatesTokenCount": r.tokens[1]}}  # fmt: skip
+        return httpx.Response(r.status, text=f"data: {json.dumps(chunk)}\n\n")
 
     def ollama(self, path, body) -> httpx.Response:
         if path == "/api/tags":

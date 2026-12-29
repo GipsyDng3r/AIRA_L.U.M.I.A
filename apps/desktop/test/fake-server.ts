@@ -14,7 +14,16 @@ export async function startServer() {
   const mission = { id: "m1", title: "Comparer trois aspirateurs", status: "running", report: "", error: "", created_at: "" };
   const fail = { next: "" };
   /** Actions demandées au PC pendant la prochaine réponse, et ce qu'il en dit. */
-  const device: { calls: [string, Record<string, unknown>][]; answers: Record<string, string>[] } = { calls: [], answers: [] };
+  type Call = [string, Record<string, unknown>];
+  let wake = () => {};
+  const device = {
+    calls: [] as Call[], answers: [] as Record<string, string>[],
+    /** La réponse reste ouverte et attend d'autres gestes, donnés un à un par `more`. */
+    hold: false,
+    more: (...calls: Call[]) => { device.calls.push(...calls); wake(); },
+  };
+  /** Notes sur les logiciels, gardées par le serveur. */
+  const notes: { id: string; app: string; note: string }[] = [];
   const paint = { next: false };
   let answered = () => {};
   const read = async (r: IncomingMessage) => {
@@ -28,7 +37,7 @@ export async function startServer() {
     seen.push({ method: req.method!, path, body });
     const json = (value: unknown, status = 200) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     const session = () => json({ access_token: "acces", refresh_token: `r${++refresh}`, user });
-    if (path === "/health") return json({ status: "ok", features: ["device"] });
+    if (path === "/health") return json({ status: "ok", features: ["device", "control"] });
     if (path === "/auth/login") return JSON.parse(body).password === "motdepasse1" ? session() : json({ error: { code: "identifiants_invalides", message: "Adresse ou mot de passe incorrect.", details: {} } }, 401);
     if (path === "/auth/refresh") return JSON.parse(body).refresh_token === `r${refresh}` ? session() : json({ error: { code: "x", message: "x" } }, 401);
     if (req.headers.authorization !== "Bearer acces") return json({ error: { code: "x", message: "x" } }, 401);
@@ -42,6 +51,18 @@ export async function startServer() {
     if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
     if (path === "/documents/f2/image") return void res.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(PIXEL, "base64"));
     if (path === "/missions") return json([mission]);
+    if (path === "/memories/software" && req.method === "GET") return json({ items: notes });
+    if (path === "/memories/software") {
+      const { app, note, replace = true } = JSON.parse(body);
+      const known = notes.find((n) => n.app === app);
+      if (!known) notes.push({ id: `n${notes.length + 1}`, app, note });
+      else if (replace) known.note = note;
+      return json({});
+    }
+    if (path.startsWith("/memories/") && req.method === "DELETE") {
+      notes.splice(notes.findIndex((n) => path.endsWith(n.id)), 1);
+      return void res.writeHead(204).end();
+    }
     if (path === "/approvals") return json([]);
     if (path.startsWith("/device/")) {
       device.answers.push(JSON.parse(body));
@@ -57,7 +78,12 @@ export async function startServer() {
       await new Promise((r) => setTimeout(r, 700));
       send("search", { query: "idées soirée" });
       await new Promise((r) => setTimeout(r, 1500));
-      for (const [tool, args] of device.calls.splice(0)) {
+      while (device.calls.length || device.hold) {
+        if (!device.calls.length) {
+          await new Promise<void>((done) => (wake = done));
+          continue;
+        }
+        const [tool, args] = device.calls.shift()!;
         const reply = new Promise<void>((done) => (answered = done));
         send("device", { id: `r${device.answers.length}`, tool, args });
         await reply;
@@ -87,5 +113,5 @@ export async function startServer() {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, seen, mission, fail, device, paint, close: () => { server.closeAllConnections(); server.close(); } };
+  return { url: `http://127.0.0.1:${port}`, seen, notes, mission, fail, device, paint, close: () => { server.closeAllConnections(); server.close(); } };
 }

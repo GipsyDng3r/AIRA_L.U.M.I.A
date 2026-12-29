@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import tempfile
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -21,12 +22,13 @@ from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Approval, AuditLog, ToolPermission
 from app.privacy.policy import rules
-from app.providers.base import ToolDefinition
+from app.providers.base import Image, ToolDefinition
 
 Risk = Literal["low", "medium", "high"]
 Verdict = Literal["allow", "ask", "deny"]
 DEFAULT_POLICY: dict[Risk, Verdict] = {"low": "allow", "medium": "ask", "high": "ask"}
 MAX_OUTPUT = 24_000
+MAIL_ONLY = "cette conversation contient des mails ou l'agenda, réservés à Gemini : propose une nouvelle conversation"
 
 
 @dataclass(slots=True)
@@ -49,8 +51,17 @@ class ToolContext:
     proposal: dict[str, Any] | None = None  # mission proposée, que seul l'utilisateur peut lancer
     painter: Callable[[str, str, bool, bool | None], Awaitable[tuple[bytes, str]]] | None = None
 
+    # Hors mission, pour l'administrateur : ce que la réponse dira et fera dans la maison (app.tools.home.Plan).
+    home: Any = None
+    cautious: bool = False  # un texte extérieur a été lu : il a pu souffler l'ordre, donc rien ne se fait sans accord
     # Hors mission : demande en attente auprès du compagnon Windows.
     device_request: str | None = None
+    # Hors mission : tableaux de la conversation, sur lesquels data_query calcule.
+    tables: Any = None
+    # Un fichier du PC n'est gardé que le temps de la réponse.
+    scratch: tempfile.TemporaryDirectory[str] | None = None
+    # Images de fenêtres reçues du compagnon, à joindre au résultat de l'outil.
+    pictures: list[Image] = field(default_factory=list)
 
     @property
     def workspace(self) -> Path:
@@ -122,6 +133,15 @@ def static_denial(ctx: ToolContext, spec: ToolSpec, policy: str | None) -> str |
         return "l'utilisateur a interdit cet outil"
     if spec.external and not rules(ctx.privacy).external_tools:
         return "le mode de confidentialité interdit les services externes"
+    # Une page Web n'est ouverte qu'à une adresse déjà connue, et la météo ne reçoit qu'une ville.
+    if spec.external and spec.name not in ("web_fetch", "weather") and getattr(ctx.call, "mail_data", False):
+        return MAIL_ONLY
+    if spec.external and spec.name not in ("web_fetch", "weather") and getattr(ctx.call, "pc_data", False):
+        if spec.name not in ("web_search", "image_create") or "openrouter" not in ctx.call.pc_allowed:
+            return (
+                "cette conversation contient des données du PC de l'utilisateur, qui ne partent que vers un fournisseur "
+                "européen. Dis-le, et propose de poser cette question dans une nouvelle conversation"
+            )
     return spec.unavailable()
 
 

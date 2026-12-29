@@ -83,7 +83,12 @@ class AnthropicProvider(Provider):
             if m.role == "system":
                 continue
             if m.role == "tool":
-                push("user", [{"type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.content}])
+                shown = [
+                    {"type": "image", "source": {"type": "base64", "media_type": i.mime, "data": i.data_b64}}
+                    for i in m.images
+                ]
+                content = [{"type": "text", "text": m.content}, *shown] if shown else m.content
+                push("user", [{"type": "tool_result", "tool_use_id": m.tool_call_id, "content": content}])
                 continue
             if m.role == "assistant" and m.extra.get("anthropic_blocks"):
                 # Blocs d'origine, raisonnement signé compris : l'API exige qu'ils reviennent inchangés.

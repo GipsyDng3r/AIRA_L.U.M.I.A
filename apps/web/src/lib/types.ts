@@ -13,6 +13,8 @@ export interface UserSettings {
   notifications: boolean;
   prefer_onemin: boolean;
   simple_provider: "auto" | "mistral" | "openai" | "none";
+  /** Fournisseur européen réglé pour les données du PC. */
+  pc_provider: "none" | "mistral";
   city: string;
   image_model: string;
 }
@@ -48,6 +50,8 @@ export interface MessageMeta {
   /** Temps mesurés par le serveur, depuis la réception de la question. */
   /** Mission proposée par Aira. `mission_id` apparaît une fois qu'elle est lancée. */
   proposal?: { title: string; steps: string[]; mission_id?: string };
+  /** Action dans la maison qui attend un accord : heure de la demande, en secondes. */
+  home_pending?: { at: number; used?: boolean };
   timing?: { prepare_ms: number; first_ms: number | null; tools_ms: number; total_ms: number };
   finish_reason?: string;
   suggestion?: { id: string; name: string } | null;

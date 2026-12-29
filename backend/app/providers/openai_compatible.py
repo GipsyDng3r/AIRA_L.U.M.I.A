@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from app.core.config import get_settings
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
@@ -55,12 +56,13 @@ def _text(content: Any) -> str:
 
 class OpenAICompatible(Provider):
     max_tokens_field = "max_completion_tokens"
+    images_in_tools = False  # le résultat d'un outil n'accepte d'ordinaire que du texte
 
     def headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def _message(self, m: ChatMessage) -> dict[str, Any]:
-        if m.role == "tool":
+        if m.role == "tool" and not (m.images and self.images_in_tools):
             return {"role": "tool", "tool_call_id": m.tool_call_id, "content": m.content}
         out: dict[str, Any] = {"role": m.role, "content": m.content}
         if m.images:
@@ -68,6 +70,8 @@ class OpenAICompatible(Provider):
                 {"type": "image_url", "image_url": {"url": f"data:{i.mime};base64,{i.data_b64}"}}
                 for i in m.images
             ]
+        if m.role == "tool":
+            return {**out, "tool_call_id": m.tool_call_id}
         if m.tool_calls:
             out["tool_calls"] = [
                 {
@@ -82,10 +86,25 @@ class OpenAICompatible(Provider):
             out["reasoning_details"] = m.extra["reasoning_details"]
         return out
 
+    def _messages(self, messages: list[ChatMessage]) -> list[dict[str, Any]]:
+        """Les images rendues par un outil suivent dans un message à part, une fois tous les résultats donnés."""
+        out: list[dict[str, Any]] = []
+        held: list[Image] = []
+        for m in [*messages, None]:
+            if held and (m is None or m.role != "tool"):
+                out.append(self._message(ChatMessage("user", "Image rendue par l'outil ci-dessus :", held)))
+                held = []
+            if m is None:
+                break
+            out.append(self._message(m))
+            if m.role == "tool" and not self.images_in_tools:
+                held = held + m.images
+        return out
+
     def payload(self, req: ChatRequest) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": req.model,
-            "messages": [self._message(m) for m in req.messages],
+            "messages": self._messages(req.messages),
             "stream": True,
             "stream_options": {"include_usage": True},
             self.max_tokens_field: req.max_tokens,
@@ -423,10 +442,11 @@ class MistralProvider(OpenAICompatible):
 
     name = "mistral"
     max_tokens_field = "max_tokens"
+    images_in_tools = True  # et un message de l'utilisateur ne peut pas suivre un résultat d'outil
     PAUSE = 1.5  # secondes : l'offre gratuite n'accepte qu'environ une requête par seconde
 
     async def list_models(self) -> list[ModelInfo]:
-        data = await self._get("/models")
+        data, regional = await asyncio.gather(self._get("/models"), self._regional())
         found: dict[str, ModelInfo] = {}
         known: set[str] = set()
         # Un même modèle est listé sous plusieurs noms : on garde le plus précis.
@@ -438,6 +458,8 @@ class MistralProvider(OpenAICompatible):
             caps = {"json"} | {ours for ours, theirs in
                                (("tools", "function_calling"), ("vision", "vision"), ("reasoning", "reasoning"))
                                if can.get(theirs)}  # fmt: skip
+            if regional & {m["id"], *(m.get("aliases") or [])}:
+                caps.add("europe")
             found[m["id"]] = ModelInfo(
                 provider=self.name, model_id=m["id"], name=m.get("name") or m["id"], capabilities=caps,
                 modalities={"text", "image"} if "vision" in caps else {"text"},
@@ -445,6 +467,18 @@ class MistralProvider(OpenAICompatible):
                 released_at=datetime.fromtimestamp(m["created"], UTC) if m.get("created") else None,
             )  # fmt: skip
         return list(found.values())
+
+    async def _regional(self) -> set[str]:
+        """Modèles que Mistral sert en Europe, parmi ceux dont les conditions ont été vérifiées."""
+        checked = {m.strip() for m in get_settings().mistral_eu_models.split(",")}
+        try:
+            data = await self.in_europe()._get("/models")
+        except ProviderError:
+            return set()  # sans certitude, aucun
+        return checked & {n for m in data.get("data", []) for n in (m["id"], *(m.get("aliases") or []))}
+
+    def in_europe(self) -> "MistralProvider":
+        return MistralProvider(get_settings().mistral_eu_base_url, self.api_key, self.client)
 
     @staticmethod
     def _call_id(value: str | None) -> str:

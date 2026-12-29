@@ -66,6 +66,7 @@ function Providers({ admin }: { admin: boolean }) {
   const privacy = useGet<PrivacyStatus>(["privacy"], "/privacy/status");
   const { user, setUser } = useSession();
   const prefer = useAct(async (on: boolean) => setUser(await api.patch<User>("/me", { prefer_onemin: on })), []);
+  const pcProvider = useAct(async (pc_provider: UserSettings["pc_provider"]) => setUser(await api.patch<User>("/me", { pc_provider })), []);
   const simple = useAct(async (simple_provider: UserSettings["simple_provider"]) => setUser(await api.patch<User>("/me", { simple_provider })), []);
   const [editing, setEditing] = useState<string | null>(null);
   const remove = useAct(async (name: string) => {
@@ -118,12 +119,22 @@ function Providers({ admin }: { admin: boolean }) {
       )}
       {providers.data?.some((p) => (p.name === "mistral" || p.name === "openai") && p.configured) && (
         <div className="py-3">
-          <Field label={t("Questions simples")} hint={t("Questions courantes, météo, traductions et textes courts. Si ce fournisseur ne répond pas, un autre prend le relais. L'API de Mistral et celle d'OpenAI demandent un crédit prépayé : leur offre gratuite ne suffit pas. Après avoir ajouté du crédit, actualise le registre. Mistral peut utiliser tes échanges pour s'entraîner, sauf si tu le désactives dans son espace d'administration, menu Privacy. Il ne sert jamais en mode incognito.")}>
+          <Field label={t("Questions simples")} hint={t("Questions courantes, météo, traductions et textes courts. Si ce fournisseur ne répond pas, un autre prend le relais. L'API de Mistral et celle d'OpenAI demandent un crédit prépayé : leur offre gratuite ne suffit pas. Après avoir ajouté du crédit, actualise le registre. Mistral peut utiliser tes échanges pour s'entraîner, sauf si tu le désactives dans son espace d'administration, menu Privacy. Ce refus ne vaut pas pour ses modèles en avant-première, comme Mistral 5 Nano. Il ne sert jamais en mode incognito.")}>
             <Select value={user!.settings.simple_provider} disabled={simple.isPending} onChange={(e) => simple.mutate(e.target.value as UserSettings["simple_provider"])}>
               <option value="auto">{t("Automatique : Mistral, sinon OpenAI")}</option>
               <option value="mistral">Mistral</option>
               <option value="openai">OpenAI</option>
               <option value="none">{t("Comme les autres questions")}</option>
+            </Select>
+          </Field>
+        </div>
+      )}
+      {providers.data?.some((p) => p.name === "mistral" && p.configured) && (
+        <div className="py-3">
+          <Field label={t("Données du PC")} hint={t("Ce qu'Aira voit et lit sur ton PC ne part sans te demander que vers le fournisseur choisi ici, dans l'Union européenne ou en Suisse, Norvège, Islande et Liechtenstein. Sinon, elle te demande ton accord en nommant le fournisseur. Avant de choisir Mistral : ajoute du crédit, active le paiement à l'usage, puis désactive « Anonymous improvement data » dans son espace d'administration, menu Privacy. Mistral garde les échanges 30 jours contre les abus, et ce service européen coûte 10 % de plus.")}>
+            <Select value={user!.settings.pc_provider} disabled={pcProvider.isPending} onChange={(e) => pcProvider.mutate(e.target.value as UserSettings["pc_provider"])}>
+              <option value="none">{t("Toujours me demander")}</option>
+              <option value="mistral">{t("Mistral, service européen : mon compte est réglé")}</option>
             </Select>
           </Field>
         </div>
