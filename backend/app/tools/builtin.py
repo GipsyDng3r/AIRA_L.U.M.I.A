@@ -708,7 +708,8 @@ BUILTIN: dict[str, ToolSpec] = {
         ToolSpec(
             "data_query", "Calcul sur des données", "Exécute une requête SQL SQLite de lecture sur les tableaux de la "
             "conversation, ou sans tableau pour une simulation. En plus de SQLite : median(x), stddev(x), quantile(x, 0.9), "
-            "corr(x, y), pow, sqrt, exp, ln, rand_uniform(min, max), rand_normal(moyenne, écart_type). 200 lignes au plus.",
+            "corr(x, y), pow, sqrt, exp, ln, growth(départ, pourcentage, périodes), loan_payment(capital, taux_annuel_en_%, "
+            "mois), rand_uniform(min, max), rand_normal(moyenne, écart_type). 200 lignes au plus.",
             schema(["sql"], sql=string("Une seule requête SELECT ou WITH … SELECT", 8000)), [], "low", data_query,
             "Calcul fait sur ton serveur, en lecture seule. Le résultat est envoyé au modèle.",
             agents=frozenset({"assistant"}),

@@ -71,6 +71,9 @@ async def test_statistics_and_simulation():
         "WITH t(x, y) AS (VALUES (1, 2), (2, 4), (3, 6), (NULL, 9)) "
         "SELECT median(x), stddev(x), quantile(x, 1), round(corr(x, y), 6), sqrt(-1) FROM t", None)  # fmt: skip
     assert out.splitlines()[1].split("\t") == ["2", "1", "3", "1", ""]
+    loans = "SELECT round(loan_payment(10000, 5, 36), 2), round(growth(100, 3, 12), 2), loan_payment(120, 0, 12)"
+    out = await query(loans, None)
+    assert out.splitlines()[1] == "299.71\t142.58\t10"
     draw = (
         "WITH RECURSIVE n(i, v) AS (SELECT 1, rand_normal(100, 10) UNION ALL SELECT i + 1, rand_normal(100, 10) FROM n "
         "WHERE i < 5000) SELECT round(avg(v)), count(DISTINCT v) FROM n"

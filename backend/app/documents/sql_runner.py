@@ -95,6 +95,16 @@ def quiet(f: Any) -> Any:
     return call
 
 
+def growth(start: float, percent: float, periods: float) -> float:
+    return start * (1 + percent / 100) ** periods
+
+
+def loan_payment(capital: float, yearly_percent: float, months: float) -> float:
+    """Mensualité constante, au taux nominal annuel divisé par douze, comme l'annoncent les banques."""
+    rate = yearly_percent / 1200
+    return capital / months if rate == 0 else capital * rate / (1 - (1 + rate) ** -months)
+
+
 def main() -> dict[str, Any]:
     order = json.load(sys.stdin)
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
@@ -110,6 +120,7 @@ def main() -> dict[str, Any]:
     for name, args, f in (
         ("pow", 2, math.pow), ("power", 2, math.pow), ("sqrt", 1, math.sqrt), ("exp", 1, math.exp), ("ln", 1, math.log),
         ("log10", 1, math.log10), ("floor", 1, math.floor), ("ceil", 1, math.ceil),
+        ("growth", 3, growth), ("loan_payment", 3, loan_payment),
         ("rand_uniform", 2, rng.uniform), ("rand_normal", 2, rng.gauss),
     ):  # fmt: skip
         db.create_function(name, args, quiet(f), deterministic=not name.startswith("rand"))
