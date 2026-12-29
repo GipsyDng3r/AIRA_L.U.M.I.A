@@ -21,7 +21,7 @@ let chat: BrowserWindow;
 let tray: Tray;
 let quitting = false;
 
-app.setAppUserModelId("io.github.gipsydng3r.oria.desktop");
+app.setAppUserModelId("io.github.gipsydng3r.aira.desktop");
 if (!app.requestSingleInstanceLock()) app.quit();
 else void app.whenReady().then(ready);
 app.on("second-instance", () => {
@@ -137,7 +137,10 @@ function ready(): void {
   });
 
   // Le programme a changé de nom : Windows lançait encore l'ancien au démarrage.
-  if (app.isPackaged && companion.state.settings.autostart && !app.getLoginItemSettings().openAtLogin) app.setLoginItemSettings({ openAtLogin: true });
+  if (app.isPackaged) {
+    app.setLoginItemSettings({ openAtLogin: false, name: "io.github.gipsydng3r.oria.desktop" });
+    if (companion.state.settings.autostart && !app.getLoginItemSettings().openAtLogin) app.setLoginItemSettings({ openAtLogin: true });
+  }
 
   const icon = nativeImage.createFromPath(join(__dirname, "ui", "icon.png"));
   tray = new Tray(icon.resize({ width: 32, height: 32, quality: "best" }));
@@ -330,7 +333,7 @@ const quip = () => (lastQuip = quips.filter((q) => q !== lastQuip)[Math.floor(Ma
 
 /** Un coucou toutes les 8 à 20 minutes, seulement si quelqu'un est devant le PC. */
 function planHello(): void {
-  const wait = Number(process.env.ORIA_COUCOU) || (8 + Math.random() * 12) * 60_000;
+  const wait = Number(process.env.AIRA_COUCOU) || (8 + Math.random() * 12) * 60_000;
   setTimeout(() => {
     planHello();
     if (!companion.state.settings.hello || !stored().dock || chat.isVisible() || powerMonitor.getSystemIdleTime() > 120) return;

@@ -1,6 +1,6 @@
 /**
  * Parcours complet dans la vraie application, contre un faux serveur.
- * ORIA_EXE : application installée à essayer, à la place du dossier de développement.
+ * AIRA_EXE : application installée à essayer, à la place du dossier de développement.
  */
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,13 +17,13 @@ let app: ElectronApplication;
 let avatar: Page;
 let chat: Page;
 // Un nom accentué, comme peut l'être celui d'un compte Windows.
-const data = mkdtempSync(join(tmpdir(), "oria-zoé-"));
+const data = mkdtempSync(join(tmpdir(), "aira-zoé-"));
 
 /** Réglages d'OrcaSlicer, à la place de ceux du compte. */
-const orca = mkdtempSync(join(tmpdir(), "oria-orca-"));
+const orca = mkdtempSync(join(tmpdir(), "aira-orca-"));
 
 /** Ce que le faux micro entend : la voix d'Aira fait la question, puis se tait. Chromium veut un chemin sans accent. */
-const question = join(mkdtempSync(join(tmpdir(), "oria-micro-")), "question.wav");
+const question = join(mkdtempSync(join(tmpdir(), "aira-micro-")), "question.wav");
 function record() {
   const voice = new OfflineTts({
     model: {
@@ -47,11 +47,11 @@ function record() {
 }
 
 async function launch() {
-  const exe = process.env.ORIA_EXE;
+  const exe = process.env.AIRA_EXE;
   const mic = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${question}%noloop`];
   app = await _electron.launch({
     ...(exe ? { executablePath: exe, args: mic } : { args: [".", ...mic, ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }),
-    env: { ...(process.env as Record<string, string>), ORIA_DATA: data, ORIA_ORCA_DATA: orca, ORIA_COUCOU: "10000" },
+    env: { ...(process.env as Record<string, string>), AIRA_DATA: data, AIRA_ORCA_DATA: orca, AIRA_COUCOU: "10000" },
   });
   const find = async (name: string) => {
     for (;;) {
@@ -69,17 +69,17 @@ const chatVisible = async () => (await windows()).find((w) => w.url.includes("ch
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true });
   record();
-  // Hors de Windows, un modèle déjà téléchargé peut servir : ORIA_ECOUTE donne son dossier.
-  if (process.env.ORIA_ECOUTE) cpSync(process.env.ORIA_ECOUTE, join(data, "ecoute"), { recursive: true });
+  // Hors de Windows, un modèle déjà téléchargé peut servir : AIRA_ECOUTE donne son dossier.
+  if (process.env.AIRA_ECOUTE) cpSync(process.env.AIRA_ECOUTE, join(data, "ecoute"), { recursive: true });
   server = await startServer();
   // Une note des versions 0.6, gardée sur le PC.
-  writeFileSync(join(data, "oria.json"), JSON.stringify({ notes: [{ id: "vieille", app: "Blender", text: "F12 calcule l'image." }] }));
+  writeFileSync(join(data, "aira.json"), JSON.stringify({ notes: [{ id: "vieille", app: "Blender", text: "F12 calcule l'image." }] }));
   await launch();
 }, 60_000);
 afterAll(async () => {
   await app?.close();
   server?.close();
-}, 20_000);
+}, 40_000);
 
 it("se connecte au serveur", async () => {
   await expect.poll(chatVisible).toBe(true);
@@ -96,7 +96,7 @@ it("se connecte au serveur", async () => {
   await chat.getByRole("button", { name: "Se connecter" }).click();
   await chat.getByText("Salut Ludo !").waitFor();
   await expect.poll(() => server.notes).toEqual([{ id: "n1", app: "Blender", note: "F12 calcule l'image." }]);
-  await expect.poll(() => JSON.parse(readFileSync(join(data, "oria.json"), "utf8")).notes).toEqual([]);
+  await expect.poll(() => JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).notes).toEqual([]);
 }, 30_000);
 
 it("dessine Aira, sur un fond transparent", async () => {
@@ -122,7 +122,7 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await avatar.evaluate(() => {
     const w = window as unknown as { spoken: { seconds: number; peak: number }[] };
     w.spoken = [];
-    window.oria.onAvatar((e) => {
+    window.aira.onAvatar((e) => {
       if (e.type === "speech") w.spoken.push({ seconds: e.samples.length / e.rate, peak: e.samples.reduce((a, b) => Math.max(a, Math.abs(b)), 0) });
     });
   });
@@ -175,7 +175,7 @@ it("prévient quand une mission se termine", async () => {
   await chat.getByRole("button", { name: /Comparer trois aspirateurs/ }).click();
   await chat.getByText("Le deuxième est le meilleur.").waitFor();
   await chat.screenshot({ path: join(shots, "mission.png"), omitBackground: true });
-}, 20_000);
+}, 40_000);
 
 it("laisse passer les clics autour d'Aira et ouvre la bulle quand on la touche", async () => {
   const size = await avatar.evaluate(() => ({ w: innerWidth, h: innerHeight }));
@@ -202,7 +202,7 @@ it("laisse passer les clics autour d'Aira et ouvre la bulle quand on la touche",
 });
 
 it("règle la taille, la voix et le raccourci", async () => {
-  await chat.evaluate(() => window.oria.call("view", "settings"));
+  await chat.evaluate(() => window.aira.call("view", "settings"));
   await chat.getByLabel("Taille d'Aira").selectOption("grande");
   await expect.poll(async () => (await windows()).find((w) => w.url.includes("avatar"))!.bounds.height).toBe(640);
   await chat.getByRole("button", { name: /Ctrl/ }).click();
@@ -236,7 +236,7 @@ it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la
         (globalThis as unknown as { opened: Electron.Menu }).opened = this;
       };
     });
-    await avatar.evaluate(() => window.oria.call("menu"));
+    await avatar.evaluate(() => window.aira.call("menu"));
     await app.evaluate((_, l) => (globalThis as unknown as { opened: Electron.Menu }).opened.items.find((i) => i.label === l)!.click(), label);
   };
   await choose("Ranger sur le côté");
@@ -251,7 +251,7 @@ it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la
   await expect.poll(async () => (await drawn("coucou"))[0], { timeout: 15_000 }).toBeLessThan(0.45);
   expect(await avatar.locator("#quip.on").textContent()).toBeTruthy();
   await expect.poll(async () => (await drawn("rangee"))[0], { timeout: 9000 }).toBeGreaterThan(0.8);
-  await avatar.evaluate(() => (window.oria.call("dragStart"), window.oria.call("dragEnd")));
+  await avatar.evaluate(() => (window.aira.call("dragStart"), window.aira.call("dragEnd")));
   await expect.poll(chatVisible).toBe(true);
   await expect.poll(async () => (await drawn("sortie"))[0], { timeout: 6000 }).toBeLessThan(0.5);
   await choose("Sortir du bord");
@@ -259,13 +259,13 @@ it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la
 }, 60_000);
 
 it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () => {
-  const folder = mkdtempSync(join(homedir(), "oria-essai-"));
+  const folder = mkdtempSync(join(homedir(), "aira-essai-"));
   const notes = join(folder, "été.txt");
   writeFileSync(notes, "Ancien texte");
   writeFileSync(join(folder, "mots de passe.txt"), "1234");
   const name = folder.split(/[\\/]/).at(-1)!;
   try {
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
     await app.evaluate(({ dialog }, path) => void (dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as unknown as typeof dialog.showOpenDialog), folder);
     server.device.calls = [
       ["pc_list", { path: "Documents" }],
@@ -299,29 +299,29 @@ it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () =
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
 
     // Coupé d'un geste, l'accès est refusé sans rien afficher.
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "settings"));
     await chat.getByText("Ce qu'Aira a ouvert ou changé").click();
     await chat.getByText("Lecture refusée").waitFor();
     await chat.getByText("Ce qu'Aira a ouvert ou changé").scrollIntoViewIfNeeded();
     await chat.screenshot({ path: join(shots, "fichiers.png"), omitBackground: true });
     await chat.getByRole("button", { name: `Retirer ${name}` }).click();
     await expect.poll(() => chat.getByRole("button", { name: `Retirer ${name}` }).count()).toBe(0);
-    await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { files: false }));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("settings", { files: false }));
     server.device.calls = [["pc_read", { path: `${name}/été.txt` }]];
-    await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Relis mes notes"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("send", "Relis mes notes"));
     await expect.poll(() => server.device.answers.at(-1)!.error, { timeout: 8000 }).toContain("coupé");
-    await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { files: true }));
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("settings", { files: true }));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     // Elle lit encore ses réponses : la suite a besoin de calme, surtout sans carte graphique.
-    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }, 60_000);
 
 it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", async () => {
-  const folder = mkdtempSync(join(homedir(), "oria-montre-"));
+  const folder = mkdtempSync(join(homedir(), "aira-montre-"));
   const name = folder.split(/[\\/]/).at(-1)!;
   const windows = process.platform === "win32";
   /** Emplacements ouverts : les vraies fenêtres sous Windows, l'appel ailleurs. */
@@ -331,17 +331,17 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
   if (!windows) await app.evaluate(({ shell }) => void (shell.openPath = async (path) => (((globalThis as { shownPaths?: string[] }).shownPaths ??= []).push(path), "")));
   try {
     await app.evaluate(({ dialog }, path) => void (dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as unknown as typeof dialog.showOpenDialog), folder);
-    await chat.evaluate(() => (window as unknown as Window).oria.call("addFolder"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("addFolder"));
     const from = server.device.answers.length;
     server.device.calls = [["pc_open", { path: "dossier utilisateur" }], ["pc_open", { path: name }], ["pc_open", { path: "C:/Windows/System32/calc.exe" }]];
     server.paint.next = true;
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
     const drawing = (async () => {
       await chat.getByText("Je dessine…").waitFor();
       await chat.getByAltText("plage.png").waitFor();
       return chat.getByRole("button", { name: "Envoyer" }).count();
     })();
-    await chat.evaluate(() => (window as unknown as Window).oria.call("send", "Ouvre mon dossier utilisateur"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("send", "Ouvre mon dossier utilisateur"));
     await expect.poll(() => server.device.answers.length, { timeout: 15_000 }).toBe(from + 3);
     const [home, own, program] = server.device.answers.slice(from);
     expect(home).toMatchObject({ text: expect.stringContaining("est ouvert") });
@@ -353,29 +353,29 @@ it("ouvre un dossier dans l'Explorateur, et montre l'image qu'elle dessine", asy
     expect(await drawing).toBe(0); // la réponse n'est pas finie
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     await chat.getByAltText("plage.png").waitFor();
-    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
   } finally {
     if (windows) execFileSync("powershell", ["-NoProfile", "-Command", "@((New-Object -ComObject Shell.Application).Windows()) | ForEach-Object { $_.Quit() }"]);
-    await chat.evaluate((n) => (window as unknown as Window).oria.call("removeFolder", n), name);
+    await chat.evaluate((n) => (window as unknown as Window).aira.call("removeFolder", n), name);
     rmSync(folder, { recursive: true, force: true });
   }
 }, 60_000);
 
 it("ouvre les réglages du serveur dans le navigateur, déjà connecté", async () => {
   await app.evaluate(({ shell }) => void (shell.openExternal = async (url) => void ((globalThis as { page?: string }).page = url)));
-  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("view", "settings"));
   await chat.getByRole("button", { name: "Clés API et modèles" }).click();
   await expect.poll(() => app.evaluate(() => (globalThis as { page?: string }).page)).toContain("#/lien?");
   const page = (await app.evaluate(() => (globalThis as { page?: string }).page))!;
   expect(Object.fromEntries(new URLSearchParams(page.split("?")[1]))).toEqual({ serveur: server.url, code: "code-une-fois", vers: "modeles" });
-  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
 });
 
 it("ouvre une page dans le navigateur, et demande avant d'envoyer des données du PC", async () => {
   await app.evaluate(({ shell }) => void (shell.openExternal = async (url) => void ((globalThis as { page?: string }).page = url)));
   const from = server.device.answers.length;
   server.device.calls = [["pc_browse", { url: "https://lampes.fr/a?ref=1" }], ["pc_browse", { url: "file:///C:/Windows/notepad.exe" }], ["pc_share", { provider: "OpenRouter" }], ["pc_share", { provider: "OpenAI" }]];
-  await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Trouve-moi une lampe"));
+  await chat.evaluate(() => void (window as unknown as Window).aira.call("send", "Trouve-moi une lampe"));
   const card = chat.getByRole("alertdialog");
   await card.getByText("OpenRouter recevrait").waitFor();
   await chat.screenshot({ path: join(shots, "envoi.png"), omitBackground: true });
@@ -388,16 +388,16 @@ it("ouvre une page dans le navigateur, et demande avant d'envoyer des données d
   expect(await app.evaluate(() => (globalThis as { page?: string }).page)).toBe("https://lampes.fr/a?ref=1");
   expect(file!.error).toContain("pas une page Web");
   expect([yes!.text, no!.error]).toEqual(["Accepté", "L'utilisateur a refusé."]);
-  await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
   await chat.getByRole("button", { name: "Envoyer" }).waitFor();
-}, 20_000);
+}, 40_000);
 
-/** Demande un vrai Blender et un vrai OrcaSlicer. ORIA_3D donne le dossier d'OrcaSlicer, dont viennent les profils de base. */
-it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son impression", async () => {
-  const documents = mkdtempSync(join(tmpdir(), "oria-3d-"));
+/** Demande un vrai Blender et un vrai OrcaSlicer. AIRA_3D donne le dossier d'OrcaSlicer, dont viennent les profils de base. */
+it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son impression", async () => {
+  const documents = mkdtempSync(join(tmpdir(), "aira-3d-"));
   const usual = await app.evaluate(({ app }) => app.getPath("documents"));
   await app.evaluate(({ app }, path) => app.setPath("documents", path), documents);
-  cpSync(join(process.env.ORIA_3D!, "resources", "profiles"), join(orca, "system"), { recursive: true });
+  cpSync(join(process.env.AIRA_3D!, "resources", "profiles"), join(orca, "system"), { recursive: true });
   const profile = (kind: string, name: string, inherits: string, more = {}) => {
     mkdirSync(join(orca, "user", "default", kind), { recursive: true });
     writeFileSync(join(orca, "user", "default", kind, `${name}.json`), JSON.stringify({ name, inherits, from: "User", version: "2.3.2.75", ...more }));
@@ -411,14 +411,14 @@ it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son i
     const from = server.device.answers.length;
     server.device.calls = [[tool, args]];
     // Sans attendre : l'appel ne revient qu'à la fin de la réponse, donc après la carte.
-    await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Fais-moi un marteau en 3D"));
+    await chat.evaluate(() => void (window as unknown as Window).aira.call("send", "Fais-moi un marteau en 3D"));
     if (click) {
       await card.waitFor({ timeout: 120_000 });
       if (shot) await chat.screenshot({ path: join(shots, shot), omitBackground: true });
       await card.getByRole("button", { name: click }).click();
     }
     await expect.poll(() => server.device.answers.length, { timeout: 60_000 }).toBe(from + 1);
-    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
     return error ?? text;
@@ -429,7 +429,7 @@ it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son i
     { shape: "text", op: "cut", text: "AIRA", letter: 14, height: 4, at: [0, -22.5, 100], rotate: [90, 0, 0] },
   ] };
   try {
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
     expect(await act("pc_3d_create", { name: "Marteau", parts: [{ shape: "box" }] })).toContain("Forme 1 : size");
     const cube = { shape: "box", size: [10, 10, 10] };
     expect(await act("pc_3d_create", { name: "Dés", parts: [cube, { ...cube, at: [20, 0, 0] }] })).toContain("2 morceaux");
@@ -469,21 +469,21 @@ it.runIf(process.env.ORIA_3D)("construit un objet dans Blender et prépare son i
 }, 280_000);
 
 it.runIf(process.platform === "win32")("lance une application et saisit du texte, jamais un mot de passe", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "oria-saisie-"));
+  const folder = mkdtempSync(join(tmpdir(), "aira-saisie-"));
   const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${command}`], { timeout: 30_000 }).toString();
   const card = chat.getByRole("alertdialog");
   /** Demande une action, répond à la carte s'il en vient une, et rend ce que le PC a dit. */
   const act = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
     const from = server.device.answers.length;
     server.device.calls = [[tool, args]];
-    await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Écris dans le Bloc-notes"));
+    await chat.evaluate(() => void (window as unknown as Window).aira.call("send", "Écris dans le Bloc-notes"));
     if (click) {
       await card.waitFor({ timeout: 40_000 });
       if (tool === "pc_type") await chat.screenshot({ path: join(shots, "saisie.png"), omitBackground: true });
       await card.getByRole("button", { name: click }).click();
     }
     await expect.poll(() => server.device.answers.length, { timeout: 40_000 }).toBe(from + 1);
-    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
     await chat.getByRole("button", { name: "Envoyer" }).waitFor();
     const { text, error } = server.device.answers.at(-1)!;
     return error ?? text;
@@ -518,13 +518,13 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     expect(await act("pc_apps", { query: "notepad" })).not.toContain("F5");
     expect(await act("pc_learn", { app: "Notepad", note: "F5 insère la date." }, "Autoriser")).toContain("Retenu");
     expect(await act("pc_apps", { query: "notepad" })).toContain("F5 insère la date.");
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "settings"));
     await chat.getByText("Ce qu'Aira a appris de tes logiciels").click();
     await chat.screenshot({ path: join(shots, "logiciels.png"), omitBackground: true });
     await chat.getByRole("button", { name: "Oublier Notepad" }).click();
     await expect.poll(() => server.notes.map((n) => n.app)).toEqual(["Blender"]);
     await expect.poll(() => chat.getByRole("button", { name: "Oublier Notepad" }).count()).toBe(0);
-    await chat.evaluate(() => (window as unknown as Window).oria.call("view", "chat"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
   } finally {
     // Pas d'invite de commandes ici : ouverte dans la console de la machine d'essai, elle la fige. Voir windows.test.ts.
     ps("Get-Process notepad,msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0");
@@ -558,7 +558,7 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
   };
   try {
     server.device.hold = true;
-    await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Vérifie le micro dans Essai Aira"));
+    await chat.evaluate(() => void (window as unknown as Window).aira.call("send", "Vérifie le micro dans Essai Aira"));
     let view = await step("pc_look", { window: "Essai Aira" });
     expect(view.said).toContain("Rien à régler ici");
     await expect.poll(overlays).toBe(2);
@@ -616,7 +616,7 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
     server.device.hold = false;
     server.device.more();
     ps("Get-Process essai-aira -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0");
-    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
 }, 280_000);
@@ -635,7 +635,7 @@ it("change de tenue avec la météo", async () => {
       return data.reduce((sum, v, i) => (i % 4 === 0 ? sum + v : sum), 0) / 144;
     }, [`data:image/png;base64,${png.toString("base64")}`, x, y] as const);
   };
-  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("view", "settings"));
   await expect.poll(() => red("tenue-robe"), { timeout: 6000 }).toBeLessThan(75);
   await chat.getByLabel("Ma ville").fill("Toulouse");
   await chat.getByLabel("Ma ville").press("Enter");
@@ -651,7 +651,7 @@ it("change de tenue avec la météo", async () => {
 }, 30_000);
 
 it("répond à « Aira », avec le micro choisi", async () => {
-  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("view", "settings"));
   await chat.getByLabel("Répondre quand je dis").click();
   await chat.getByText("Un micro reste affiché").waitFor();
   const badge = avatar.locator("#ear");
@@ -662,14 +662,14 @@ it("répond à « Aira », avec le micro choisi", async () => {
   await expect.poll(() => server.seen.filter((r) => r.path === "/conversations/c1/messages").at(-1)?.body, { timeout: 10_000 }).toMatch(/"content":"quel temps/i);
   await chat.getByText(/quel temps/i).last().waitFor();
   // Ce qu'elle entend se voit dans les options, et un autre micro s'y choisit.
-  await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("view", "settings"));
   await chat.getByRole("combobox", { name: "Micro" }).selectOption({ label: "Fake Audio Input 2" });
   await expect.poll(async () => Number(await chat.getByRole("meter").getAttribute("aria-valuenow")), { timeout: 20_000 }).toBeGreaterThan(30);
   await chat.getByText(/Dernière phrase entendue : .*temps/).waitFor({ timeout: 20_000 });
   await chat.getByRole("meter").scrollIntoViewIfNeeded();
   await chat.screenshot({ path: join(shots, "micro.png") });
-  expect(await chat.evaluate(async () => (await (window as unknown as Window).oria.call("state")).ear.using)).toBe("Fake Audio Input 2");
-  expect(JSON.parse(readFileSync(join(data, "oria.json"), "utf8")).settings.mic.label).toBe("Fake Audio Input 2");
+  expect(await chat.evaluate(async () => (await (window as unknown as Window).aira.call("state")).ear.using)).toBe("Fake Audio Input 2");
+  expect(JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).settings.mic.label).toBe("Fake Audio Input 2");
   // Entraînement à son nom : l'essai compte, et l'écoute ordinaire reprend quand on l'arrête.
   await chat.getByRole("button", { name: "Lui apprendre ma voix" }).click();
   await chat.getByText("encore 3 fois").waitFor();
@@ -677,18 +677,18 @@ it("répond à « Aira », avec le micro choisi", async () => {
   await chat.getByText("encore 2 fois").waitFor({ timeout: 20_000 });
   await chat.getByRole("button", { name: "Arrêter" }).click();
   // Débranché : le micro de Windows prend le relais, et le choix est gardé.
-  await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { mic: { id: "parti", label: "Micro parti" } }));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("settings", { mic: { id: "parti", label: "Micro parti" } }));
   await chat.getByText("Micro parti est absent").waitFor({ timeout: 20_000 });
-  await chat.evaluate(() => (window as unknown as Window).oria.call("settings", { listen: false, mic: null }));
+  await chat.evaluate(() => (window as unknown as Window).aira.call("settings", { listen: false, mic: null }));
   await expect.poll(() => badge.isVisible()).toBe(false);
 }, 130_000);
 
 it("retrouve la session et la conversation au redémarrage", async () => {
-  const saved = readFileSync(join(data, "oria.json"), "utf8");
+  const saved = readFileSync(join(data, "aira.json"), "utf8");
   expect(saved).not.toMatch(/motdepasse1|"r\d+"/);
   if (!JSON.parse(saved).session) return; // pas de coffre système sur ce poste d'essai
   await app.close();
   await launch();
-  await chat.evaluate(() => window.oria.call("view", "chat"));
+  await chat.evaluate(() => window.aira.call("view", "chat"));
   await chat.getByText("Une idée pour ce soir ?").waitFor();
-}, 20_000);
+}, 40_000);

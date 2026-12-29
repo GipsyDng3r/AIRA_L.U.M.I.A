@@ -1,9 +1,9 @@
 import type { Bridge } from "./shared/types";
 
-const { oria } = window as unknown as { oria: Bridge };
+const { aira } = window as unknown as { aira: Bridge };
 const shown = document.getElementById(location.hash.slice(1))!;
 shown.hidden = false;
-if (shown.id === "bandeau") shown.querySelector("button")!.addEventListener("click", () => void oria.call("stop"));
+if (shown.id === "bandeau") shown.querySelector("button")!.addEventListener("click", () => void aira.call("stop"));
 else
   // Quelques éclats au hasard, le long des quatre bords.
   for (let i = 0; i < 36; i++) {

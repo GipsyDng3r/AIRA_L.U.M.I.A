@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { VOICES, type Settings, type State } from "../shared/types";
-import { oria, useAction } from "./App";
+import { aira, useAction } from "./App";
 
 const names: Record<string, string> = { Control: "Ctrl", Shift: "Maj", Space: "Espace", Super: "Windows" };
 const pretty = (shortcut: string) => shortcut.split("+").map((k) => names[k] ?? k).join(" + ");
@@ -21,7 +21,7 @@ function Listening({ state }: { state: State }) {
   const [quiet, setQuiet] = useState(false);
   useEffect(() => {
     let sound = Date.now();
-    return oria.onSound((s) => {
+    return aira.onSound((s) => {
       if ("text" in s) return void (s.text && setText(s.text));
       setLevel(s.level);
       if (s.level > 0.05) sound = Date.now();
@@ -35,11 +35,11 @@ function Listening({ state }: { state: State }) {
       {ear.using && settings.mic && ear.using !== settings.mic.label && <p role="status">{settings.mic.label} est absent. En attendant, Aira écoute avec {ear.using}.</p>}
       <p>{text ? <>Dernière phrase entendue : <q>{text}</q></> : "Parle : la barre doit bouger, et ta phrase s'afficher ici."}</p>
       {ear.learning > 0 ? (
-        <div className="line"><span role="status">Dis « Aira », encore {ear.learning} fois</span><button onClick={() => void oria.call("learn", false)}>Arrêter</button></div>
+        <div className="line"><span role="status">Dis « Aira », encore {ear.learning} fois</span><button onClick={() => void aira.call("learn", false)}>Arrêter</button></div>
       ) : (
-        <button onClick={() => void oria.call("learn", true)}>Elle ne réagit pas ? Lui apprendre ma voix</button>
+        <button onClick={() => void aira.call("learn", true)}>Elle ne réagit pas ? Lui apprendre ma voix</button>
       )}
-      {settings.calls.length > 0 && !ear.learning && <button className="link" onClick={() => void oria.call("settings", { calls: [] })}>Oublier ce qu'elle a appris de ma voix</button>}
+      {settings.calls.length > 0 && !ear.learning && <button className="link" onClick={() => void aira.call("settings", { calls: [] })}>Oublier ce qu'elle a appris de ma voix</button>}
     </>
   );
 }
@@ -48,11 +48,11 @@ export function Preferences({ state }: { state: State }) {
   const { settings: s } = state;
   const [recording, setRecording] = useState(false);
   const { busy, run } = useAction();
-  const set = (patch: Partial<Settings>) => void oria.call("settings", patch);
+  const set = (patch: Partial<Settings>) => void aira.call("settings", patch);
   const [city, setCity] = useState(s.city);
   const { ear } = state;
   const folder = useAction();
-  const site = (page: string) => void oria.call("openSite", page);
+  const site = (page: string) => void aira.call("openSite", page);
   const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen" | "files", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
@@ -65,7 +65,7 @@ export function Preferences({ state }: { state: State }) {
       </label>
       <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>
       {check("readAll", "Lire aussi les longues réponses en entier")}
-      <button onClick={() => void oria.call("tryVoice")}>Écouter</button>
+      <button onClick={() => void aira.call("tryVoice")}>Écouter</button>
       {state.voiceError && <p className="error">{state.voiceError}</p>}
 
       <h2>Écoute</h2>
@@ -93,21 +93,21 @@ export function Preferences({ state }: { state: State }) {
       {s.files && state.phase === "ready" && !state.deviceReady && <p>Ton serveur doit d'abord être mis à jour pour utiliser cette fonction.</p>}
       <p>Aira n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier un fichier, de saisir un texte ou de changer un réglage. Dans une application, elle regarde et navigue seule, bords de l'écran allumés, et tu l'arrêtes d'un clic. Ouvrir un dossier, une application ou une page Web se fait sans clic, et reste noté plus bas. Ce qu'elle lit ne part sans ton accord que vers un fournisseur vérifié pour le RGPD, réglé sur ton serveur dans Modèles IA.</p>
       {state.folders.map((f) => (
-        <div className="line" key={f.name}><span className="folder"><b>{f.name}</b><small>{f.path}</small></span><button onClick={() => void oria.call("removeFolder", f.name)} aria-label={`Retirer ${f.name}`}>Retirer</button></div>
+        <div className="line" key={f.name}><span className="folder"><b>{f.name}</b><small>{f.path}</small></span><button onClick={() => void aira.call("removeFolder", f.name)} aria-label={`Retirer ${f.name}`}>Retirer</button></div>
       ))}
-      <button disabled={!s.files || folder.busy} onClick={() => void folder.run(() => oria.call("addFolder"))}>Autoriser un dossier</button>
+      <button disabled={!s.files || folder.busy} onClick={() => void folder.run(() => aira.call("addFolder"))}>Autoriser un dossier</button>
       {folder.error && <p className="error" role="alert">{folder.error}</p>}
       {state.notes.length > 0 && (
         <details className="journal">
           <summary>Ce qu'Aira a appris de tes logiciels</summary>
-          {state.notes.map((n) => <div key={n.id}><b>{n.app}</b><span>{n.text}</span><button onClick={() => void oria.call("forget", n.id)} aria-label={`Oublier ${n.app}`}>Oublier</button></div>)}
+          {state.notes.map((n) => <div key={n.id}><b>{n.app}</b><span>{n.text}</span><button onClick={() => void aira.call("forget", n.id)} aria-label={`Oublier ${n.app}`}>Oublier</button></div>)}
         </details>
       )}
       {state.journal.length > 0 && (
         <details className="journal">
           <summary>Ce qu'Aira a ouvert ou changé</summary>
           {state.journal.map((j, i) => <div key={state.journal.length - i}><b>{j.action}{!j.ok && " refusée"}</b><span>{j.path}</span><small>{new Date(j.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</small></div>)}
-          <button onClick={() => void oria.call("clearJournal")}>Effacer la liste</button>
+          <button onClick={() => void aira.call("clearJournal")}>Effacer la liste</button>
         </details>
       )}
 
@@ -164,7 +164,7 @@ export function Preferences({ state }: { state: State }) {
 
           <h2>Compte</h2>
           <p>{state.name && `${state.name} · `}{state.server}</p>
-          {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => oria.call("logout"))}>Se déconnecter</button>}
+          {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => aira.call("logout"))}>Se déconnecter</button>}
         </>
       )}
       <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix est calculée sur ce PC avec Supertonic 3, et l'écoute avec Kroko ASR.</small>

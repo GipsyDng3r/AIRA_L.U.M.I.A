@@ -9,7 +9,7 @@ const ALIASES = ["default", "communications"];
 const RETRY = 5000;
 
 /** Ouvre le micro et envoie le son au processus principal, par dixièmes de seconde. */
-export function createMic(oria: Bridge, shown: (on: boolean) => void) {
+export function createMic(aira: Bridge, shown: (on: boolean) => void) {
   let track: MediaStreamTrack | null = null;
   let worker: Worker | null = null;
   let turn = 0;
@@ -24,8 +24,8 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
   async function look() {
     const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput" && d.deviceId && !ALIASES.includes(d.deviceId));
     const list = all.map((d, i) => ({ id: d.deviceId, label: d.label || `Micro ${i + 1}` }));
-    void oria.call("inputs", list);
-    const { mic } = (await oria.call("state")).settings;
+    void aira.call("inputs", list);
+    const { mic } = (await aira.call("state")).settings;
     return { mic, chosen: mic && (list.find((i) => i.id === mic.id) ?? list.find((i) => i.label === mic.label)) };
   }
   navigator.mediaDevices.addEventListener("devicechange", () => {
@@ -59,7 +59,7 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
     track = null;
     shown(false);
     missing = true;
-    void oria.call("micOpened", null);
+    void aira.call("micOpened", null);
     retry = setTimeout(() => void listen(true), RETRY);
   }
 
@@ -83,12 +83,12 @@ export function createMic(oria: Bridge, shown: (on: boolean) => void) {
     if (mine !== turn) return opened.stop();
     track = opened;
     shown(true);
-    void oria.call("micOpened", opened.label);
+    void aira.call("micOpened", opened.label);
     const { readable } = new MediaStreamTrackProcessor({ track: opened, maxBufferSize: 1000 });
     worker = new Worker(new URL("./mic.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data }: MessageEvent<MicBlock>) => {
       if (mine !== turn) return;
-      if (data) void oria.call("hear", data.samples, data.rate);
+      if (data) void aira.call("hear", data.samples, data.rate);
       // Micro débranché : un autre prend le relais s'il y en a un.
       else void listen(true);
     };

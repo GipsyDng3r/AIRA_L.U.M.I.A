@@ -5,14 +5,14 @@ import { Chat } from "./Chat";
 import { Missions } from "./Missions";
 import { Preferences } from "./Preferences";
 
-export const { oria } = window;
+export const { aira } = window;
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
   useEffect(() => {
-    oria.onState(setState);
-    void oria.call("state").then(setState);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && void oria.call("hideChat");
+    aira.onState(setState);
+    void aira.call("state").then(setState);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && void aira.call("hideChat");
     window.addEventListener("keydown", onKey);
     // Un fichier lâché à côté de la zone prévue ne doit pas remplacer la page.
     const swallow = (e: DragEvent) => e.preventDefault();
@@ -34,16 +34,16 @@ export function App() {
         <span className="title">{ready && view === "chat" ? state.title : ""}</span>
         {ready && (
           <>
-            {view !== "chat" && <Icon label="Discussion" onClick={() => void oria.call("view", "chat")}><MessageCircle /></Icon>}
-            {view === "chat" && <Icon label="Nouvelle conversation" onClick={() => void oria.call("newConversation")}><SquarePen /></Icon>}
-            <Icon label="Missions" active={view === "missions"} badge={state.approvals.length} onClick={() => void oria.call("view", "missions")}><ListChecks /></Icon>
+            {view !== "chat" && <Icon label="Discussion" onClick={() => void aira.call("view", "chat")}><MessageCircle /></Icon>}
+            {view === "chat" && <Icon label="Nouvelle conversation" onClick={() => void aira.call("newConversation")}><SquarePen /></Icon>}
+            <Icon label="Missions" active={view === "missions"} badge={state.approvals.length} onClick={() => void aira.call("view", "missions")}><ListChecks /></Icon>
           </>
         )}
-        <Icon label={settings.voice ? "Couper la voix" : "Activer la voix"} onClick={() => void oria.call("settings", { voice: !settings.voice })}>
+        <Icon label={settings.voice ? "Couper la voix" : "Activer la voix"} onClick={() => void aira.call("settings", { voice: !settings.voice })}>
           {settings.voice ? <Volume2 /> : <VolumeX />}
         </Icon>
-        <Icon label="Paramètres" active={view === "settings"} onClick={() => void oria.call("view", view === "settings" ? "chat" : "settings")}><Settings2 /></Icon>
-        <Icon label="Fermer la bulle" onClick={() => void oria.call("hideChat")}><X /></Icon>
+        <Icon label="Paramètres" active={view === "settings"} onClick={() => void aira.call("view", view === "settings" ? "chat" : "settings")}><Settings2 /></Icon>
+        <Icon label="Fermer la bulle" onClick={() => void aira.call("hideChat")}><X /></Icon>
       </header>
       {view === "settings" ? <Preferences state={state} />
         : phase === "loading" ? <p className="empty">Connexion…</p>
@@ -87,7 +87,7 @@ export function Server({ state }: { state: State }) {
   const { error, busy, run } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => oria.call("connect", address));
+    void run(() => aira.call("connect", address));
   };
   return (
     <form className="page" onSubmit={submit}>
@@ -110,7 +110,7 @@ function Login({ state }: { state: State }) {
   if (changing) return <Server state={state} />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => oria.call("login", email, password));
+    void run(() => aira.call("login", email, password));
   };
   return (
     <form className="page" onSubmit={submit}>
@@ -133,7 +133,7 @@ function Offline({ state }: { state: State }) {
     <div className="page">
       <h1>Je n'arrive pas à joindre ton serveur</h1>
       <p>Vérifie que Tailscale est connecté sur ce PC. Je réessaie toute seule régulièrement, ta session est conservée.</p>
-      <button className="main" disabled={busy} onClick={() => void run(() => oria.call("retryConnection"))}>Réessayer</button>
+      <button className="main" disabled={busy} onClick={() => void run(() => aira.call("retryConnection"))}>Réessayer</button>
       <button className="link" onClick={() => setChanging(true)}>Changer de serveur ({state.server})</button>
     </div>
   );

@@ -11,7 +11,7 @@ let folders: { name: string; path: string }[];
 const trash = async (path: string) => renameSync(path, join(bin, `${readdirSync(bin).length}`));
 
 beforeEach(() => {
-  base = realpathSync.native(mkdtempSync(join(tmpdir(), "oria-zoé-")));
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), "aira-zoé-")));
   docs = join(base, "Documents");
   bin = join(base, "corbeille");
   mkdirSync(join(docs, "Factures"), { recursive: true });

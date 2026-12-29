@@ -238,7 +238,7 @@ export async function planWrite(folders: readonly Folder[], path: string, conten
       const now = await readFile(real).catch(() => null);
       if (old ? !now || print(now) !== print(old) : now) throw changed();
       await mkdir(dirname(real), { recursive: true });
-      const temporary = join(dirname(real), `.oria-${randomBytes(6).toString("hex")}.tmp`);
+      const temporary = join(dirname(real), `.aira-${randomBytes(6).toString("hex")}.tmp`);
       const file = await open(temporary, "wx");
       try {
         await file.writeFile(content, "utf8");

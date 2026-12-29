@@ -3,14 +3,14 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent } fr
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Attachment, ChatMessage, Demand, State } from "../shared/types";
-import { Icon, oria, useAction } from "./App";
+import { Icon, aira, useAction } from "./App";
 
 /** Le HTML d'une réponse n'est jamais interprété, et une image distante devient un lien : elle pourrait servir de traceur. */
 export const Markdown = memo(function Markdown({ children }: { children: string }) {
   const link = (href: unknown, label: React.ReactNode) => (
     <a href="#" title={String(href ?? "")} onClick={(e) => {
       e.preventDefault();
-      if (typeof href === "string") void oria.call("openLink", href).catch(() => {});
+      if (typeof href === "string") void aira.call("openLink", href).catch(() => {});
     }}>{label}</a>
   );
   return (
@@ -21,14 +21,14 @@ export const Markdown = memo(function Markdown({ children }: { children: string 
 });
 
 export async function attachAll(files: Iterable<File>): Promise<void> {
-  for (const file of files) await file.arrayBuffer().then((data) => oria.call("attach", file.name, data)).catch(() => {});
+  for (const file of files) await file.arrayBuffer().then((data) => aira.call("attach", file.name, data)).catch(() => {});
 }
 
 function Picture({ file }: { file: Attachment }) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     let current = true;
-    void oria.call("picture", file.id).then((s) => current && setSrc(s), () => {});
+    void aira.call("picture", file.id).then((s) => current && setSrc(s), () => {});
     return () => void (current = false);
   }, [file.id]);
   return src ? <img className="picture" src={src} alt={file.name} /> : null;
@@ -43,7 +43,7 @@ function Files({ files, mine }: { files: Attachment[]; mine: boolean }) {
         <div key={f.id}>
           {f.kind === "image" && !f.mission_id && <Picture file={f} />}
           {mine ? <span className="file"><FileText />{f.name}</span>
-            : <button className="file" onClick={() => void run(() => oria.call("download", f))}><Download />{f.name}</button>}
+            : <button className="file" onClick={() => void run(() => aira.call("download", f))}><Download />{f.name}</button>}
         </div>
       ))}
       {error && <p className="error">{error}</p>}
@@ -74,7 +74,7 @@ function Permission({ demand: d }: { demand: Demand }) {
   }, []);
   const settle = (accepted: boolean) => {
     setSent(true);
-    void oria.call("settle", d.id, accepted);
+    void aira.call("settle", d.id, accepted);
   };
   return (
     <div className="card demand" role="alertdialog" aria-label={asks[d.kind]}>
@@ -121,7 +121,7 @@ export function Chat({ state }: { state: State }) {
   const send = () => {
     if (!text.trim() || busy || uploading) return;
     follow.current = true;
-    void oria.call("send", text);
+    void aira.call("send", text);
     setText("");
   };
   const drop = (e: DragEvent) => {
@@ -145,8 +145,8 @@ export function Chat({ state }: { state: State }) {
         {failure && (
           <div className="failure" role="alert">
             <p>{failure.message}</p>
-            {failure.code === "confirmation_budget" ? <button onClick={() => void oria.call("retry", true)}>Continuer quand même</button>
-              : failure.code !== "fichier" && failure.code !== "budget_atteint" && <button onClick={() => void oria.call("retry", false)}>Réessayer</button>}
+            {failure.code === "confirmation_budget" ? <button onClick={() => void aira.call("retry", true)}>Continuer quand même</button>
+              : failure.code !== "fichier" && failure.code !== "budget_atteint" && <button onClick={() => void aira.call("retry", false)}>Réessayer</button>}
           </div>
         )}
         {state.voiceError && state.settings.voice && <small className="note">{state.voiceError}</small>}
@@ -154,7 +154,7 @@ export function Chat({ state }: { state: State }) {
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
         {(pending.length > 0 || uploading > 0) && (
           <div className="files">
-            {pending.map((f) => <span className="file" key={f.id}><FileText />{f.name}<button type="button" aria-label={`Retirer ${f.name}`} onClick={() => void oria.call("detach", f.id)}><X /></button></span>)}
+            {pending.map((f) => <span className="file" key={f.id}><FileText />{f.name}<button type="button" aria-label={`Retirer ${f.name}`} onClick={() => void aira.call("detach", f.id)}><X /></button></span>)}
             {uploading > 0 && <span className="file"><LoaderCircle className="spin" />Envoi du fichier…</span>}
           </div>
         )}
@@ -167,7 +167,7 @@ export function Chat({ state }: { state: State }) {
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void attachAll([...e.clipboardData.files]); } }}
           />
-          {busy ? <button type="button" className="send" aria-label="Arrêter" title="Arrêter" onClick={() => void oria.call("stop")}><Square /></button>
+          {busy ? <button type="button" className="send" aria-label="Arrêter" title="Arrêter" onClick={() => void aira.call("stop")}><Square /></button>
             : <button className="send" aria-label="Envoyer" title="Envoyer" disabled={!text.trim() || uploading > 0}><ArrowUp /></button>}
         </div>
       </form>

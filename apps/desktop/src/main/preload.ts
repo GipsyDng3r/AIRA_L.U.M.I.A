@@ -15,4 +15,4 @@ const bridge: Bridge = {
   },
   onAvatar: (fn) => void ipcRenderer.on("avatar", (_, event: AvatarEvent) => fn(event)),
 };
-contextBridge.exposeInMainWorld("oria", bridge);
+contextBridge.exposeInMainWorld("aira", bridge);

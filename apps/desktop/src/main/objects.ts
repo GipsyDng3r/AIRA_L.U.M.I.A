@@ -134,7 +134,7 @@ export function newestBlender(folders: readonly string[]): string | null {
   return known.filter((x) => x.n >= 402).sort((a, b) => b.n - a.n)[0]?.f ?? null;
 }
 async function findBlender(): Promise<string> {
-  if (process.env.ORIA_BLENDER) return process.env.ORIA_BLENDER;
+  if (process.env.AIRA_BLENDER) return process.env.AIRA_BLENDER;
   for (const root of programs()) {
     const folder = newestBlender(await readdir(join(root, "Blender Foundation")).catch(() => []));
     const path = folder && join(root, "Blender Foundation", folder, "blender.exe");
@@ -145,7 +145,7 @@ async function findBlender(): Promise<string> {
   throw new Refused("Blender 4.2 ou plus récent n'est pas installé sur ce PC. Il est gratuit sur blender.org.");
 }
 async function findSlicer(): Promise<string> {
-  if (process.env.ORIA_ORCA) return process.env.ORIA_ORCA;
+  if (process.env.AIRA_ORCA) return process.env.AIRA_ORCA;
   for (const root of programs()) {
     const path = join(root, "OrcaSlicer", "orca-slicer.exe");
     if (await exists(path)) return path;
@@ -236,7 +236,7 @@ export interface Profiles {
   process: string[];
   filament: string[];
 }
-const orcaData = () => process.env.ORIA_ORCA_DATA ?? join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "OrcaSlicer");
+const orcaData = () => process.env.AIRA_ORCA_DATA ?? join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "OrcaSlicer");
 
 /** Profils faits par l'utilisateur. Seuls leurs noms de fichiers sont lus : une adresse ou une clé d'imprimante reste chez OrcaSlicer. */
 async function profiles(): Promise<{ root: string; found: Profiles }> {

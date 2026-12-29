@@ -2,6 +2,7 @@
 import { app, safeStorage } from "electron";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { adopt } from "./adopt";
 import { defaults, VOICES, type Folder, type JournalEntry, type MissionStatus, type Note, type Settings, type Side } from "../shared/types";
 import { learnable } from "../shared/wake";
 
@@ -22,10 +23,11 @@ interface Saved {
 }
 
 // Ici, car les réglages sont lus dès le chargement des modules.
-// Le dossier garde le nom des premières versions : la session et les réglages survivent au changement de nom.
-app.setPath("userData", process.env.ORIA_DATA ?? join(app.getPath("appData"), "ORIA"));
+const folder = process.env.AIRA_DATA ?? join(app.getPath("appData"), "Aira");
+adopt(process.env.AIRA_ANCIEN ?? (process.env.AIRA_DATA ? "" : join(app.getPath("appData"), "ORIA")), folder);
+app.setPath("userData", folder);
 
-const file = () => join(app.getPath("userData"), "oria.json");
+const file = () => join(app.getPath("userData"), "aira.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {

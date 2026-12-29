@@ -6,10 +6,10 @@ import { createStage, type Look } from "./stage";
 
 declare global {
   interface Window {
-    oria: Bridge;
+    aira: Bridge;
   }
 }
-const { oria } = window;
+const { aira } = window;
 const canvas = document.querySelector("canvas")!;
 const stage = await createStage(canvas);
 
@@ -56,7 +56,7 @@ function quiet() {
 // --- Écoute : une pastille reste visible tant que le micro est ouvert -------
 const badge = document.querySelector<HTMLElement>("#ear")!;
 const caption = badge.querySelector("span")!;
-const mic = createMic(oria, (on) => (badge.hidden = !on));
+const mic = createMic(aira, (on) => (badge.hidden = !on));
 
 function hearing(text: string | null) {
   const began = text !== null && !badge.classList.contains("hearing");
@@ -87,7 +87,7 @@ function quip(text: string) {
   quipTimer = window.setTimeout(() => bubble.classList.remove("on"), 3600);
 }
 
-oria.onAvatar((e) => {
+aira.onAvatar((e) => {
   if (e.type === "mood") setMood(e.mood, e.ms);
   else if (e.type === "speech") say(e.samples, e.rate);
   else if (e.type === "hush") quiet();
@@ -145,7 +145,7 @@ const setOver = (value: boolean) => {
   if (value === over) return;
   over = value;
   document.body.style.cursor = value ? "grab" : "";
-  void oria.call("hit", value);
+  void aira.call("hit", value);
 };
 window.addEventListener("mousemove", (e) => {
   if (!dragging) setOver(stage.touches(e.clientX / innerWidth, e.clientY / innerHeight));
@@ -155,18 +155,18 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId);
   dragging = true;
-  void oria.call("dragStart");
+  void aira.call("dragStart");
 });
 const release = () => {
   if (!dragging) return;
   dragging = false;
-  void oria.call("dragEnd");
+  void aira.call("dragEnd");
 };
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
 canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  void oria.call("menu");
+  void aira.call("menu");
 });
 // Un double-clic la fait danser ; un autre l'arrête.
 canvas.addEventListener("dblclick", () => (motion.dancing ? motion.rest() : motion.dance()));
@@ -179,5 +179,5 @@ window.addEventListener("dragover", (e) => {
 window.addEventListener("drop", (e) => {
   e.preventDefault();
   for (const file of e.dataTransfer?.files ?? [])
-    void file.arrayBuffer().then((data) => oria.call("attach", file.name, data), () => setMood("desolee", 4000)); // un dossier ne se lit pas
+    void file.arrayBuffer().then((data) => aira.call("attach", file.name, data), () => setMood("desolee", 4000)); // un dossier ne se lit pas
 });

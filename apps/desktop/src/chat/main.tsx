@@ -7,7 +7,7 @@ import "./chat.css";
 
 declare global {
   interface Window {
-    oria: Bridge;
+    aira: Bridge;
   }
 }
 createRoot(document.getElementById("root")!).render(<App />);

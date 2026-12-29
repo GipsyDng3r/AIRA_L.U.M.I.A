@@ -1,4 +1,4 @@
-appId: io.github.gipsydng3r.oria.desktop
+appId: io.github.gipsydng3r.aira.desktop
 productName: Aira
 directories: { output: release, buildResources: build }
 files: [dist/**, package.json, "!**/*.{md,map,d.ts}"]
@@ -16,6 +16,8 @@ win:
   icon: build/icon.png
 nsis:
   oneClick: true
+  # Celui des premières versions : Windows y voit une mise à jour, et non un second programme.
+  guid: 9a5fb3e2-d6bf-512c-b828-3adbc02d3f7f
   perMachine: false
   artifactName: Aira-Setup-${version}.${ext}
   shortcutName: Aira

@@ -7,12 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       essai: { description: "Ne dérouler que les essais dont le nom contient ces mots", default: "" }
+      depuis: { description: "Exécution dont l'installateur est mis à jour, comme 52516273455 pour la 0.6.1", default: "" }
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: windows-${{ github.ref }}-${{ inputs.essai }}
+  group: windows-${{ github.ref }}-${{ inputs.essai }}${{ inputs.depuis }}
   cancel-in-progress: true
 
 jobs:
@@ -29,14 +31,21 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
       - run: npm run dist
+      - name: Mise à jour depuis une ancienne version
+        if: ${{ inputs.depuis }}
+        env: { DEPUIS: "${{ inputs.depuis }}", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download "$DEPUIS" --repo "$GITHUB_REPOSITORY" --pattern "*-windows" --dir ancien
+          export AIRA_AVANT="$(cygpath -w "$(find "$PWD/ancien" -name '*.exe')")" AIRA_APRES="$(cygpath -w "$(ls "$PWD"/release/Aira-Setup-*.exe)")"
+          npx vitest run --config vitest.e2e.config.ts test/upgrade.e2e.ts
       - name: Installer
         shell: pwsh
         run: |
           $setup = Get-ChildItem release/Aira-Setup-*.exe
           Start-Process -Wait $setup.FullName /S
-          $exe = "$env:LOCALAPPDATA\Programs\oria-desktop\Aira.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\aira-desktop\Aira.exe"
           if (-not (Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; exit 1 }
-          "ORIA_EXE=$exe" >> $env:GITHUB_ENV
+          "AIRA_EXE=$exe" >> $env:GITHUB_ENV
           Get-FileHash $setup.FullName | Format-List
       # Les vrais programmes, là où l'utilisateur les installe : Aira doit les trouver seule.
       - name: Blender et OrcaSlicer
@@ -48,12 +57,12 @@ jobs:
           Expand-Archive orca.zip "$env:ProgramFiles\OrcaSlicer"
           Remove-Item orca.zip
           Get-ChildItem "$env:ProgramFiles\Blender Foundation", "$env:ProgramFiles\OrcaSlicer" | Select-Object Name
-          "ORIA_3D=$env:ProgramFiles\OrcaSlicer" >> $env:GITHUB_ENV
+          "AIRA_3D=$env:ProgramFiles\OrcaSlicer" >> $env:GITHUB_ENV
       # Dans un fichier : un programme ouvert par l'essai et resté là ne retient pas l'étape.
       - name: Parcours complet
         env: { ESSAI: "${{ inputs.essai }}" }
         run: |
-          (npm run test:app -- ${ESSAI:+-t "se connecte au serveur|$ESSAI"} && echo 0 > code.txt || echo 1 > code.txt) > parcours.txt 2>&1 < /dev/null &
+          (npm run test:app -- test/app.e2e.ts ${ESSAI:+-t "se connecte au serveur|$ESSAI"} && echo 0 > code.txt || echo 1 > code.txt) > parcours.txt 2>&1 < /dev/null &
           for i in $(seq 900); do [ -s code.txt ] && break; sleep 1; done
           cat parcours.txt
           if [ ! -s code.txt ]; then
@@ -66,4 +75,4 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: captures, path: apps/desktop/test-results, retention-days: 14 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: oria-windows, path: apps/desktop/release/Aira-Setup-*.exe, retention-days: 14, compression-level: 0 }
+        with: { name: aira-windows, path: apps/desktop/release/Aira-Setup-*.exe, retention-days: 14, compression-level: 0 }
