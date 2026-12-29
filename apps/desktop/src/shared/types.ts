@@ -93,7 +93,7 @@ export interface Note {
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete" | "type" | "share" | "learn" | "object" | "print";
+  kind: "access" | "write" | "move" | "delete" | "type" | "change" | "share" | "learn" | "object" | "print";
   path: string;
   to?: string;
   before?: string;

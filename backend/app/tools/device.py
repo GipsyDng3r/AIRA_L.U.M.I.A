@@ -12,6 +12,7 @@ from typing import Any
 
 from app.core.errors import NotFound, OriaError
 from app.documents.extract import extract
+from app.providers.base import Image
 from app.schemas.api import DeviceAnswerIn
 from app.tools.base import MAX_OUTPUT, ToolContext
 
@@ -40,7 +41,7 @@ def answer_request(user_id: uuid.UUID, request_id: str, answer: DeviceAnswerIn) 
     found.set_result(answer)
 
 
-async def device_call(ctx: ToolContext, args: dict[str, Any]) -> str:
+async def _answer(ctx: ToolContext) -> DeviceAnswerIn:
     waiting = _waiting.get((ctx.user_id, ctx.device_request or ""))
     if waiting is None:
         raise OriaError("Le compagnon Windows n'est pas connecté à cette conversation.")
@@ -50,12 +51,32 @@ async def device_call(ctx: ToolContext, args: dict[str, Any]) -> str:
         raise OriaError("L'utilisateur n'a pas répondu sur son PC.") from None
     if answer.error:
         raise OriaError(answer.error)
-    if answer.data_b64 is None:
-        return answer.text
+    return answer
+
+
+def _decode(value: str) -> bytes:
     try:
-        data = base64.b64decode(answer.data_b64, validate=True)
+        return base64.b64decode(value, validate=True)
     except binascii.Error:
         raise OriaError("Le fichier reçu du PC est illisible.") from None
+
+
+async def window_call(ctx: ToolContext, args: dict[str, Any]) -> str:
+    """Contenu d'une fenêtre : du texte, et son image si elle a été demandée."""
+    answer = await _answer(ctx)
+    if answer.data_b64:
+        data = _decode(answer.data_b64)
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise OriaError("L'image reçue du PC est illisible.")
+        ctx.pictures.append(Image("image/jpeg", answer.data_b64))
+    return answer.text
+
+
+async def device_call(ctx: ToolContext, args: dict[str, Any]) -> str:
+    answer = await _answer(ctx)
+    if answer.data_b64 is None:
+        return answer.text
+    data = _decode(answer.data_b64)
     kind, sections = await asyncio.to_thread(extract, answer.name, data)
     if kind == "image":
         raise OriaError("Une image ne se lit pas ainsi : propose à l'utilisateur de la glisser sur le compagnon.")

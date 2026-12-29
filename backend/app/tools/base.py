@@ -21,7 +21,7 @@ from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Approval, AuditLog, ToolPermission
 from app.privacy.policy import rules
-from app.providers.base import ToolDefinition
+from app.providers.base import Image, ToolDefinition
 
 Risk = Literal["low", "medium", "high"]
 Verdict = Literal["allow", "ask", "deny"]
@@ -54,6 +54,8 @@ class ToolContext:
     cautious: bool = False  # un texte extérieur a été lu : il a pu souffler l'ordre, donc rien ne se fait sans accord
     # Hors mission : demande en attente auprès du compagnon Windows.
     device_request: str | None = None
+    # Images de fenêtres reçues du compagnon, à joindre au résultat de l'outil.
+    pictures: list[Image] = field(default_factory=list)
 
     @property
     def workspace(self) -> Path:

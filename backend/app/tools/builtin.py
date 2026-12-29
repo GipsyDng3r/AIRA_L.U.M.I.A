@@ -8,6 +8,7 @@ import re
 import smtplib
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
@@ -24,7 +25,7 @@ from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
 from app.providers.registry import http_client
 from app.tools.base import Risk, ToolContext, ToolSpec
-from app.tools.device import device_call
+from app.tools.device import device_call, window_call
 from app.tools.home import ACTIONS, COLORS, KINDS, READINGS, home_act, home_camera, home_status, home_unavailable
 from app.tools.net import safe_get
 from app.tools.weather import weather
@@ -555,6 +556,30 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:saisir",
             "Jamais dans un terminal ni un champ de mot de passe. Ton accord est demandé sur le PC à chaque fois.",
         ),
+        replace(pc_tool(
+            "pc_look", "PC : lecture d'une fenêtre",
+            "Prend la main sur une application ouverte et lit ce que montre sa fenêtre : éléments numérotés et valeurs.",
+            schema([], window=string("Mot du titre ou nom de l'application. À omettre si elle est déjà en main", 200),
+                   picture={"type": "boolean", "description": "true pour recevoir aussi l'image si le texte ne suffit pas"}),
+            "pc:controler", "Une fenêtre à la fois. Navigateurs, terminaux et coffres de mots de passe restent fermés.",
+        ), handler=window_call),
+        replace(pc_tool(
+            "pc_act", "PC : geste dans une fenêtre",
+            "Fait un seul geste dans la fenêtre lue par pc_look, puis rend ce qu'elle montre ensuite.",
+            schema(["gesture"],
+                   gesture={"type": "string", "enum": ["click", "fill", "choose", "scroll"], "description":
+                            "click : cliquer. fill : remplacer la valeur d'un champ ou d'un curseur par text. choose : "
+                            "ouvrir une liste ou un menu et y prendre l'entrée nommée text. scroll : faire défiler"},
+                   item={"type": "integer", "minimum": 0, "description": "Numéro de l'élément, d'après la dernière lecture"},
+                   x={"type": "integer", "minimum": 0, "description": "Sans numéro : position dans l'image, en pixels"},
+                   y={"type": "integer", "minimum": 0},
+                   text=string("Valeur ou nom exact de l'entrée", 2000),
+                   direction={"type": "string", "enum": ["up", "down"]},
+                   change={"type": "string", "maxLength": 300, "description":
+                           "Ce que ce geste modifie, en une phrase pour l'utilisateur. Vide s'il ne fait que naviguer"},
+                   picture={"type": "boolean", "description": "true pour recevoir aussi l'image ensuite"}),
+            "pc:controler", "Changer un réglage demande ton accord. Ni mot de passe, ni paiement.",
+        ), handler=window_call),
         pc_tool(
             "pc_3d_create", "PC : objet 3D dans Blender",
             "Construit un objet 3D imprimable dans Blender, montre son aperçu à l'utilisateur et l'enregistre en STL s'il "
