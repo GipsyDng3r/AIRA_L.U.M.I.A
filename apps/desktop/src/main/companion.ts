@@ -208,13 +208,16 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_search") return `Je cherche « ${String(args.query ?? "").slice(0, 80)} » sur ton PC`;
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
-  if (tool === "pc_launch") return `Je cherche l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_launch") return `J'ouvre l'application « ${String(args.app ?? "").slice(0, 80)} »`;
   if (tool === "pc_apps") return "Je regarde tes logiciels";
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
   if (tool === "pc_3d_create") return `Je modélise « ${String(args.name ?? "").slice(0, 80)} » dans Blender`;
   if (tool === "pc_3d_read") return "Je reprends mes objets 3D";
-  if (tool === "pc_3d_print") return `Je prépare l'impression de « ${String(args.name ?? "").slice(0, 80)} »`;
+  if (tool === "pc_3d_print") {
+    const piece = name || String(args.name ?? "").slice(0, 80);
+    return piece ? `Je prépare l'impression de « ${piece} »` : "Choisis la pièce à imprimer";
+  }
   return "J'attends ton accord";
 }
 

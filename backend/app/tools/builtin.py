@@ -520,7 +520,7 @@ PC_TOOLS: dict[str, ToolSpec] = {
         pc_tool(
             "pc_launch", "PC : lancement d'une application", "Lance une application installée sur le PC, par son nom.",
             schema(["app"], app=string("Nom dans le menu Démarrer, sans chemin ni argument : Bloc-notes, Spotify…", 120)),
-            "pc:lancer", "Applications du menu Démarrer seulement. Ton accord est demandé sur le PC à chaque fois.",
+            "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
         ),
         pc_tool(
             "pc_apps", "PC : logiciels installés",
@@ -562,12 +562,25 @@ PC_TOOLS: dict[str, ToolSpec] = {
         ),
         pc_tool(
             "pc_3d_print", "PC : préparation d'une impression 3D",
-            "Prépare l'impression d'un objet déjà fait, avec les profils OrcaSlicer de l'utilisateur, donne la durée et le "
-            "filament nécessaires, puis ouvre OrcaSlicer. L'utilisateur lance lui-même l'impression.",
-            schema(["name"], name=string("Nom de l'objet", 60),
+            "Règle une pièce dans OrcaSlicer, avec les profils de l'utilisateur et les réglages donnés ici, annonce la "
+            "durée et le filament, puis ouvre OrcaSlicer. Sert aux objets d'Aira et aux pièces de l'utilisateur (STL, 3MF, "
+            "OBJ) : sans name ni path, il choisit lui-même son fichier. L'utilisateur lance lui-même l'impression.",
+            schema([], name={"type": "string", "maxLength": 60, "description": "Objet d'Aira, ou pièce déjà préparée"},
+                   path={"type": "string", "maxLength": 1000,
+                         "description": "Fichier de l'utilisateur, seulement si pc_list ou pc_search a donné son chemin"},
                    filament={"type": "string", "maxLength": 120, "description": "Matière ou profil : PLA, PETG, TPU…"},
                    quality={"type": "string", "maxLength": 120, "description": "Profil de qualité, s'il est précisé"},
-                   printer={"type": "string", "maxLength": 120, "description": "Profil d'imprimante, si plusieurs"}),
+                   printer={"type": "string", "maxLength": 120, "description": "Profil d'imprimante, si plusieurs"},
+                   infill={"type": "integer", "minimum": 0, "maximum": 100, "description": "Remplissage, en %"},
+                   pattern={"type": "string", "description": "Motif du remplissage",
+                            "enum": ["cubic", "adaptivecubic", "gyroid", "grid", "honeycomb", "3dhoneycomb", "triangles",
+                                     "tri-hexagon", "rectilinear", "crosshatch", "concentric", "lightning"]},
+                   walls={"type": "integer", "minimum": 1, "maximum": 30, "description": "Contours (parois)"},
+                   top_layers={"type": "integer", "minimum": 0, "maximum": 50},
+                   bottom_layers={"type": "integer", "minimum": 0, "maximum": 50},
+                   layer_height={"type": "number", "minimum": 0.04, "maximum": 1, "description": "mm"},
+                   supports={"type": "boolean"},
+                   brim={"type": "number", "minimum": 0, "maximum": 50, "description": "Bordure en mm, 0 pour aucune"}),
             "pc:objets", "Ton accord est demandé sur le PC. L'impression ne démarre jamais seule.",
         ),
     ]

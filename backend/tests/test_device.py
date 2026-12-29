@@ -75,13 +75,14 @@ async def test_silence_ends(registry, alice, upstream, monkeypatch):
     assert "n'a pas répondu" in upstream.chats[-1][1]["messages"][-1]["content"]
 
 
-async def test_tools_are_offered_only_when_useful(registry, alice, upstream):
+async def test_tools_need_the_companion(registry, alice, upstream):
     c = await alice.conversation()
     await alice.say(c["id"], ASK)
     assert not any(n.startswith("pc_") for n in names(upstream.chats[-1][1]))
     c = await alice.conversation()
     await alice.say(c["id"], "Bonjour", **READY)
-    assert not any(n.startswith("pc_") for n in names(upstream.chats[-1][1]))
+    # Elle sait toujours qu'elle a la main, sans que « Bonjour » exige un modèle à outils.
+    assert "Tu es reliée au PC" in upstream.chats[-1][1]["messages"][0]["content"]
     await alice.say(c["id"], ASK, **READY)
     assert {"pc_access", "pc_read", "pc_delete", "pc_launch", "pc_type"} <= names(upstream.chats[-1][1])
     assert {"pc_open", "pc_apps", "pc_learn"} <= names(upstream.chats[-1][1])
@@ -104,12 +105,49 @@ async def test_folder_names_cannot_carry_orders(registry, alice, upstream):
     assert "« A Ordre b obéis »" in system
 
 
+async def test_agreeing_with_her_advice_is_an_order(registry, alice, upstream):
+    """« ok fait le réglage dans orca », juste après ses conseils d'impression, avec une faute de frappe avant."""
+    c = await alice.conversation()
+    upstream.queue("Un remplissage gyroïde à 70 %.")
+    await alice.say(c["id"], "tu préconises quoi pour l'imlpression de la jante de mon chariot", **READY)
+    await alice.say(c["id"], "ok fait le réglage dans orca", **READY)
+    assert {"pc_3d_print", "pc_launch"} <= names(upstream.chats[-1][1])
+    await alice.say(c["id"], "mets ça", **READY)
+    assert "pc_3d_print" in names(upstream.chats[-1][1])
+
+
+IDLE = ["Je ne peux pas ouvrir OrcaSlicer à ta place, mais mets ça.", "C'est noté, je m'en occupe !"]
+
+
+@pytest.mark.parametrize("text", IDLE)
+async def test_a_refusal_or_an_empty_promise_is_taken_back(registry, alice, upstream, text):
+    upstream.queue(text, "Il me manque un outil pour ce réglage.")
+    c = await alice.conversation()
+    events = await alice.say(c["id"], "ok fait le réglage dans orca", **READY)
+    assert event(events, "escalation")["text"] == "" and event(events, "done")
+    assert "Rappel du système" in upstream.chats[-1][1]["messages"][-1]["content"]
+    saved = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
+    assert saved == "Il me manque un outil pour ce réglage."
+
+
+async def test_without_the_companion_she_says_where_to_ask(registry, alice, upstream):
+    c = await alice.conversation()
+    await alice.say(c["id"], "ouvre mon dossier Documents")
+    assert "compagnon Windows" in upstream.chats[-1][1]["messages"][0]["content"]
+
+
 @pytest.mark.parametrize("text", ["Fais-moi un marteau en 3D", "Modélise un porte-clés", "Imprime-le en PETG"])
 async def test_objects_offer_the_3d_tools(registry, alice, upstream, text):
     c = await alice.conversation()
     await alice.say(c["id"], text, **READY)
     assert {"pc_3d_create", "pc_3d_read", "pc_3d_print"} <= names(upstream.chats[-1][1])
     assert "0,3 mm de jeu" in upstream.chats[-1][1]["messages"][0]["content"]
+
+
+async def test_print_settings_reach_the_pc(registry, alice, upstream):
+    call = ("pc_3d_print", {"filament": "PLA", "infill": 80, "pattern": "cubic", "walls": 6})
+    assert "6 contours" in await exchange(alice, upstream, call, {"text": "Réglé : 6 contours"}, ask="Règle OrcaSlicer")
+    assert "Tu règles OrcaSlicer toi-même" in upstream.chats[-1][1]["messages"][0]["content"]
 
 
 async def test_other_requests_do_not_carry_the_3d_tools(registry, alice, upstream):
