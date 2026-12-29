@@ -2,9 +2,9 @@
 import { app, dialog, shell, type BrowserWindow } from "electron";
 import { basename, join, sep } from "node:path";
 import type { Demand, Folder, JournalEntry, Note } from "../shared/types";
-import { checkFolder, list, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
+import { checkFolder, list, locate, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
 import { store, stored } from "./store";
-import { buildObject, checkDesign, measures, objectName, prepare, recall, saveObject, showInSlicer } from "./objects";
+import { buildObject, checkDesign, checkTuning, measures, namedPiece, prepare, PRINTABLE, recall, saveObject, showInSlicer, userPiece, type Piece } from "./objects";
 import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto } from "./windows";
 
 export interface DeviceAnswer {
@@ -103,6 +103,15 @@ export function removeFolder(name: string): void {
   store({ folders: stored().folders.filter((f) => f.name !== name) });
   host.changed({ folders: stored().folders as Folder[] });
   log("Dossier retiré", name);
+}
+
+/** L'utilisateur désigne sa pièce : ce choix ne donne accès qu'à ce fichier. */
+async function choosePiece(): Promise<Piece> {
+  const { filePaths } = await dialog.showOpenDialog(host.window(), {
+    title: "Choisis la pièce à préparer pour l'impression", buttonLabel: "Préparer cette pièce", properties: ["openFile"], filters: [{ name: "Pièces 3D", extensions: PRINTABLE }],
+  });
+  if (!filePaths[0]) throw new Refused("L'utilisateur n'a choisi aucune pièce.");
+  return userPiece(filePaths[0]);
 }
 
 /** Dossier de Documents où vont les objets 3D. Aira ne peut pas en choisir un autre. */
@@ -221,17 +230,20 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
     }
     if (tool === "pc_3d_print") {
       const word = (key: string) => (typeof args[key] === "string" ? args[key].slice(0, 120) : "");
-      return await prepare(objectName(args.name), { filament: word("filament"), quality: word("quality"), printer: word("printer") }, signal, async (p) => {
+      const tuning = checkTuning(args);
+      const piece = word("name") ? await namedPiece(word("name")) : typeof args.path === "string" && args.path ? userPiece((await locate(open(), field(args, "path"))).real) : await choosePiece();
+      open();
+      return await prepare(piece, { filament: word("filament"), quality: word("quality"), printer: word("printer") }, tuning, signal, async (p) => {
         open();
         const facts = `Durée estimée : ${p.time}. Il faudra ${p.grams} g de filament.`;
-        const detail = `${facts} Imprimante : ${p.machine}. Filament : ${p.filament}. Qualité : ${p.process}. OrcaSlicer s'ouvrira avec l'objet : c'est toi qui lances l'impression.`;
-        if (!(await ask({ kind: "print", path: objectName(args.name), detail }, signal))) throw new Refused("L'utilisateur a refusé.");
+        const detail = `${p.changes ? `Réglages pour cette pièce : ${p.changes}. ` : ""}${facts} Imprimante : ${p.machine}. Filament : ${p.filament}. Qualité : ${p.process}. OrcaSlicer s'ouvrira avec l'objet : c'est toi qui lances l'impression.`;
+        if (!(await ask({ kind: "print", path: piece.name, detail }, signal))) throw new Refused("L'utilisateur a refusé.");
         open();
         const folder = join(app.getPath("documents"), OBJECTS);
         const name = await p.save(folder);
         await showInSlicer(join(folder, `${name}.3mf`));
         log(label, `${OBJECTS}/${name}.3mf`);
-        return { text: `OrcaSlicer s'ouvre avec ${name}.3mf, réglé avec les profils « ${p.machine} », « ${p.filament} » et « ${p.process} ». ${facts} Le G-code est aussi dans Documents/${OBJECTS}. Rien n'est lancé : l'utilisateur vérifie l'aperçu, découpe et imprime lui-même depuis OrcaSlicer.` };
+        return { text: `OrcaSlicer s'ouvre avec ${name}.3mf, réglé avec les profils « ${p.machine} », « ${p.filament} » et « ${p.process} ». ${p.changes ? `Réglages appliqués à ce projet, sans changer les profils : ${p.changes}.${piece.file.toLowerCase().endsWith(".3mf") ? " Un réglage propre à un objet de ce projet garde la priorité." : ""} ` : ""}Nom à redonner pour changer un réglage : « ${piece.name} ». ${facts} Le G-code est aussi dans Documents/${OBJECTS}. Rien n'est lancé : l'utilisateur vérifie l'aperçu, découpe et imprime lui-même depuis OrcaSlicer.` };
       });
     }
     const trash = (path: string) => shell.trashItem(path);

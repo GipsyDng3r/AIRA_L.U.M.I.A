@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { isSensitive, Refused } from "./files";
 
 type Vec = [number, number, number];
@@ -198,6 +198,7 @@ export async function buildObject(design: Design, signal: AbortSignal): Promise<
     }
     const picture = `data:image/png;base64,${(await readFile(join(folder, "apercu.png"))).toString("base64")}`;
     await mkdir(shelf, { recursive: true });
+    seen.delete(design.name.toLowerCase());
     await copyFile(join(folder, "objet.stl"), kept(design.name, "stl"));
     await copyFile(join(folder, "objet.blend"), kept(design.name, "blend"));
     await writeFile(kept(design.name, "json"), JSON.stringify(design), "utf8");
@@ -272,10 +273,90 @@ export function pickProfiles(all: Profiles, wanted: { filament: string; quality:
   return { machine, filament, process: pick(wanted.quality ? suited : own.length ? own : suited, wanted.quality, "la qualité") };
 }
 
+/** Réglages changés pour cette seule impression : option d'OrcaSlicer et sa valeur. */
+export type Tuning = Record<string, string>;
+const PATTERNS: Record<string, string> = {
+  cubic: "cubique", adaptivecubic: "cubique adaptatif", gyroid: "gyroïde", grid: "grille", honeycomb: "nid d'abeille", "3dhoneycomb": "nid d'abeille 3D",
+  triangles: "triangles", "tri-hexagon": "tri-hexagone", rectilinear: "rectiligne", crosshatch: "hachures croisées", concentric: "concentrique", lightning: "éclair",
+};
+
+/** Seuls ces réglages passent, avec des valeurs contrôlées : le reste vient toujours des profils de l'utilisateur. */
+export function checkTuning(args: Record<string, unknown>): Tuning {
+  const tuning: Tuning = {};
+  const num = (key: string, min: number, max: number, whole: boolean, use: (n: number) => void) => {
+    const value = args[key];
+    if (value === undefined || value === null) return;
+    if (typeof value !== "number" || !(value >= min && value <= max) || (whole && !Number.isInteger(value))) throw new Refused(`${key} doit être un nombre${whole ? " entier" : ""} entre ${min} et ${max}.`);
+    use(value);
+  };
+  num("infill", 0, 100, true, (n) => (tuning.sparse_infill_density = `${n}%`));
+  if (args.pattern !== undefined && args.pattern !== null) {
+    if (typeof args.pattern !== "string" || !Object.hasOwn(PATTERNS, args.pattern)) throw new Refused(`pattern vaut ${Object.keys(PATTERNS).join(", ")}.`);
+    tuning.sparse_infill_pattern = args.pattern;
+  }
+  num("walls", 1, 30, true, (n) => (tuning.wall_loops = String(n)));
+  num("top_layers", 0, 50, true, (n) => (tuning.top_shell_layers = String(n)));
+  num("bottom_layers", 0, 50, true, (n) => (tuning.bottom_shell_layers = String(n)));
+  num("layer_height", 0.04, 1, false, (n) => (tuning.layer_height = String(n)));
+  if (args.supports !== undefined && args.supports !== null) {
+    if (typeof args.supports !== "boolean") throw new Refused("supports vaut true ou false.");
+    tuning.enable_support = args.supports ? "1" : "0";
+  }
+  num("brim", 0, 50, false, (n) => {
+    tuning.brim_type = n ? "outer_only" : "no_brim";
+    if (n) tuning.brim_width = String(n);
+  });
+  return tuning;
+}
+
+/** Les réglages changés, tels que le G-code les donne : ce qui est annoncé est ce qui sera imprimé. */
+export function applied(tuning: Tuning, gcode: string): string {
+  const real = (key: string) => new RegExp(`^; ${key} = (.*?)\\r?$`, "m").exec(gcode)?.[1] ?? "?";
+  const say: Record<string, (v: string) => string> = {
+    sparse_infill_density: (v) => `remplissage ${v.replace("%", " %")}`, sparse_infill_pattern: (v) => `motif ${PATTERNS[v] ?? v}`,
+    wall_loops: (v) => `${v} contour${v === "1" ? "" : "s"}`, top_shell_layers: (v) => `couches du dessus : ${v}`, bottom_shell_layers: (v) => `couches du dessous : ${v}`,
+    layer_height: (v) => `couches de ${v.replace(".", ",")} mm`, enable_support: (v) => (v === "1" ? "avec supports" : "sans supports"),
+    brim_type: (v) => (v === "no_brim" ? "sans bordure" : `bordure de ${real("brim_width").replace(".", ",")} mm`),
+  };
+  return Object.keys(tuning).filter((k) => say[k]).map((k) => say[k]!(real(k))).join(", ");
+}
+
+/** Ce qu'on imprime : un objet d'Aira, ou un fichier de l'utilisateur. */
+export interface Piece {
+  name: string;
+  file: string;
+}
+/** Fichiers de l'utilisateur déjà préparés depuis le démarrage : « plutôt 100 % » ne redemande pas lequel. */
+const seen = new Map<string, Piece>();
+export const PRINTABLE = ["stl", "3mf", "obj"];
+
+export function userPiece(file: string): Piece {
+  if (!PRINTABLE.includes(extname(file).slice(1).toLowerCase())) throw new Refused("Aira prépare les fichiers STL, 3MF et OBJ. Un modèle SolidWorks ou STEP doit d'abord être exporté en STL.");
+  let name = "Pièce";
+  try {
+    name = objectName(basename(file, extname(file)));
+  } catch {
+    // Un nom imprononçable n'empêche pas d'imprimer.
+  }
+  const piece = { name, file };
+  seen.set(name.toLowerCase(), piece);
+  return piece;
+}
+export async function namedPiece(wanted: string): Promise<Piece> {
+  const name = objectName(wanted);
+  const known = seen.get(name.toLowerCase());
+  if (known) return known;
+  const file = kept(name, "stl");
+  if (await exists(file)) return { name, file };
+  throw new Refused(`Aira n'a pas fait d'objet nommé « ${name} ». Si c'est une pièce de l'utilisateur, rappelle pc_3d_print avec les mêmes réglages mais sans name ni path : il choisira le fichier. ${await recall("")}`);
+}
+
 export interface Prepared {
   machine: string;
   filament: string;
   process: string;
+  /** Réglages changés, en clair. Vide si aucun. */
+  changes: string;
   time: string;
   grams: string;
   /** Range le projet et le G-code, et renvoie le nom choisi. */
@@ -283,18 +364,23 @@ export interface Prepared {
 }
 
 /** Découpe l'objet en couches avec les profils choisis, puis confie le résultat à `use`, avant que tout soit effacé. */
-export async function prepare<T>(name: string, wanted: { filament: string; quality: string; printer: string }, signal: AbortSignal, use: (p: Prepared) => Promise<T>): Promise<T> {
-  const stl = kept(name, "stl");
-  if (!(await exists(stl))) throw new Refused(`Aucun objet ne s'appelle « ${name} ». ${await recall("")}`);
+export async function prepare<T>({ name, file: source }: Piece, wanted: { filament: string; quality: string; printer: string }, tuning: Tuning, signal: AbortSignal, use: (p: Prepared) => Promise<T>): Promise<T> {
   const slicer = await findSlicer();
   const { root, found } = await profiles();
   const chosen = pickProfiles(found, wanted);
   const file = (kind: keyof Profiles) => join(root, kind, `${chosen[kind]}.json`);
   if ([chosen.machine, chosen.process, chosen.filament].some((n) => n.includes(";"))) throw new Refused("Un profil contient un point-virgule dans son nom : OrcaSlicer ne peut pas l'ouvrir ainsi.");
   return await inScratch(async (folder) => {
-    const model = join(folder, "objet.stl");
-    await copyFile(stl, model);
-    const settings = ["--datadir", orcaData(), "--load-settings", `${file("machine")};${file("process")}`, "--load-filaments", file("filament"), "--arrange", "1", "--outputdir", folder];
+    const end = extname(source).toLowerCase();
+    const model = join(folder, `objet${end}`);
+    await copyFile(source, model).catch(() => {
+      throw new Refused(`Le fichier de « ${name} » n'est plus lisible.`);
+    });
+    const settings = ["--datadir", orcaData(), "--load-settings", `${file("machine")};${file("process")}`, "--load-filaments", file("filament"),
+      // OrcaSlicer les applique par-dessus les profils, dans le projet seulement : aucun fichier de profil n'est écrit.
+      ...Object.entries(tuning).map(([key, value]) => `--${key.replaceAll("_", "-")}=${value}`),
+      // Un projet garde la disposition choisie par l'utilisateur.
+      ...(end === ".3mf" ? [] : ["--arrange", "1"]), "--outputdir", folder];
     const sliced = await run(slicer, [...settings, "--slice", "0", "--export-3mf", "decoupe.3mf", model], 240_000, signal);
     const gcode = join(folder, "plate_1.gcode");
     if (sliced.code !== 0 || !(await exists(gcode))) {
@@ -302,11 +388,13 @@ export async function prepare<T>(name: string, wanted: { filament: string; quali
       console.error("OrcaSlicer :", sliced.code, sliced.output);
       throw new Refused(`OrcaSlicer n'a pas pu préparer l'impression. ${why ? `Il répond : ${why.slice(0, 300)}` : "Vérifie que l'objet tient sur le plateau."}`);
     }
+    if (await exists(join(folder, "plate_2.gcode"))) throw new Refused("Ce projet a plusieurs plateaux. L'utilisateur doit enregistrer la pièce voulue dans un fichier à part, en STL.");
     const project = await run(slicer, [...settings, "--export-3mf", "projet.3mf", model], 120_000, signal);
     if (project.code !== 0) throw new Refused("OrcaSlicer n'a pas pu écrire le projet.");
     const text = await readFile(gcode, "latin1");
     return await use({
       ...chosen,
+      changes: applied(tuning, text),
       time: /estimated printing time \(normal mode\) = (.+)/.exec(text)?.[1]?.trim() ?? "inconnue",
       grams: /total filament used \[g\] = ([\d.]+)/.exec(text)?.[1]?.replace(".", ",") ?? "?",
       save: (target) => saveNew([[join(folder, "projet.3mf"), ".3mf"], [gcode, ".gcode"]], target, name),

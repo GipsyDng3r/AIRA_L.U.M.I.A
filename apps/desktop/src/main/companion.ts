@@ -214,7 +214,10 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
   if (tool === "pc_3d_create") return `Je modélise « ${String(args.name ?? "").slice(0, 80)} » dans Blender`;
   if (tool === "pc_3d_read") return "Je reprends mes objets 3D";
-  if (tool === "pc_3d_print") return `Je prépare l'impression de « ${String(args.name ?? "").slice(0, 80)} »`;
+  if (tool === "pc_3d_print") {
+    const piece = name || String(args.name ?? "").slice(0, 80);
+    return piece ? `Je prépare l'impression de « ${piece} »` : "Choisis la pièce à imprimer";
+  }
   return "J'attends ton accord";
 }
 
