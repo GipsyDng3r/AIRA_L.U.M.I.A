@@ -607,28 +607,31 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
 }, 280_000);
 
 it("change de tenue avec la météo", async () => {
-  /** Rouge moyen d'un carré à la hanche : pull blanc, robe noire ou paréo bleu. */
-  const hip = async (name: string) => {
+  /** Rouge moyen d'un carré, à la hanche ou là où se dresse la planche de surf : robe noire, imperméable gris, pull et planche blancs. */
+  const red = async (name: string, x = 0.585, y = 0.505) => {
     const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
-    return avatar.evaluate(async (src) => {
+    return avatar.evaluate(async ([src, x, y]) => {
       const img = new Image();
       img.src = src;
       await img.decode();
       const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
       pen.drawImage(img, 0, 0);
-      const { data } = pen.getImageData(img.width * 0.585, img.height * 0.505, 12, 12);
+      const { data } = pen.getImageData(img.width * x, img.height * y, 12, 12);
       return data.reduce((sum, v, i) => (i % 4 === 0 ? sum + v : sum), 0) / 144;
-    }, `data:image/png;base64,${png.toString("base64")}`);
+    }, [`data:image/png;base64,${png.toString("base64")}`, x, y] as const);
   };
   await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
-  await expect.poll(() => hip("tenue-robe"), { timeout: 6000 }).toBeLessThan(75);
+  await expect.poll(() => red("tenue-robe"), { timeout: 6000 }).toBeLessThan(75);
   await chat.getByLabel("Ma ville").fill("Toulouse");
   await chat.getByLabel("Ma ville").press("Enter");
   await chat.getByText("Toulouse, France : 8 °C").waitFor();
-  await expect.poll(() => hip("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(165);
-  await chat.getByLabel("Tenue d'Aira").selectOption("Plage");
-  await expect.poll(() => hip("tenue-plage"), { timeout: 6000 }).toBeLessThan(150);
-  expect(await hip("tenue-plage")).toBeGreaterThan(80);
+  await expect.poll(() => red("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(95);
+  expect(await red("tenue-pluie")).toBeLessThan(155);
+  await chat.getByLabel("Tenue d'Aira").selectOption("Pull et jupe");
+  await expect.poll(() => red("tenue-pull"), { timeout: 6000 }).toBeGreaterThan(165);
+  await chat.getByLabel("Tenue d'Aira").selectOption("Surf");
+  await expect.poll(() => red("tenue-surf"), { timeout: 6000 }).toBeLessThan(95);
+  expect(await red("tenue-surf", 0.762, 0.495)).toBeGreaterThan(200);
   await chat.getByLabel("Tenue d'Aira").selectOption("Selon la météo");
 }, 30_000);
 

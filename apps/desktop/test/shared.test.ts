@@ -120,6 +120,8 @@ describe("afterCall", () => {
 describe("outfitFor", () => {
   it("suit le temps", () => {
     const at = (code: number, is_day = true) => outfitFor({ place: "", code, temperature: 10, is_day });
-    expect([at(0), at(2), at(3), at(45), at(61), at(73), at(95), at(0, false)]).toEqual(["soleil", "soleil", "grise", "grise", "pluie", "pluie", "pluie", "grise"]);
+    expect([at(0), at(2), at(3), at(45), at(0, false)]).toEqual(["soleil", "soleil", "pull", "pull", "pull"]);
+    expect([at(51), at(61), at(80), at(95)]).toEqual(["pluie", "pluie", "pluie", "pluie"]);
+    expect([at(73), at(86)]).toEqual(["pull", "pull"]);
   });
 });

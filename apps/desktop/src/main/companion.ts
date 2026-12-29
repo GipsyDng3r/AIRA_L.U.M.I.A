@@ -336,10 +336,9 @@ export async function dress(): Promise<void> {
     host.avatar({ type: "outfit", outfit: outfitFor(now) });
     update({ weather: `${now.place} : ${Math.round(now.temperature)} °C` });
   } catch (e) {
-    if (!city) {
-      host.avatar({ type: "outfit", outfit: "grise" });
-      update({ weather: "" });
-    } else update({ weather: e instanceof ApiError && e.status === 404 ? "Météo introuvable : vérifie le nom de la ville, et que ton serveur est à jour." : "La météo ne répond pas pour le moment." });
+    if (state.settings.outfit !== "auto" || state.settings.city !== city) return;
+    host.avatar({ type: "outfit", outfit: "robe" });
+    update({ weather: !city ? "" : e instanceof ApiError && e.status === 404 ? "Météo introuvable : vérifie le nom de la ville, et que ton serveur est à jour." : "La météo ne répond pas pour le moment." });
   }
 }
 

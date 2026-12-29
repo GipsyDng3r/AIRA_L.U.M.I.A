@@ -80,7 +80,7 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 
 ## Tenue
 
-Par défaut, sa tenue suit la météo : plage par ciel dégagé en journée, pull et bottes s'il pleut ou s'il neige, robe noire le reste du temps. La ville se règle dans les paramètres ; sans elle, celle du compte est prise. Il faut Aira Server 0.5.0 ou plus récent. Une tenue peut aussi être imposée.
+Par défaut, sa tenue suit la météo : combinaison de surf par ciel dégagé en journée, imperméable s'il pleut ou s'il y a de l'orage, pull et jupe par temps gris, sous la neige ou la nuit, et robe noire quand la météo est inconnue. La ville se règle dans les paramètres ; sans elle, celle du compte est prise. Il faut Aira Server 0.5.0 ou plus récent. Une tenue peut aussi être imposée.
 
 ## Sécurité
 
@@ -109,4 +109,4 @@ npm test            # découpage de la parole, flux, bouche
 npm run test:app    # parcours complet dans l'application, contre un faux serveur
 ```
 
-Le workflow « Compagnon Windows » fait la même chose, installe le résultat sur un vrai Windows et déroule le parcours. Son détourage est produit par `infrastructure/illustrations/detourage.py`.
+Le workflow « Compagnon Windows » fait la même chose, installe le résultat sur un vrai Windows et déroule le parcours. Ses ailes et ses tenues sont découpées par `detourage.py` et `decoupe.py`, dans `infrastructure/illustrations`.
