@@ -1,10 +1,11 @@
-"""Extraction de texte, entièrement locale. Aucun fichier d'origine n'est conservé après extraction."""
+"""Extraction de texte, entièrement locale. Le fichier d'origine n'est pas conservé, seuls ses tableaux (tables.py)."""
 
 import csv
 import io
 import re
 import zipfile
 from dataclasses import dataclass
+from itertools import islice
 
 from app.core.errors import OriaError
 
@@ -52,6 +53,16 @@ def _decode(data: bytes) -> str:
         except UnicodeDecodeError:
             continue
     return data.decode("latin-1")
+
+
+def separator(content: str) -> str:
+    """Séparateur d'un CSV : celui qui découpe le plus de lignes de la même façon. « 1 234,50 ; 12,5 » trompe csv.Sniffer."""
+
+    def regular(sep: str) -> int:
+        lines = [len(r) for r in islice(csv.reader(io.StringIO(content), delimiter=sep), 50) if r]
+        return max((lines.count(n) for n in set(lines) if n > 1), default=0)
+
+    return max(";\t|,", key=regular)  # à égalité, le premier de la liste
 
 
 def _check_zip(data: bytes) -> None:
@@ -152,11 +163,7 @@ def extract(name: str, data: bytes) -> tuple[str, list[Section]]:
             sections = _xlsx(data)
         elif kind == "csv":
             content = _decode(data)
-            try:
-                dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(content[:4096], ",;\t|")
-            except csv.Error:
-                dialect = csv.excel
-            sections = _table([list(r) for r in csv.reader(io.StringIO(content), dialect)], "tableau")
+            sections = _table([list(r) for r in csv.reader(io.StringIO(content), delimiter=separator(content))], "tableau")
         elif kind == "image":
             check_image(name, data)
             return kind, []

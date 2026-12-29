@@ -70,6 +70,7 @@ class GeminiProvider(Provider):
                 parts: list[dict[str, Any]] = [
                     {"functionResponse": {"name": m.tool_name, "response": {"result": m.content}}}
                 ]
+                parts += [{"inlineData": {"mimeType": i.mime, "data": i.data_b64}} for i in m.images]
             else:
                 role = "model" if m.role == "assistant" else "user"
                 parts = [{"inlineData": {"mimeType": i.mime, "data": i.data_b64}} for i in m.images]

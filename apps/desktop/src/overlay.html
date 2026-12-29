@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+    <title>Aira travaille</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; font: 600 14px/1 "Segoe UI", system-ui, sans-serif }
+      [hidden] { display: none !important }
+      /* Quatre bandes plutôt qu'un cadre entier : seules les zones visibles sont redessinées. */
+      #bords { position: fixed; inset: 0; animation: souffle 2.6s ease-in-out infinite alternate }
+      #bords i { position: absolute; overflow: hidden }
+      #bords i::before { content: ""; position: absolute; animation: file 7s linear infinite }
+      .haut, .bas { left: 0; right: 0; height: 34px } .gauche, .droite { top: 0; bottom: 0; width: 34px }
+      .haut { top: 0; mask: linear-gradient(#000, transparent) } .bas { bottom: 0; mask: linear-gradient(transparent, #000) }
+      .gauche { left: 0; mask: linear-gradient(90deg, #000, transparent) } .droite { right: 0; mask: linear-gradient(270deg, #000, transparent) }
+      .haut::before, .bas::before { inset: 0 -100% 0 0; background: repeating-linear-gradient(90deg, #4da0ff 0, #b14fff 16.66%, #f36be8 33.33%, #4da0ff 50%); --vers: translateX(-50%) }
+      .gauche::before, .droite::before { inset: 0 0 -100% 0; background: repeating-linear-gradient(180deg, #4da0ff 0, #b14fff 16.66%, #f36be8 33.33%, #4da0ff 50%); --vers: translateY(-50%) }
+      .bas::before, .gauche::before { animation-direction: reverse !important }
+      #bords b { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 7px 3px #c9a4ff; opacity: 0; animation: eclat 2.4s ease-in-out infinite }
+      @keyframes file { to { transform: var(--vers) } }
+      @keyframes souffle { from { opacity: .62 } to { opacity: 1 } }
+      @keyframes eclat { 45% { opacity: 0; transform: scale(.3) } 60% { opacity: 1; transform: scale(1) } 75% { opacity: 0; transform: scale(.3) } }
+      #bandeau { position: fixed; inset: 6px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 18px; border-radius: 22px; background: #12122af2; color: #f1f0fb; border: 1px solid #b093ff; box-sizing: border-box }
+      #bandeau span { display: flex; align-items: center; gap: 9px }
+      #bandeau span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: linear-gradient(120deg, #4da0ff, #f36be8); animation: souffle .8s ease-in-out infinite alternate }
+      button { font: inherit; height: 32px; padding: 0 16px; border: 0; border-radius: 16px; background: #f1f0fb; color: #1b1740; cursor: pointer }
+      button:hover { background: #fff } button:active { background: #d9d3f5 }
+      @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important } }
+    </style>
+  </head>
+  <body>
+    <div id="bords" hidden aria-hidden="true"><i class="haut"></i><i class="bas"></i><i class="gauche"></i><i class="droite"></i></div>
+    <div id="bandeau" hidden role="status"><span>Aira travaille</span><button>Arrêter</button></div>
+    <script type="module" src="./overlay.ts"></script>
+  </body>
+</html>

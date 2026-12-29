@@ -8,6 +8,7 @@ import re
 import smtplib
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
@@ -15,16 +16,20 @@ from textwrap import shorten
 from typing import Any
 
 import httpx
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.errors import OriaError
 from app.database.session import session_maker
+from app.documents import tables
 from app.documents.render import clean_name, render
 from app.documents.service import read_document, search_documents
 from app.memory.service import search_memories
+from app.models import Document
 from app.providers.registry import http_client
+from app.services import google
 from app.tools.base import Risk, ToolContext, ToolSpec
-from app.tools.device import device_call
+from app.tools.device import device_call, window_call
 from app.tools.home import ACTIONS, COLORS, KINDS, READINGS, home_act, home_camera, home_status, home_unavailable
 from app.tools.net import safe_get
 from app.tools.weather import weather
@@ -105,6 +110,18 @@ async def web_search(ctx: ToolContext, a: dict[str, Any]) -> str:
     return summary + "\n\n".join(f"[{i}] {r['title']}\n{r['url']}\n{r['excerpt']}" for i, r in enumerate(results, 1))
 
 
+async def mail_search(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await google.search_mail(ctx.user_id, a["query"], a.get("limit", 8))
+
+
+async def mail_read(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await google.read_mail(ctx.user_id, a["id"])
+
+
+async def agenda_list(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await google.read_agenda(ctx.user_id, a["start"], a["end"], a.get("query", ""))
+
+
 class _Text(HTMLParser):
     SKIP = {"script", "style", "noscript", "svg", "nav", "footer", "form"}
 
@@ -126,6 +143,12 @@ class _Text(HTMLParser):
             self.parts.append(data)
 
 
+def html_text(html: str) -> str:
+    parser = _Text()
+    parser.feed(html)
+    return re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*\n\s*", "\n\n", "".join(parser.parts))).strip()
+
+
 async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
     url, ctype, body = await safe_get(a["url"])
     if "pdf" in ctype:
@@ -138,9 +161,7 @@ async def web_fetch(ctx: ToolContext, a: dict[str, Any]) -> str:
     else:
         text = body.decode("utf-8", "replace")
         if "html" in ctype or "<html" in text[:500].lower():
-            parser = _Text()
-            parser.feed(text)
-            text = "".join(parser.parts)
+            text = html_text(text)
     ctx.sources.append(a["url"])
     text = re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*\n\s*", "\n\n", text)).strip()
     return f"Source : {url}\n\n{text}"
@@ -156,7 +177,9 @@ def fetch_risk(ctx: ToolContext, a: dict[str, Any]) -> Risk:
 
 async def documents_search(ctx: ToolContext, a: dict[str, Any]) -> str:
     async with session_maker()() as db:
-        hits = await search_documents(db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8)
+        hits = await search_documents(
+            db, ctx.user_id, a["query"], privacy=ctx.privacy, project_id=ctx.project_id, limit=8, elsewhere=True
+        )
         await db.commit()
     return (
         "\n\n".join(
@@ -173,12 +196,16 @@ async def document_read(ctx: ToolContext, a: dict[str, Any]) -> str:
     except ValueError as exc:
         raise OriaError("Identifiant de document invalide.") from exc
     async with session_maker()() as db:
-        from app.documents.service import get_document
+        from app.documents.service import get_document, reserved
         from app.privacy.policy import rules
 
         doc = await get_document(db, ctx.user_id, doc_id)
         if doc.local_only and rules(ctx.privacy).external_models:
             raise OriaError("Ce document est réservé au mode 100 % local.")
+        if rules(ctx.privacy).external_models and await db.scalar(
+            select(Document.id).where(Document.id == doc_id, reserved())
+        ):
+            raise OriaError("Ce document contient des données réservées à sa conversation.")
         parts = await read_document(db, ctx.user_id, doc_id, a.get("offset", 0), 10)
     return "\n\n".join(f"[{p.position}] {p.content}" for p in parts) or "Fin du document."
 
@@ -221,6 +248,10 @@ def evaluate(expression: str) -> float:
         return walk(ast.parse(expression, mode="eval"))
     except (SyntaxError, ZeroDivisionError, OverflowError, RecursionError) as exc:
         raise OriaError("Calcul impossible.") from exc
+
+
+async def data_query(ctx: ToolContext, a: dict[str, Any]) -> str:
+    return await tables.query(a["sql"], ctx.tables)
 
 
 async def calculator(_: ToolContext, a: dict[str, Any]) -> str:
@@ -555,6 +586,30 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:saisir",
             "Jamais dans un terminal ni un champ de mot de passe. Ton accord est demandé sur le PC à chaque fois.",
         ),
+        replace(pc_tool(
+            "pc_look", "PC : lecture d'une fenêtre",
+            "Prend la main sur une application ouverte et lit ce que montre sa fenêtre : éléments numérotés et valeurs.",
+            schema([], window=string("Mot du titre ou nom de l'application. À omettre si elle est déjà en main", 200),
+                   picture={"type": "boolean", "description": "true pour recevoir aussi l'image si le texte ne suffit pas"}),
+            "pc:controler", "Une fenêtre à la fois. Navigateurs, terminaux et coffres de mots de passe restent fermés.",
+        ), handler=window_call),
+        replace(pc_tool(
+            "pc_act", "PC : geste dans une fenêtre",
+            "Fait un seul geste dans la fenêtre lue par pc_look, puis rend ce qu'elle montre ensuite.",
+            schema(["gesture"],
+                   gesture={"type": "string", "enum": ["click", "fill", "choose", "scroll"], "description":
+                            "click : cliquer. fill : remplacer la valeur d'un champ ou d'un curseur par text. choose : "
+                            "ouvrir une liste ou un menu et y prendre l'entrée nommée text. scroll : faire défiler"},
+                   item={"type": "integer", "minimum": 0, "description": "Numéro de l'élément, d'après la dernière lecture"},
+                   x={"type": "integer", "minimum": 0, "description": "Sans numéro : position dans l'image, en pixels"},
+                   y={"type": "integer", "minimum": 0},
+                   text=string("Valeur ou nom exact de l'entrée", 2000),
+                   direction={"type": "string", "enum": ["up", "down"]},
+                   change={"type": "string", "maxLength": 300, "description":
+                           "Ce que ce geste modifie, en une phrase pour l'utilisateur. Vide s'il ne fait que naviguer"},
+                   picture={"type": "boolean", "description": "true pour recevoir aussi l'image ensuite"}),
+            "pc:controler", "Changer un réglage demande ton accord. Ni mot de passe, ni paiement.",
+        ), handler=window_call),
         pc_tool(
             "pc_3d_create", "PC : objet 3D dans Blender",
             "Construit un objet 3D imprimable dans Blender, montre son aperçu à l'utilisateur et l'enregistre en STL s'il "
@@ -646,6 +701,10 @@ HOME_TOOLS: dict[str, ToolSpec] = {
     ]
 }
 
+GOOGLE_RULE = (
+    "Lecture seule, dans tes conversations. Le contenu ne va qu'à Gemini, directement chez Google. Aira ne peut ni envoyer, "
+    "ni supprimer, ni modifier."
+)
 BUILTIN: dict[str, ToolSpec] = {
     t.name: t
     for t in [
@@ -691,6 +750,15 @@ BUILTIN: dict[str, ToolSpec] = {
             "calculator", "Calculatrice", "Évalue une expression arithmétique (+ - * / // % **).",
             schema(["expression"], expression=string("Expression", 300)), [], "low", calculator,
             untrusted_output=False, agents=EVERYONE,
+        ),
+        ToolSpec(
+            "data_query", "Calcul sur des données", "Exécute une requête SQL SQLite de lecture sur les tableaux de la "
+            "conversation, ou sans tableau pour une simulation. En plus de SQLite : median(x), stddev(x), quantile(x, 0.9), "
+            "corr(x, y), pow, sqrt, exp, ln, growth(départ, pourcentage, périodes), loan_payment(capital, taux_annuel_en_%, "
+            "mois), rand_uniform(min, max), rand_normal(moyenne, écart_type). 200 lignes au plus.",
+            schema(["sql"], sql=string("Une seule requête SELECT ou WITH … SELECT", 8000)), [], "low", data_query,
+            "Calcul fait sur ton serveur, en lecture seule. Le résultat est envoyé au modèle.",
+            agents=frozenset({"assistant"}),
         ),
         ToolSpec(
             "workspace_list", "Liste des fichiers", "Liste les fichiers de la mission.", schema([]),
@@ -781,6 +849,30 @@ BUILTIN: dict[str, ToolSpec] = {
                    subject=string("Objet", 200), body=string("Message", 20000)),
             ["email:envoyer"], "high", email_send, "Validation obligatoire.", True, False,
             frozenset({DEV, ANALYST}), smtp_unavailable,
+        ),
+        ToolSpec(
+            "mail_search", "Mails : recherche",
+            "Cherche dans la boîte Gmail de l'utilisateur et renvoie expéditeur, objet, date et début de chaque mail, du "
+            "plus récent au plus ancien.",
+            schema(["query"],
+                   query={"type": "string", "maxLength": 300, "description":
+                          "Syntaxe de recherche Gmail : is:unread, from:nom, subject:mot, after:2026/12/01, in:inbox, "
+                          "has:attachment. Vide : les derniers mails"},
+                   limit={"type": "integer", "minimum": 1, "maximum": 15}),
+            ["mails:lire"], "low", mail_search, GOOGLE_RULE, True, True, frozenset({"assistant"}),
+        ),
+        ToolSpec(
+            "mail_read", "Mails : lecture", "Lit un mail en entier, à partir de l'id donné par mail_search.",
+            schema(["id"], id={"type": "string", "pattern": "^[0-9a-zA-Z_-]{4,64}$"}),
+            ["mails:lire"], "low", mail_read, GOOGLE_RULE, True, True, frozenset({"assistant"}),
+        ),
+        ToolSpec(
+            "agenda_list", "Agenda : lecture",
+            "Liste les évènements de Google Agenda entre deux jours inclus, tous agendas affichés.",
+            schema(["start", "end"], start=string("Premier jour, AAAA-MM-JJ", 10),
+                   end=string("Dernier jour, AAAA-MM-JJ", 10),
+                   query=string("Mot à chercher, facultatif", 100)),
+            ["agenda:lire"], "low", agenda_list, GOOGLE_RULE, True, True, frozenset({"assistant"}),
         ),
         *PC_TOOLS.values(),
         *HOME_TOOLS.values(),

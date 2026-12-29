@@ -103,6 +103,8 @@ class DeviceIn(In):
     """Compagnon Windows prêt à ouvrir des fichiers. Seul le nom des dossiers autorisés est donné, pas leur emplacement."""
 
     folders: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=50)
+    # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application.
+    features: list[Literal["control"]] = Field(default_factory=list, max_length=10)
 
 
 class DeviceAnswerIn(In):
@@ -159,6 +161,11 @@ class ModelPatch(In):
 
 class CredentialIn(In):
     value: str = Field(min_length=8, max_length=500)
+
+
+class GoogleProjectIn(In):
+    client_id: str = Field(pattern=r"^\s*[\w.-]{8,200}\.apps\.googleusercontent\.com\s*$")
+    client_secret: str = Field(min_length=8, max_length=300)
 
 
 class MemoryIn(In):

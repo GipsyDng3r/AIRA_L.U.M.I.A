@@ -24,6 +24,16 @@ Dès qu'une réponse utilise ce qu'Aira voit ou lit sur le PC, et pour la suite 
 
 Le contrôle est refait juste avant l'envoi, dans `backend/app/privacy/policy.py`.
 
+## Mails et agenda
+
+Tu peux relier Gmail et Google Agenda, en lecture seule ([étapes](GOOGLE.md)). Leur contenu ne va qu'à Gemini, directement chez Google, avec une clé Google Gemini ajoutée dans *Modèles IA*. Ton serveur ne garde pas les mails : seuls restent la réponse d'Aira et l'accès, chiffré. OpenRouter ne convient pas, même pour un modèle Gemini. Sans clé ou en cas de panne, Aira s'arrête. Toute la conversation suit la règle, résumés compris ; aucun souvenir n'en est tiré, et les missions n'en reçoivent rien.
+
+Un mail est écrit par quelqu'un d'autre. Dès qu'Aira en lit un, elle perd jusqu'à la fin de sa réponse les outils du PC, de la maison et du Web. Ensuite, dans cette conversation, elle n'agit sur le PC que si ton message le demande, et sur la maison qu'après un oui.
+
+## Tableaux
+
+Un fichier CSV ou Excel joint à une conversation est aussi gardé en tableau sur ton serveur, pour y faire des calculs. Il est effacé avec la conversation ou le document. Un tableau lu sur le PC ne l'est que le temps de la réponse. Les calculs se font sur le serveur, dans un programme isolé qui ne peut que lire ces tableaux ; leur description, leurs premières lignes et les résultats partent au fournisseur d'IA avec la question.
+
 ## Fournisseurs vérifiés le 29 décembre 2026
 
 Lecture des documents publics, sans avis juridique. Un cas incertain est écarté.

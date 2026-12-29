@@ -1,7 +1,7 @@
 /** Ce que les fenêtres voient de l'application. Les jetons de session n'en font jamais partie. */
 export type Mood = "calme" | "pense" | "joie" | "desolee";
 /** Sa tenue suit le temps qu'il fait. */
-export type Outfit = "grise" | "soleil" | "pluie";
+export type Outfit = "robe" | "soleil" | "pull" | "pluie";
 export type Phase = "loading" | "server" | "offline" | "signed-out" | "ready";
 export type MissionStatus =
   | "queued" | "running" | "awaiting_plan" | "awaiting_approval" | "paused" | "completed" | "failed" | "cancelled";
@@ -93,7 +93,7 @@ export interface Note {
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete" | "type" | "share" | "learn" | "object" | "print";
+  kind: "access" | "write" | "move" | "delete" | "type" | "change" | "share" | "learn" | "object" | "print";
   path: string;
   to?: string;
   before?: string;
@@ -155,6 +155,7 @@ export type AvatarEvent =
   | { type: "hush" }
   /** `text` : petite phrase affichée, sans être dite. */
   | { type: "wave"; text?: string }
+  | { type: "dance" }
   | { type: "spin"; on: boolean }
   | { type: "alert"; on: boolean }
   | { type: "dock"; side: Side | null; out: boolean }

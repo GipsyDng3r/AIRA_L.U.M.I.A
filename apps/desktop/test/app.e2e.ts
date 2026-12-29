@@ -517,29 +517,121 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
   }
 }, 240_000);
 
+it.runIf(process.platform === "win32")("prend la main dans une application, avec les bords allumés, et la rend", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "aira-main-"));
+  const [exe, result] = [join(folder, "essai-aira.exe"), join(folder, "resultat.txt")];
+  const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", command], { timeout: 60_000 }).toString();
+  ps(`Add-Type -Path '${join(process.cwd(), "test", "reglages.cs")}' -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly '${exe}'; Start-Process '${exe}' -ArgumentList '"${result}"'`);
+  const card = chat.getByRole("alertdialog");
+  const answers = server.device.answers;
+  const saved = () => (existsSync(result) ? readFileSync(result, "utf8") : "");
+  const overlays = async () => (await windows()).filter((w) => w.url.includes("overlay") && w.visible).length;
+  /** Une seule réponse d'Aira, plusieurs gestes : elle garde la main de l'un à l'autre. */
+  const step = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
+    const from = answers.length;
+    server.device.more([tool, args]);
+    if (click) {
+      await card.waitFor({ timeout: 30_000 });
+      await chat.screenshot({ path: join(shots, "changement.png"), omitBackground: true });
+      await card.getByRole("button", { name: click }).click();
+    }
+    await expect.poll(() => answers.length, { timeout: 40_000 }).toBe(from + 1);
+    const { text, error, data_b64 } = answers.at(-1)!;
+    const said = error ?? text!;
+    console.log(`${tool} ${JSON.stringify(args)}\n${said.slice(0, 900)}`);
+    return { said, picture: data_b64, item: (name: string) => Number(new RegExp(`\\[(\\d+)\\] [^\\n]*« ${name} »`).exec(said)?.[1] ?? 9999) };
+  };
+  try {
+    server.device.hold = true;
+    await chat.evaluate(() => void (window as unknown as Window).oria.call("send", "Vérifie le micro dans Essai Aira"));
+    let view = await step("pc_look", { window: "Essai Aira" });
+    expect(view.said).toContain("Rien à régler ici");
+    await expect.poll(overlays).toBe(2);
+    ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${join(process.cwd(), shots, "ecran-sans-effet.png")}')`);
+    view = await step("pc_act", { gesture: "click", item: view.item("Audio") });
+    expect(view.said).toContain("« Micro » = Entrée 1");
+    expect(view.said).not.toContain("secret-42");
+    expect(saved()).toBe("");
+
+    // Refusé, rien ne change ; accepté, si.
+    expect((await step("pc_act", { gesture: "click", item: view.item("Réduction du bruit"), change: "Active la réduction du bruit." }, "Refuser")).said).toContain("refusé");
+    expect(saved()).toBe("");
+    view = await step("pc_act", { gesture: "click", item: view.item("Réduction du bruit") }, "Autoriser");
+    expect(view.said).toMatch(/Réduction du bruit » \(activé\)/);
+    view = await step("pc_act", { gesture: "choose", item: view.item("Micro"), text: "Casque" }, "Autoriser");
+    expect(view.said).toContain("« Micro » = Casque");
+    view = await step("pc_act", { gesture: "fill", item: view.item("Nom affiché"), text: "Zoé 😀" }, "Autoriser");
+    expect(saved()).toBe("Casque|True|Zoé 😀|secret-42");
+    expect((await step("pc_act", { gesture: "fill", item: view.item("Code"), text: "x" })).said).toContain("mots de passe");
+
+    // Une boîte de dialogue s'ouvre, puis se referme.
+    view = await step("pc_act", { gesture: "click", item: view.item("Avancé…") });
+    expect(view.said).toContain("Tampon : 512");
+    await step("pc_act", { gesture: "click", item: view.item("Annuler") });
+    view = await step("pc_look", { picture: true });
+    expect(view.said).toContain("« Micro » = Casque");
+    writeFileSync(join(shots, "fenetre.jpg"), Buffer.from(view.picture!, "base64"));
+
+    // Un endroit que Windows ne sait pas nommer : la carte montre l'image de cet endroit.
+    const spot = await app.evaluate(({ nativeImage }, data) => {
+      const image = nativeImage.createFromBuffer(Buffer.from(data, "base64"));
+      const { width, height } = image.getSize();
+      const pixels = image.toBitmap();
+      const blue: [number, number][] = [];
+      for (let y = 0; y < height; y += 4) for (let x = 0; x < width; x += 4) {
+        const [b, g, r] = pixels.subarray((y * width + x) * 4);
+        if (Math.abs(b! - 180) < 12 && Math.abs(g! - 130) < 12 && Math.abs(r! - 70) < 12) blue.push([x, y]);
+      }
+      return blue[Math.floor(blue.length / 2)];
+    }, view.picture!);
+    expect(spot).toBeTruthy();
+    view = await step("pc_act", { gesture: "click", x: spot![0], y: spot![1] }, "Autoriser");
+    expect(view.said).toContain("Zone cliquée");
+
+    expect((await step("pc_look", { window: "introuvable" })).said).toContain("Aucune fenêtre");
+    // Arrêter, d'un clic sur le bandeau.
+    const banner = app.windows().find((w) => w.url().endsWith("#bandeau"))!;
+    await banner.screenshot({ path: join(shots, "bandeau.png"), omitBackground: true });
+    await app.windows().find((w) => w.url().endsWith("#bords"))!.screenshot({ path: join(shots, "bords.png"), omitBackground: true });
+    await banner.getByRole("button", { name: "Arrêter" }).click();
+    await expect.poll(overlays).toBe(0);
+    await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+    expect(saved()).toBe("Casque|True|Zoé 😀|secret-42");
+  } finally {
+    server.device.hold = false;
+    server.device.more();
+    ps("Get-Process essai-aira -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0");
+    await chat.evaluate(() => (window as unknown as Window).oria.call("stop"));
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
+}, 280_000);
+
 it("change de tenue avec la météo", async () => {
-  /** Rouge moyen d'un carré à la hanche : pull blanc, robe noire ou paréo bleu. */
-  const hip = async (name: string) => {
+  /** Rouge moyen d'un carré, à la hanche ou là où se dresse la planche de surf : robe noire, imperméable gris, pull et planche blancs. */
+  const red = async (name: string, x = 0.585, y = 0.505) => {
     const png = await avatar.screenshot({ path: join(shots, `${name}.png`), omitBackground: true });
-    return avatar.evaluate(async (src) => {
+    return avatar.evaluate(async ([src, x, y]) => {
       const img = new Image();
       img.src = src;
       await img.decode();
       const pen = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
       pen.drawImage(img, 0, 0);
-      const { data } = pen.getImageData(img.width * 0.585, img.height * 0.505, 12, 12);
+      const { data } = pen.getImageData(img.width * x, img.height * y, 12, 12);
       return data.reduce((sum, v, i) => (i % 4 === 0 ? sum + v : sum), 0) / 144;
-    }, `data:image/png;base64,${png.toString("base64")}`);
+    }, [`data:image/png;base64,${png.toString("base64")}`, x, y] as const);
   };
   await chat.evaluate(() => (window as unknown as Window).oria.call("view", "settings"));
-  await expect.poll(() => hip("tenue-robe"), { timeout: 6000 }).toBeLessThan(75);
+  await expect.poll(() => red("tenue-robe"), { timeout: 6000 }).toBeLessThan(75);
   await chat.getByLabel("Ma ville").fill("Toulouse");
   await chat.getByLabel("Ma ville").press("Enter");
   await chat.getByText("Toulouse, France : 8 °C").waitFor();
-  await expect.poll(() => hip("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(165);
-  await chat.getByLabel("Tenue d'Aira").selectOption("Plage");
-  await expect.poll(() => hip("tenue-plage"), { timeout: 6000 }).toBeLessThan(150);
-  expect(await hip("tenue-plage")).toBeGreaterThan(80);
+  await expect.poll(() => red("tenue-pluie"), { timeout: 6000 }).toBeGreaterThan(95);
+  expect(await red("tenue-pluie")).toBeLessThan(155);
+  await chat.getByLabel("Tenue d'Aira").selectOption("Pull et jupe");
+  await expect.poll(() => red("tenue-pull"), { timeout: 6000 }).toBeGreaterThan(165);
+  await chat.getByLabel("Tenue d'Aira").selectOption("Surf");
+  await expect.poll(() => red("tenue-surf"), { timeout: 6000 }).toBeLessThan(95);
+  expect(await red("tenue-surf", 0.762, 0.495)).toBeGreaterThan(200);
   await chat.getByLabel("Tenue d'Aira").selectOption("Selon la météo");
 }, 30_000);
 

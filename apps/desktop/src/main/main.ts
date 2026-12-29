@@ -7,6 +7,7 @@ import { hear, micOpened, setListening, setupListener } from "./listener";
 import { hush, setupSpeaker, speak } from "./speaker";
 import { addFolder, clearJournal, cut, forget, removeFolder, settle, setupDevice } from "./device";
 import { setupObjects } from "./objects";
+import type { Box } from "./control";
 import { setupWindows } from "./windows";
 import { clean, store, stored } from "./store";
 
@@ -29,7 +30,7 @@ app.on("second-instance", () => {
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => (quitting = true));
 
-function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
+function makeWindow(page: string, options: Electron.BrowserWindowConstructorOptions, hash = ""): BrowserWindow {
   const w = new BrowserWindow({
     show: false, frame: false, transparent: true, backgroundColor: "#00000000", resizable: false, maximizable: false,
     minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, title: "Aira",
@@ -49,7 +50,7 @@ function makeWindow(page: string, options: Electron.BrowserWindowConstructorOpti
     e.preventDefault();
     w.hide();
   });
-  void w.loadFile(join(__dirname, "ui", page));
+  void w.loadFile(join(__dirname, "ui", page), { hash });
   return w;
 }
 
@@ -89,6 +90,8 @@ function ready(): void {
     },
     window: () => chat,
     enabled: () => companion.state.settings.files,
+    control: (box) => showControl(box),
+    aside,
   });
   setupListener({
     changed: (ear) => companion.update({ ear }),
@@ -112,7 +115,7 @@ function ready(): void {
     },
   });
   ipcMain.handle("call", async (event: IpcMainInvokeEvent, name: keyof Calls, ...args: unknown[]) => {
-    if (event.sender !== avatar.webContents && event.sender !== chat.webContents) throw new Error("Appel refusé.");
+    if (event.sender !== avatar.webContents && event.sender !== chat.webContents && !(name === "stop" && glow?.some((w) => w.webContents === event.sender))) throw new Error("Appel refusé.");
     if (!Object.hasOwn(calls, name)) throw new Error("Appel inconnu.");
     // Le message d'erreur voyage comme une valeur : Electron préfixerait sinon le texte affiché.
     try {
@@ -175,6 +178,57 @@ function ready(): void {
 const toAvatar = (event: AvatarEvent) => {
   if (avatar && !avatar.isDestroyed()) avatar.webContents.send("avatar", event);
 };
+
+// --- Prise en main d'une application ----------------------------------------
+
+/** Bords lumineux, que les clics traversent, puis « Aira travaille » et son bouton. Absents des captures d'écran. */
+let glow: [BrowserWindow, BrowserWindow] | null = null;
+const PILL = { width: 300, height: 56 };
+function showControl(box: Box | null): void {
+  if (!box) {
+    for (const w of glow ?? []) w.destroy();
+    glow = null;
+    return;
+  }
+  const display = box.width ? screen.getDisplayMatching(screen.screenToDipRect(null, { x: box.left, y: box.top, width: box.width, height: box.height })) : screen.getDisplayMatching(avatar.getBounds());
+  const pill = { ...PILL, x: Math.round(display.bounds.x + (display.bounds.width - PILL.width) / 2), y: display.bounds.y + 6 };
+  if (!glow) {
+    const edges = makeWindow("overlay.html", { ...display.bounds, focusable: false }, "bords");
+    edges.setIgnoreMouseEvents(true);
+    glow = [edges, makeWindow("overlay.html", { ...pill, focusable: false }, "bandeau")];
+    for (const w of glow) {
+      w.setContentProtection(true);
+      w.setAlwaysOnTop(true, "screen-saver");
+      w.webContents.once("did-finish-load", () => !w.isDestroyed() && w.showInactive());
+    }
+  } else {
+    glow[0].setBounds(display.bounds);
+    glow[1].setBounds(pill);
+  }
+}
+
+/** Un clic ne doit tomber ni sur Aira, ni sur sa bulle, ni sur le bandeau : ce qui gêne s'écarte le temps du geste. */
+async function aside<T>(at: { x: number; y: number }, gesture: () => Promise<T>): Promise<T> {
+  const p = process.platform === "win32" ? screen.screenToDipPoint(at) : at;
+  const covers = (w: BrowserWindow) => {
+    const b = w.getBounds();
+    return w.isVisible() && p.x >= b.x - 4 && p.x <= b.x + b.width + 4 && p.y >= b.y - 4 && p.y <= b.y + b.height + 4;
+  };
+  const hidden = [avatar, chat].filter(covers);
+  for (const w of hidden) w.hide();
+  const banner = glow?.[1];
+  if (banner && covers(banner)) {
+    // Il reste en haut de l'écran, donc cliquable : il se décale seulement.
+    const b = banner.getBounds();
+    const { bounds } = screen.getDisplayMatching(b);
+    banner.setBounds({ ...b, x: p.x < bounds.x + bounds.width / 2 ? Math.round(p.x + 40) : Math.round(p.x - b.width - 40) });
+  }
+  try {
+    return await gesture();
+  } finally {
+    for (const w of hidden) if (!w.isDestroyed()) w.showInactive();
+  }
+}
 
 // --- Placement --------------------------------------------------------------
 
@@ -367,6 +421,7 @@ function menu(): Menu {
   return Menu.buildFromTemplate([
     { label: "Parler à Aira", click: () => showAll() },
     { label: "Mes missions", enabled: phase === "ready", click: () => openChat("missions") },
+    { label: "Danse !", enabled: !stored().dock, click: () => toAvatar({ type: "dance" }) },
     { type: "separator" },
     { label: "Voix", type: "checkbox", checked: settings.voice, click: () => change({ voice: !settings.voice }) },
     { label: "Écouter « Dis Aira »", type: "checkbox", checked: settings.listen, click: () => change({ listen: !settings.listen }) },

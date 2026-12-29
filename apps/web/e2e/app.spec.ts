@@ -300,6 +300,26 @@ test("budget, outils, agents et paramètres", async () => {
   await shot(page, "16-parametres-clair");
 });
 
+test("compte Google : projet enregistré, puis accord demandé en lecture seule", async () => {
+  await go("Paramètres");
+  await expect(page.getByText("Aucun compte relié.")).toBeVisible();
+  await page.getByRole("button", { name: "Commencer" }).click();
+  await expect(page.getByLabel("Adresse de retour à donner à Google")).toHaveValue(`${API}/api/v1/google/callback`);
+  await page.getByLabel("ID client").fill("123456-abc.apps.googleusercontent.com");
+  await page.getByLabel("Code secret du client").fill("secret-de-test");
+  await shot(page, "17-google-projet");
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).last().click();
+  await page.getByRole("button", { name: "Relier mon compte" }).click();
+  const url = new URL((await page.getByRole("link", { name: "Continuer chez Google" }).getAttribute("href"))!);
+  expect(url.origin).toBe("https://accounts.google.com");
+  expect(url.searchParams.get("scope")!.split(" ").every((x) => x.endsWith("readonly"))).toBe(true);
+  await page.getByText("Mails et agenda Google").scrollIntoViewIfNeeded();
+  await shot(page, "18-google-relier");
+  await page.getByRole("button", { name: "Retirer mon compte Google" }).click();
+  await page.getByRole("button", { name: "Retirer", exact: true }).click();
+  await expect(page.getByText("Aucun compte relié.")).toBeVisible();
+});
+
 test("accueil : Aira en pleine page sur téléphone, petite fenêtre et ordinateur", async () => {
   for (const [name, width, height] of [["telephone", 412, 915], ["clavier", 412, 520], ["tablette", 820, 1180], ["ordinateur", 1440, 900]] as const) {
     await page.setViewportSize({ width, height });

@@ -53,6 +53,16 @@ Une action à risque élevé (e-mail, suppression, publication) s'arrête toujou
 
 Le rapport indique pour chaque tâche si elle a été vérifiée, non vérifiée ou jugée non conforme.
 
+## Faire parler tes chiffres
+
+Joins un fichier Excel ou CSV et pose ta question : « quel est mon meilleur mois ? ». Aira fait un vrai calcul sur toutes les lignes, au lieu d'estimer. Avec le compagnon Windows, elle peut aussi partir d'un fichier de ton PC.
+
+Elle compare également des scénarios sans fichier : « un prêt de 10 000 € à 5 %, sur 3 ou 5 ans ? ». Elle annonce ses hypothèses, et tu peux les changer. Un fichier joint avant la version 0.11.0 doit être joint à nouveau pour être calculé.
+
+## Mails et agenda
+
+Relie ton compte Google dans « Paramètres » ([étapes, une par une](GOOGLE.md)), puis demande : « quoi d'important dans mes mails ? », « qu'est-ce que j'ai jeudi ? ». Aira lit seulement. Elle peut rédiger une réponse, que tu envoies toi-même. En mode incognito, elle n'y a pas accès.
+
 ## Gérer la mémoire
 
 Après une conversation, Aira propose des souvenirs dans « À valider ». Rien n'est retenu sans toi, sauf si tu choisis « Retenir automatiquement » dans les paramètres. Un souvenir **sensible** n'est pas envoyé à un modèle externe, sauf si tu l'autorises.

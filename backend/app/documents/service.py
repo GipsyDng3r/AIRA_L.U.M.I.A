@@ -4,15 +4,17 @@ import asyncio
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import NotFound, OriaError
+from app.core.logging import error_info, log
+from app.documents import tables
 from app.documents.extract import Section, UnsupportedDocument, check_image, chunk, extract, file_kind
 from app.documents.render import MIME, extension
 from app.memory.search import embed, hybrid_search
-from app.models import Document, DocumentChunk
+from app.models import Conversation, Document, DocumentChunk, Message
 from app.privacy.policy import rules
 
 
@@ -21,7 +23,7 @@ def image_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
 
 
 def file_path(user_id: uuid.UUID, document_id: uuid.UUID) -> Any:
-    """Contenu d'un fichier créé par Aira. Les fichiers importés, eux, ne sont pas conservés."""
+    """Contenu d'un fichier créé par Aira. Des fichiers importés, seuls les tableaux sont gardés."""
     return get_settings().data_dir / "files" / str(user_id) / str(document_id)
 
 
@@ -58,7 +60,36 @@ async def import_document(
         await asyncio.to_thread(_write, image_path(user_id, doc.id), data)
         return doc
     await _index(db, doc, sections)
+    await _tabulate(doc, data)
     return doc
+
+
+async def _tabulate(doc: Document, data: bytes) -> bool:
+    """Garde les tableaux d'un fichier pour les calculs. Un tableau étrange n'empêche pas de lire le document."""
+    if doc.kind not in ("csv", "xlsx"):
+        return False
+    path = tables.tables_path(doc.user_id, doc.id)
+    try:
+        return await asyncio.to_thread(tables.build, doc.name, doc.kind, data, path)
+    except Exception as exc:
+        log.warning("tableau_illisible", **error_info(exc))
+        await asyncio.to_thread(path.unlink, True)
+        return False
+
+
+async def conversation_tables(db: AsyncSession, conv: Conversation) -> tables.Tables | None:
+    """Tableaux joints ou créés dans la conversation. D'un fichier modifié, seule la dernière version compte."""
+    q = select(Document).where(Document.conversation_id == conv.id, Document.kind.in_(("csv", "xlsx")))
+    if rules(conv.privacy_mode).external_models:
+        q = q.where(Document.local_only.is_(False))
+    latest: dict[str, Document] = {}
+    for d in (await db.execute(q.order_by(Document.created_at.desc()))).scalars():
+        latest.setdefault(d.name, d)
+    found = [(d.name, tables.tables_path(d.user_id, d.id)) for d in latest.values()]
+    if not found:
+        return None
+    result = await asyncio.to_thread(tables.gather, found)
+    return result if result.files else None
 
 
 async def store_generated(
@@ -86,6 +117,7 @@ async def store_generated(
     await asyncio.to_thread(_write, file_path(user_id, doc.id), data)
     if source.strip():
         await _index(db, doc, [Section("", source)])
+    await _tabulate(doc, data)
     return doc
 
 
@@ -123,6 +155,7 @@ async def remove_files(user_id: uuid.UUID, ids: list[uuid.UUID]) -> None:
         for i in ids:
             image_path(user_id, i).unlink(missing_ok=True)
             file_path(user_id, i).unlink(missing_ok=True)
+            tables.tables_path(user_id, i).unlink(missing_ok=True)
 
     await asyncio.to_thread(remove)
 
@@ -135,6 +168,14 @@ async def read_document(
     return list((await db.execute(q.order_by(DocumentChunk.position).offset(offset).limit(limit))).scalars())
 
 
+def reserved() -> ColumnElement[bool]:
+    """Document d'une conversation qui contient des données du PC ou des mails : d'autres fournisseurs n'y ont pas droit."""
+    return exists().where(
+        Message.conversation_id == Document.conversation_id,
+        or_(Message.meta["pc_data"].as_boolean(), Message.meta["mail_data"].as_boolean()),
+    )
+
+
 async def search_documents(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -144,9 +185,13 @@ async def search_documents(
     document_ids: list[uuid.UUID] | None = None,
     project_id: uuid.UUID | None = None,
     limit: int = 6,
+    elsewhere: bool = False,
 ) -> list[dict[str, Any]]:
+    """`elsewhere` : lu hors de sa conversation, par exemple dans une mission."""
     external = rules(privacy).external_models
     allowed = select(Document.id).where(Document.user_id == user_id)
+    if elsewhere and external:
+        allowed = allowed.where(~reserved())
     if external:
         allowed = allowed.where(Document.local_only.is_(False))
     if document_ids is not None:

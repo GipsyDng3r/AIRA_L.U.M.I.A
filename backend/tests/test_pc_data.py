@@ -182,3 +182,18 @@ async def test_missions_and_memories_receive_nothing_from_the_pc(europe, alice, 
     started = event(await alice.say(c["id"], "Calcule 6*7"), "mission")
     async with session_maker()() as db:
         assert "SECRET" not in (await db.get_one(Mission, uuid.UUID(started["id"]))).objective
+
+
+async def test_a_file_made_from_the_pc_stays_out_of_missions(europe, alice, upstream):
+    user = (await alice.get("/api/v1/me")).json()["id"]
+    c = await alice.conversation()
+    await alice.say(c["id"], "Bonjour")
+    r = await alice.post("/api/v1/documents", content=b"Le code du portail est 4471", headers={"X-File-Name": "a.txt"},
+                         params={"conversation_id": c["id"]})  # fmt: skip
+    agent = ToolContext(uuid.UUID(user), "memory", "recherche")
+    search, read = BUILTIN["documents_search"].handler, BUILTIN["document_read"].handler
+    assert "4471" in await search(agent, {"query": "code portail"})
+    await mark(c["id"])
+    assert "4471" not in await search(agent, {"query": "code portail"})
+    with pytest.raises(OriaError, match="réservées"):
+        await read(agent, {"document_id": r.json()["id"]})

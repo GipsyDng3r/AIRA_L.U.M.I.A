@@ -22,7 +22,7 @@ from app.core.errors import BudgetBlocked, NoModelAvailable, OriaError
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Message, ModelEntry, UsageRecord, User
-from app.privacy.policy import EUROPE_SURCHARGE, enforce, enforce_pc, pc_ready, rules
+from app.privacy.policy import EUROPE_SURCHARGE, MAIL_PROVIDER, enforce, enforce_mail, enforce_pc, pc_ready, rules
 from app.providers import credit
 from app.providers.base import (
     ChatMessage,
@@ -66,6 +66,10 @@ class CallContext:
     # fournisseur que l'utilisateur a accepté nommément. Aucun repli n'en sort.
     pc_data: bool = False
     pc_allowed: frozenset[str] = frozenset()
+    # Des mails ou l'agenda font partie de l'envoi : Gemini en direct, et lui seul.
+    mail_data: bool = False
+    # La question porte sur eux, mais rien n'est encore lu : Gemini répond, et le Web reste permis jusqu'à la lecture.
+    mail_asked: bool = False
 
 
 @dataclass(slots=True)
@@ -207,6 +211,11 @@ async def _plan(
     now = time.monotonic()
     empty = _resting()
     forced = ctx.forced_model
+    if ctx.mail_data or ctx.mail_asked:  # avant toute autre règle : aucune ne peut rouvrir ce choix
+        models = [m for m in models if m.provider == MAIL_PROVIDER]
+        if not models:
+            raise NoModelAvailable(NO_GEMINI, code="gemini_requis")
+        forced = forced if any(m.id == forced for m in models) else None
     everything = models
     if ctx.pc_data:
         ready, agreed = _for_pc(models, _confirmed(user), ctx.pc_allowed)
@@ -267,6 +276,18 @@ async def conversation_pc(db: AsyncSession, conversation_id: uuid.UUID | None) -
     return bool(metas), frozenset(p for m in metas for p in m.get("pc_allowed") or [])
 
 
+async def conversation_mail(db: AsyncSession, conversation_id: uuid.UUID | None) -> bool:
+    """Un résumé de mail en garde le contenu : la règle vaut alors pour toute la conversation."""
+    if conversation_id is None:
+        return False
+    q = select_rows(Message.id).where(Message.conversation_id == conversation_id, Message.meta["mail_data"].as_boolean())
+    return (await db.execute(q.limit(1))).first() is not None
+
+
+NO_GEMINI = (
+    "Cette conversation contient des mails ou ton agenda, réservés à Gemini en direct, et il n'est pas disponible. "
+    "Ajoute ou vérifie la clé Google Gemini dans Modèles IA, ou continue dans une nouvelle conversation."
+)
 NO_PC_PROVIDER = (
     "Cette réponse contient des données de ton PC, réservées à un fournisseur européen, et aucun n'est disponible. "
     "Vérifie « Données du PC » dans Modèles IA, ou continue dans une nouvelle conversation."
@@ -421,6 +442,8 @@ async def run(
         async with session_maker()() as db:
             provider = (await get_providers(db)).get(model.provider)
             user = await db.get(User, ctx.user_id) if ctx.pc_data else None
+        if ctx.mail_data or ctx.mail_asked:
+            enforce_mail(model)
         if ctx.pc_data:
             enforce_pc(model, _confirmed(user), ctx.pc_allowed)
         text, usage, done = "", None, None

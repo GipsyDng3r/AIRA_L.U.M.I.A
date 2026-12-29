@@ -22,3 +22,7 @@ export function afterCall(text: string): string | null {
 /** « Stop », « tais-toi » : on la fait taire, il n'y a rien à lui envoyer. */
 export const isHush = (text: string) =>
   /^(?:stop|arrete(?: toi)?|tais toi|chut|silence|c est bon|laisse tomber|annule|non rien|rien|merci)$/.test(plain(text).replace(/[^a-z]+/g, " ").trim());
+
+/** « Danse ! », « tu peux danser pour moi ? » : elle danse en plus de répondre. Une question sur la danse n'est pas une demande. */
+export const wantsDance = (text: string) =>
+  text.length < 60 && /^(allez |vas-y |aira,? )*(danse\b(?! (est|classique|de|du|des)\b)|(tu (peux|sais|veux bien) |peux-tu |sais-tu |fais-moi |fais |montre-moi )(une |ta )?danser?\b)/i.test(text.trim());

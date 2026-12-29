@@ -192,6 +192,19 @@ class ProviderCredential(Base):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 
+class GoogleAccount(Base):
+    """Projet Google Cloud et accès en lecture d'un utilisateur. `encrypted_token` vide : compte à relier."""
+
+    __tablename__ = "google_accounts"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(300))
+    encrypted_secret: Mapped[str] = mapped_column(Text)
+    encrypted_token: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str] = mapped_column(String(320), default="")
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
 class UsageRecord(Base, IdMixin):
     """Une ligne par appel de modèle. reserved_cost évite les dépassements entre appels simultanés."""
 
