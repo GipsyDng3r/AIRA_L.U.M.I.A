@@ -113,7 +113,7 @@ export function Preferences({ state }: { state: State }) {
 
       <h2>Tenue</h2>
       <label className="line"><span>Tenue d'Aira</span>
-        <select value={s.outfit} onChange={(e) => set({ outfit: e.target.value as Settings["outfit"] })}><option value="auto">Selon la météo</option><option value="soleil">Plage</option><option value="grise">Robe</option><option value="pluie">Pull et bottes</option></select>
+        <select value={s.outfit} onChange={(e) => set({ outfit: e.target.value as Settings["outfit"] })}><option value="auto">Selon la météo</option><option value="pluie">Imperméable</option><option value="soleil">Surf</option><option value="pull">Pull et jupe</option><option value="robe">Robe</option></select>
       </label>
       {s.outfit === "auto" && (
         <>

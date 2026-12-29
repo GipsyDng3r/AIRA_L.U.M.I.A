@@ -6,6 +6,8 @@ import ailes from "../assets/ailes.webp";
 import places from "../assets/membres.json";
 import pluie from "../assets/pluie.webp";
 import pluieMembres from "../assets/pluie-membres.webp";
+import pull from "../assets/pull.webp";
+import pullMembres from "../assets/pull-membres.webp";
 import robe from "../assets/robe.webp";
 import robeMembres from "../assets/robe-membres.webp";
 import soleil from "../assets/soleil.webp";
@@ -18,8 +20,8 @@ import type { Pose } from "./motion";
 const W = 1024;
 const H = 1536;
 /** Grandes familles de calques, pour les programmes graphiques. */
-const [BACK, WINGS, BODY, FRONT, ARM, LEG] = [0, 1, 2, 3, 4, 5];
-type Piece = keyof (typeof places)["robe"];
+const [BACK, WINGS, BODY, FRONT, ARM, LEG, PROP] = [0, 1, 2, 3, 4, 5, 6];
+type Piece = keyof (typeof places)["soleil"];
 
 /** Une articulation : pivot, direction de l'os, puis distances entre lesquelles la peau passe de fixe à entraînée. */
 type Hinge = [x: number, y: number, dx: number, dy: number, from: number, to: number];
@@ -40,11 +42,14 @@ const limbs: Partial<Record<Piece, HingeName[]>> = {
 const legs = ["jambe-ar", "jambe-av"] as const;
 const front = ["bras-d", "avant-g", "avant-d", "croises"] as const;
 const order: Record<Outfit, readonly (Piece | "corps")[]> = {
-  grise: ["bras-g", "corps", ...legs, ...front], soleil: [...legs, "bras-g", "corps", ...front], pluie: [...legs, "bras-g", "corps", ...front],
+  robe: ["bras-g", "corps", ...legs, ...front],
+  soleil: ["planche", "bras-g", "corps", ...legs, ...front],
+  pull: [...legs, "bras-g", "corps", ...front],
+  pluie: [...legs, "bras-g", "corps", ...front],
 };
-/** Hauteur où la jambe commence à plier, et bas de la jupe. */
+/** Hauteur où la jambe commence à plier, et bas du tissu qui flotte. */
 const cloth: Record<Outfit, { knee: number; hem: number }> = {
-  grise: { knee: 905, hem: 1300 }, soleil: { knee: 760, hem: 1090 }, pluie: { knee: 920, hem: 1500 },
+  robe: { knee: 905, hem: 1300 }, soleil: { knee: 905, hem: 3000 }, pull: { knee: 920, hem: 1500 }, pluie: { knee: 920, hem: 1500 },
 };
 
 /** Les deux anneaux : centre, demi-axes et inclinaison. */
@@ -76,12 +81,12 @@ void main() {
   if (part == ${WINGS}) {
     // Chaque aile tourne autour de sa racine, le bout suit avec du retard.
     float side = p.x < 528. ? -1. : 1.;
-    vec2 root = vec2(528. + side * 28., 470.);
+    vec2 root = vec2(528. + side * 28., 428.);
     float far = length(p - root);
     float beat = sin(t * 1.15 - far * .0022) * .02 + flap * (sin(t * 10. - far * .004) * .07 - .03);
     q.x = root.x + (q.x - root.x) * (1. - .02 * sin(t * 1.15 - .5) - flap * .06 * (1. + sin(t * 10. + 1.)));
     q = turn(q, root, side * beat * smoothstep(0., 260., far) + hair * .0012 * smoothstep(0., 400., far));
-    q = trunk(q, vec2(528., 470.));
+    q = trunk(q, vec2(528., 428.));
   }
   if (part == ${ARM}) {
     if (fingers > 0.) { // les doigts se rassemblent autour de l'axe de la main
@@ -190,12 +195,12 @@ export interface Look extends Pose {
   lean: number;
 }
 
-const outfits: Record<Outfit, { body: string; limbs: string; places: Record<Piece, number[]> }> = {
-  grise: { body: robe, limbs: robeMembres, places: places.robe },
+const outfits: Record<Outfit, { body: string; limbs: string; places: Partial<Record<Piece, number[]>> }> = {
+  robe: { body: robe, limbs: robeMembres, places: places.robe },
   soleil: { body: soleil, limbs: soleilMembres, places: places.soleil },
+  pull: { body: pull, limbs: pullMembres, places: places.pull },
   pluie: { body: pluie, limbs: pluieMembres, places: places.pluie },
 };
-const SHEET = 1024;
 
 const load = async (src: string) => {
   const img = new Image();
@@ -265,9 +270,11 @@ export async function createStage(canvas: HTMLCanvasElement) {
       return false;
     });
   };
+  /** Pixels par unité du dessin : les planches ont toutes la largeur du dessin. */
+  const density = (sheet: HTMLImageElement) => sheet.naturalWidth / W;
   /** Pose un morceau de la planche à sa place dans le dessin. */
   const put = (brush: CanvasRenderingContext2D, sheet: HTMLImageElement, [x, y, w, h, x0, y0]: number[], k: number) =>
-    brush.drawImage(sheet, x!, y!, w!, h!, x0! * k, y0! * k, w! * k, h! * k);
+    brush.drawImage(sheet, x! * density(sheet), y! * density(sheet), w! * density(sheet), h! * density(sheet), x0! * k, y0! * k, w! * k, h! * k);
   /** Cases que les anneaux et leur lueur peuvent toucher, d'un côté ou de l'autre. */
   const ringed = (near: boolean) =>
     mesh((x, y) =>
@@ -310,7 +317,9 @@ export async function createStage(canvas: HTMLCanvasElement) {
   const small = Object.assign(document.createElement("canvas"), { width: W / 4, height: H / 4 });
   const smallPen = small.getContext("2d", { willReadFrequently: true })!;
   let alpha: Uint8ClampedArray;
-  let worn: Outfit = "grise";
+  let worn: Outfit = "robe";
+  /** Hauteur de la planche des membres, dans les unités du dessin. */
+  let tall = H;
   let wanted: Outfit | null = null;
 
   async function wear(outfit: Outfit) {
@@ -320,6 +329,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
     const [image, sheet] = (await Promise.all([trunk, members].map(load))) as [HTMLImageElement, HTMLImageElement];
     if (wanted !== outfit) return; // changée entre-temps
     worn = outfit;
+    tall = sheet.naturalHeight / density(sheet);
     for (const [unit, source] of [[0, image], [3, sheet]] as const) {
       gl!.activeTexture(gl!.TEXTURE0 + unit);
       fill(source);
@@ -329,10 +339,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
     body = new Map([["corps", drawn((brush, k) => brush.drawImage(image, 0, 0, W * k, H * k))], ...pieces.map(([name, place]) => [name, drawn((brush, k) => put(brush, sheet, place, k))] as const)]);
     smallPen.clearRect(0, 0, small.width, small.height);
     for (const whole of [wings, image]) smallPen.drawImage(whole, 0, 0, small.width, small.height);
-    for (const [name, place] of pieces) if (!(name in limbs)) put(smallPen, sheet, place, small.width / W);
+    for (const [name, place] of pieces) if (!(name in limbs) && name !== "planche") put(smallPen, sheet, place, small.width / W);
     alpha = smallPen.getImageData(0, 0, small.width, small.height).data;
   }
-  await wear("grise");
+  await wear("robe");
 
   let place = { flip: 1, slide: 0, lean: 0 };
   return {
@@ -388,7 +398,7 @@ export async function createStage(canvas: HTMLCanvasElement) {
         const chain = limbs[name];
         if (chain ? pose.crossed >= 1 : name === "croises" && pose.crossed <= 0) continue;
         const [x, y, , , x0, y0] = outfits[worn].places[name] as [number, number, number, number, number, number];
-        const map: [number, number, number, number] = [1 / SHEET, 1 / SHEET, (x - x0) / SHEET, (y - y0) / SHEET];
+        const map: [number, number, number, number] = [1 / W, 1 / tall, (x - x0) / W, (y - y0) / tall];
         gl.uniform2f(u.lift, 0, 0);
         if (chain) {
           const bones = chain.map((n) => hinges[n]);
@@ -402,6 +412,10 @@ export async function createStage(canvas: HTMLCanvasElement) {
         } else if (name === "croises") {
           // Les bras croisés font corps avec le buste.
           paint(BODY, 3, shape, map, pose.crossed);
+        } else if (name === "planche") {
+          // La planche de surf est plantée là. Au bord de l'écran, il n'y a plus de place pour elle.
+          const room = 1 - Math.min(1, (Math.abs(pose.slide) + Math.abs(pose.lean)) * 6);
+          if (room) paint(PROP, 3, shape, map, room);
         } else {
           const left = name === "jambe-ar";
           gl.uniform1f(u.knee, left ? -pose.kneeL : pose.kneeR);
