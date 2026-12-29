@@ -10,7 +10,7 @@ Privacy = Literal["memory", "local"]
 AnyPrivacy = Literal["memory", "incognito", "local"]
 Mode = Literal["chat", "auto", "agent", "mission"]
 StrategyName = Literal["economy", "balanced", "quality"]
-Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences"]
+Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences", "logiciels"]
 Sensitivity = Literal["normal", "sensitive"]
 Usd = Annotated[Decimal, Field(ge=0, le=100000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -176,6 +176,13 @@ class MemoryPatch(In):
     status: Literal["active", "archived"] | None = None
     local_only: bool | None = None
     project_id: uuid.UUID | None = None
+
+
+class SoftwareNoteIn(In):
+    app: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
+    # Faux pour reprendre les anciennes notes d'un PC sans écraser celles du serveur.
+    replace: bool = True
 
 
 class MemoryImportIn(In):

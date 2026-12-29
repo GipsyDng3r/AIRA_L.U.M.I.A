@@ -4,7 +4,7 @@
 
 Souvenirs, conversations, documents, fichiers créés, missions et réglages sont dans la base et le dossier de données d'Aira Server. Les clés API y sont chiffrées. Le navigateur et l'application Android ne gardent que l'adresse du serveur, la session et le thème.
 
-Le compagnon Windows garde sur le PC ses réglages, les dossiers autorisés, le journal de ses actions et ce qu'Aira a appris sur les logiciels.
+Le compagnon Windows garde sur le PC ses réglages, les dossiers autorisés et le journal de ses actions. Ce qu'Aira apprend sur les logiciels rejoint les souvenirs du serveur, catégorie « Logiciels du PC », à partir de la version 0.7.0 du compagnon.
 
 ## Ce qui sort
 

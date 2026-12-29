@@ -23,6 +23,7 @@ class Category(StrEnum):
     CONVERSATION = "conversationnelle"
     AGENT = "agentique"
     PREFERENCE = "preferences"
+    SOFTWARE = "logiciels"
 
 
 async def index_memory(db: AsyncSession, m: Memory) -> None:
@@ -50,6 +51,43 @@ async def create_memory(db: AsyncSession, user_id: uuid.UUID, **values: Any) -> 
     db.add(m)
     await db.flush()
     return m
+
+
+SOFTWARE_MARK = " : "  # « Blender : la touche R tourne l'objet » : le nom du logiciel ouvre le souvenir
+
+
+async def software_notes(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, str]]:
+    """Ce qu'Aira a appris sur les logiciels du PC, une note par logiciel."""
+    q = select(Memory).where(
+        Memory.user_id == user_id, Memory.category == Category.SOFTWARE, Memory.status == "active"
+    )
+    rows = (await db.execute(q.order_by(Memory.updated_at.desc()).limit(500))).scalars()
+    found = []
+    for m in rows:
+        name, mark, note = m.content.partition(SOFTWARE_MARK)
+        if mark:  # sans nom de logiciel, le souvenir reste cherchable mais n'est rattaché à aucun
+            found.append({"id": str(m.id), "app": name.strip(), "note": note.strip()})
+    return found
+
+
+async def save_software_note(db: AsyncSession, user_id: uuid.UUID, app: str, note: str, *, replace: bool) -> Memory:
+    """`replace=False` sert à reprendre les notes d'un PC : une note déjà sur le serveur est plus récente."""
+    # Deux PC peuvent envoyer la même note au même moment.
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    q = select(Memory).where(
+        Memory.user_id == user_id, Memory.category == Category.SOFTWARE,
+        func.starts_with(func.lower(Memory.content), (app + SOFTWARE_MARK).lower()),
+    )  # fmt: skip
+    known = (await db.execute(q.order_by(Memory.updated_at.desc()).limit(1))).scalar_one_or_none()
+    content = f"{app}{SOFTWARE_MARK}{note}"
+    if known is None:
+        return await create_memory(
+            db, user_id, category=Category.SOFTWARE.value, content=content, source="compagnon Windows"
+        )
+    if replace:
+        known.content, known.status = content, "active"
+        await index_memory(db, known)
+    return known
 
 
 async def search_memories(

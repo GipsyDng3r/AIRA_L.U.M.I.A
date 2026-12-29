@@ -533,7 +533,7 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "Retient comment se servir d'un logiciel du PC. Remplace la note précédente.",
             schema(["app", "note"], app=string("Nom exact du logiciel installé", 120),
                    note=string("Ce qui servira ensuite : version, menus, raccourcis, réglages, page officielle", 3000)),
-            "pc:apprendre", "La note reste sur ton PC. Ton accord est demandé à chaque fois.",
+            "pc:apprendre", "La note est gardée avec tes souvenirs. Ton accord est demandé à chaque fois.",
         ),
         pc_tool(
             "pc_type", "PC : saisie de texte",

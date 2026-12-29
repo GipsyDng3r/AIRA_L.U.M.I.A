@@ -30,6 +30,33 @@ async def test_memory_crud_and_isolation(alice, bob):
     assert (await alice.delete(url)).status_code == 204
 
 
+async def test_software_notes_live_with_the_memories(registry, alice, bob, upstream):
+    async def save(app, note, **kw):
+        r = await alice.put("/api/v1/memories/software", json={"app": app, "note": note, **kw})
+        assert r.status_code == 200, r.text
+
+    async def notes(c):
+        return {n["app"]: n["note"] for n in (await c.get("/api/v1/memories/software")).json()["items"]}
+
+    await save("Blender", "R tourne l'objet")
+    await save("Blender", "Ancienne note du PC", replace=False)  # reprise : le serveur garde la sienne
+    await save("Blender_2", "autre logiciel", replace=False)
+    assert await notes(alice) == {"Blender": "R tourne l'objet", "Blender_2": "autre logiciel"}
+    await save("blender", "G déplace l'objet : essaie")
+    assert await notes(alice) == {"blender": "G déplace l'objet : essaie", "Blender_2": "autre logiciel"}
+    assert await notes(bob) == {}
+    await remember(alice, "Sans nom de logiciel", category="logiciels")
+    assert len(await notes(alice)) == 2
+
+    exported = (await alice.get("/api/v1/memories/export")).json()["memories"]
+    await bob.post("/api/v1/memories/import", json={"memories": exported})
+    assert await notes(bob) == await notes(alice)
+
+    c = await alice.conversation()
+    await alice.say(c["id"], "Comment déplacer un objet avec blender ?")
+    assert "G déplace l'objet" in upstream.chats[-1][1]["messages"][0]["content"]
+
+
 async def test_only_relevant_memories_are_sent(registry, alice, upstream):
     await remember(alice, "Le serveur de production tourne sous Debian")
     await remember(alice, "Ma recette favorite est le gratin")
