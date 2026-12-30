@@ -7,7 +7,7 @@ import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionSt
 import { outfitFor, type Weather } from "../shared/weather";
 import { wantsDance } from "../shared/wake";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
-import { handle, loadNotes, release } from "./device";
+import { handle, loadNotes, release, startPlanned } from "./device";
 import { keepLink } from "./link";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
@@ -15,6 +15,8 @@ import { store, stored } from "./store";
 interface Host {
   publish: (state: State) => void;
   avatar: (event: AvatarEvent) => void;
+  /** Dossier des scripts fixes de Blender et de ComfyUI. */
+  scripts: string;
   notify: (title: string, body: string) => void;
   /** Il y a du nouveau, que les notifications soient permises ou non. */
   news: () => void;
@@ -46,7 +48,7 @@ let last: { text: string; accepted: boolean; attachments: Attachment[] } | null 
 let creating: Promise<string> | null = null;
 
 export const state: State = {
-  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], previous: null, live: null, searching: null, made: [], failure: null,
+  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], previous: null, live: null, searching: null, making: null, made: [], failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", ear: { status: "off", progress: 0, message: "", using: "", learning: 0 }, inputs: [],
   folders: [...stored().folders], trusted: [...stored().trusted], journal: [...stored().journal], notes: [...stored().notes], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
@@ -69,7 +71,7 @@ const failure = (e: unknown) =>
   } : { code: "erreur", message: "Une erreur inattendue est survenue." };
 
 /** Le modèle de ce PC sert à Aira, depuis le PC comme depuis Android, tant que le compagnon est ouvert. */
-function lend(): void {
+export function lend(): void {
   linked?.abort();
   linked = new AbortController();
   void keepLink({ stream: api.stream, tell: api.tell, fetch }, linked.signal);
@@ -258,6 +260,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
   if (tool === "pc_3d_create") return `Je modélise « ${String(args.name ?? "").slice(0, 80)} » dans Blender`;
+  if (tool === "pc_character") return "Je vérifie que ComfyUI est prêt";
   if (tool === "pc_3d_read") return "Je reprends mes objets 3D";
   if (tool === "pc_3d_print") {
     const piece = name || String(args.name ?? "").slice(0, 80);
@@ -274,6 +277,7 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   host.avatar({ type: "spin", on: true });
   update({ live: "", searching: null, made: [], failure: null });
   let text = "";
+  let finished = false;
   const read = (final: boolean) => {
     if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
   };
@@ -285,7 +289,7 @@ async function answer(body: Record<string, unknown>): Promise<void> {
     const id = await ensureConversation();
     // Un serveur plus ancien refuserait un champ inconnu.
     const hands = process.platform === "win32" && state.settings.files;
-    const skills = Promise.all((["control", "music"] as const).map(async (name) => (hands && (await hasFeature(name)) ? [name] : [])));
+    const skills = Promise.all((["control", "music", "character"] as const).map(async (name) => (hands && (await hasFeature(name)) ? [name] : [])));
     const fromPc = hasFeature("local");
     const topics = hasFeature("topics");
     // Le serveur a pu être mis à jour depuis le lancement.
@@ -294,7 +298,6 @@ async function answer(body: Record<string, unknown>): Promise<void> {
     if (await fromPc) body = { ...body, from_pc: true };
     if (!stay && (await topics)) body = { ...body, follow_topic: true };
     stay = false;
-    let finished = false;
     for await (const { event, data } of api.stream(`/conversations/${id}/messages`, body, mine.signal)) {
       if (event === "message") {
         if (last) last.accepted = true;
@@ -366,7 +369,18 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         update({ live: null, made: [] });
       }
     }
+    // Une réponse arrêtée ou ratée annule ce qu'elle avait prévu.
+    void startPlanned(finished && !mine.signal.aborted, host.scripts);
   }
+}
+
+/** Dit la fin d'un travail fait après la réponse. Le message reste sur ce PC : il n'est pas dans la conversation du serveur. */
+export function tell(title: string, text: string, ok: boolean): void {
+  update({ messages: [...state.messages, { id: `made-${Date.now()}`, role: "assistant", content: text, status: "complete", attachments: [] }] });
+  host.avatar(ok ? { type: "wave" } : { type: "mood", mood: "desolee", ms: 6000 });
+  if (state.settings.notifications) host.notify(title, text);
+  host.news();
+  if (state.settings.voice) speak(text);
 }
 
 // --- Tenue ------------------------------------------------------------------

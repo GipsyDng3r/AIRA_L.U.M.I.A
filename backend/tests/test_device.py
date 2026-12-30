@@ -358,3 +358,28 @@ def test_each_provider_receives_the_picture_its_own_way():
     assert all(str(body).count(SHOT) == 2 for body in sent.values())
     assert [m["role"] for m in sent[OpenRouterProvider]["messages"]] == ["user", "assistant", "tool", "tool", "user"]
     assert [m["role"] for m in sent[MistralProvider]["messages"]] == ["user", "assistant", "tool", "tool"]
+
+
+SCULPTOR = {"device": {"folders": [], "features": ["character"]}}
+
+
+async def test_a_character_is_offered_only_when_the_companion_can_sculpt(registry, alice, upstream):
+    assert "character" in (await alice.get("/health")).json()["features"]
+    c = await alice.conversation()
+    ask = "Fais-moi une figurine de dragon à imprimer"
+    await alice.say(c["id"], ask, **READY)
+    assert "pc_character" not in names(upstream.chats[-1][1])
+    assert "dépasse ce que ces formes" in upstream.chats[-1][1]["messages"][0]["content"]
+    await alice.say(c["id"], ask, **SCULPTOR)
+    system = upstream.chats[-1][1]["messages"][0]["content"]
+    assert {"pc_character", "pc_3d_create"} <= names(upstream.chats[-1][1])
+    assert "toujours un personnage original" in system and "dépasse ce que ces formes" not in system
+
+
+async def test_an_original_character_can_be_proposed_without_being_built(registry, alice, upstream):
+    c = await alice.conversation()
+    said = "Je ne copie pas ce personnage. Je te propose Noisette, un hérisson brun à écharpe verte. Ça te va ?"
+    upstream.queue(said)
+    events = await alice.say(c["id"], "génère une figurine 3D du hérisson d'un jeu vidéo", **SCULPTOR)
+    text = "".join(d["text"] for e, d in events if e == "delta")
+    assert text == said and len(upstream.chats) == 1

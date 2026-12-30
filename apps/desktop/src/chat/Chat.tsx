@@ -61,7 +61,7 @@ const Message = memo(function Message({ m }: { m: ChatMessage }) {
   );
 });
 
-const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", type: "Aira voudrait saisir un texte", change: "Aira voudrait changer ceci", share: "Aira voudrait envoyer des données de ton PC", learn: "Aira voudrait retenir ceci", object: "Aira voudrait enregistrer cet objet", print: "Aira a préparé cette impression" };
+const asks = { access: "Aira voudrait ouvrir un dossier", write: "Aira voudrait écrire un fichier", move: "Aira voudrait déplacer un élément", delete: "Aira voudrait supprimer un élément", type: "Aira voudrait saisir un texte", change: "Aira voudrait changer ceci", share: "Aira voudrait envoyer des données de ton PC", learn: "Aira voudrait retenir ceci", object: "Aira voudrait enregistrer cet objet", print: "Aira a préparé cette impression", sketch: "Je sculpte ce personnage ?" };
 
 /** Rien ne change sur le PC sans ce clic. Le contenu entier est affiché : c'est lui qu'on autorise. */
 function Permission({ demand: d }: { demand: Demand }) {
@@ -86,10 +86,11 @@ function Permission({ demand: d }: { demand: Demand }) {
       {d.before !== undefined && <details><summary>Contenu actuel</summary><pre>{d.before}</pre></details>}
       {d.after !== undefined && <><small>{d.kind === "type" || d.kind === "change" ? "Texte exact" : d.before === undefined ? "Contenu" : "Nouveau contenu"}</small><pre>{d.after || "(vide)"}</pre></>}
       <div className="buttons">
-        <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : d.kind === "object" ? "Enregistrer" : d.kind === "print" ? "Ouvrir OrcaSlicer" : d.kind === "share" ? "Envoyer à ce fournisseur" : "Autoriser"}</button>
+        <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : d.kind === "object" ? "Enregistrer" : d.kind === "print" ? "Ouvrir OrcaSlicer" : d.kind === "sketch" ? "Le faire en 3D" : d.kind === "share" ? "Envoyer à ce fournisseur" : "Autoriser"}</button>
         {d.app && <button disabled={sent || !ready} onClick={() => settle(true, "session")}>Pour cette session</button>}
         {d.app && <button disabled={sent || !ready} onClick={() => settle(true, "always")}>Toujours autoriser</button>}
-        <button disabled={sent} onClick={() => settle(false)}>Refuser</button>
+        {d.again && <button disabled={sent || !ready} onClick={() => settle(true, "again")}>Une autre image</button>}
+        <button disabled={sent} onClick={() => settle(false)}>{d.kind === "sketch" ? "Annuler" : "Refuser"}</button>
       </div>
       {d.app && <small>Les deux boutons du milieu valent pour les clics et la saisie dans {d.app}. Aira redemandera quand même avant de supprimer, d'envoyer ou d'installer.</small>}
     </div>
@@ -108,7 +109,7 @@ export function Chat({ state }: { state: State }) {
 
   useLayoutEffect(() => {
     if (follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages, live, failure, state.demand, state.made]);
+  }, [messages, live, failure, state.demand, state.made, state.making]);
   useEffect(() => {
     const focus = () => input.current?.focus();
     focus();
@@ -150,6 +151,7 @@ export function Chat({ state }: { state: State }) {
         )}
         {messages.map((m) => <Message key={m.id} m={m} />)}
         {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}<span className="dots" aria-label="Aira réfléchit"><i /><i /><i /></span><Files files={state.made} mine={false} /></article>}
+        {state.making !== null && <div className="card"><small className="searching">{state.making}…</small><div className="buttons"><button onClick={() => void aira.call("stopMaking")}>Arrêter la création</button></div></div>}
         {state.demand && <Permission key={state.demand.id} demand={state.demand} />}
         {failure && (
           <div className="failure" role="alert">

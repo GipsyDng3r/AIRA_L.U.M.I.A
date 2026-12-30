@@ -7,6 +7,8 @@ import { api, ApiError } from "./api";
 import { act, delicate, describe, gestures, heavy, judge, lookAt, mayControl, trustable, type Box, type Gesture, type Item, type View } from "./control";
 import { store, stored } from "./store";
 import { buildObject, checkDesign, checkTuning, measures, namedPiece, prepare, PRINTABLE, recall, saveObject, showInSlicer, userPiece, type Piece } from "./objects";
+import { checkReady, checkWish, makeCharacter, type Wish } from "./character";
+import { rest } from "./link";
 import { playMusic } from "./music";
 import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto, webPage, type Pane } from "./windows";
 
@@ -17,9 +19,13 @@ export interface DeviceAnswer {
   data_b64?: string;
 }
 interface Host {
-  changed: (patch: { folders?: Folder[]; trusted?: Trust[]; journal?: JournalEntry[]; notes?: Note[]; demand?: Demand | null }) => void;
+  changed: (patch: { making?: string | null; folders?: Folder[]; trusted?: Trust[]; journal?: JournalEntry[]; notes?: Note[]; demand?: Demand | null }) => void;
   /** Une demande s'affiche : la bulle doit être visible. */
   asked: () => void;
+  /** Création finie ou ratée : ce qu'il faut en dire. */
+  made: (title: string, text: string, ok: boolean) => void;
+  /** Le modèle du PC est revenu : le serveur doit le redemander. */
+  back: () => void;
   window: () => BrowserWindow;
   enabled: () => boolean;
   /** Bords de l'écran allumés et bouton Arrêter, sur l'écran de cette fenêtre. Null les éteint. */
@@ -96,6 +102,9 @@ export function distrust(key: string): void {
   host.changed({ trusted: trusts() });
 }
 
+/** Le dernier clic demandait une autre image. */
+let again = false;
+
 /** Affiche une demande et attend le clic. L'arrêt de la réponse, ou la coupure de l'accès, vaut refus. */
 async function ask(demand: Omit<Demand, "id" | "app">, signal: AbortSignal, lasting: { key: string; name: string } | null = null): Promise<boolean> {
   waiting?.settle(false);
@@ -105,7 +114,8 @@ async function ask(demand: Omit<Demand, "id" | "app">, signal: AbortSignal, last
       waiting = {
         demand: shown,
         settle: (accepted, scope = "once") => {
-          if (accepted && lasting && scope !== "once") trust(lasting, scope === "always");
+          again = accepted && scope === "again";
+          if (accepted && lasting && (scope === "session" || scope === "always")) trust(lasting, scope === "always");
           done(accepted);
         },
       };
@@ -128,6 +138,7 @@ export function settle(id: string, accepted: boolean, scope: Scope): void {
 }
 export function cut(): void {
   waiting?.settle(false);
+  stopMaking();
   release();
   session = [];
   host.changed({ trusted: trusts() });
@@ -256,6 +267,62 @@ async function choosePiece(): Promise<Piece> {
 /** Dossier de Documents où vont les objets 3D. Aira ne peut pas en choisir un autre. */
 const OBJECTS = "Aira 3D";
 
+// --- Personnages 3D ------------------------------------------------------------
+
+/** Demandé pendant la réponse en cours. Le modèle qui l'écrit occupe encore la carte graphique : le travail commence après. */
+let planned: Wish | null = null;
+let making: AbortController | null = null;
+export function stopMaking(): void {
+  planned = null;
+  making?.abort();
+}
+
+/** À la fin d'une réponse. Si elle a été arrêtée, rien ne commence. `scripts` : dossier des scripts fixes. */
+export async function startPlanned(kept: boolean, scripts: string): Promise<void> {
+  const wish = planned;
+  planned = null;
+  if (!wish || !kept || making || !host.enabled()) return;
+  const { signal } = (making = new AbortController());
+  const title = `Personnage « ${wish.name} »`;
+  try {
+    const made = await makeCharacter(wish, {
+      signal, script: join(scripts, "detourage.py"),
+      step: (text) => host.changed({ making: text }),
+      choose: async (picture, own) => {
+        const detail = own ? "La sculpture prend environ quatre minutes. L'image doit être ton propre dessin ou ta propre photo."
+          : "Regarde bien la silhouette : ce qui manque ici manquera en 3D. La sculpture prend environ quatre minutes.";
+        const accepted = await ask({ kind: "sketch", path: wish.name, picture, detail, again: !own }, AbortSignal.any([signal, AbortSignal.timeout(15 * 60_000)]));
+        return !accepted ? "no" : again ? "again" : "yes";
+      },
+      pick: async () => {
+        const { filePaths } = await dialog.showOpenDialog(host.window(), {
+          title: "Choisis l'image de ton personnage, de face, sur un fond uni", buttonLabel: "Prendre cette image", properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+        });
+        return filePaths[0] ?? "";
+      },
+      rest: async () => {
+        const wake = await rest(signal);
+        return () => wake().then(host.back);
+      },
+    });
+    if (!made) return host.made(title, signal.aborted ? "J'ai arrêté la création." : "D'accord, je laisse ce personnage de côté.", true);
+    const { report, picture } = made;
+    const facts = `${measures(report)}.${report.stand ? " J'ai ajouté un socle pour que la figurine tienne debout." : ""}${report.closed ? "" : " Attention : la surface n'est pas fermée, l'impression peut échouer."}`;
+    host.changed({ making: null });
+    const detail = `${facts} Prévois des supports. Les fichiers STL et Blender iront dans Documents, dossier ${OBJECTS}.`;
+    if (!(await ask({ kind: "object", path: wish.name, picture, detail }, signal))) return host.made(title, "Je ne l'ai pas enregistré. Décris-moi ce qu'il faut changer, et je recommence.", true);
+    const name = await saveObject(wish.name, join(app.getPath("documents"), OBJECTS));
+    log("Personnage 3D", `${OBJECTS}/${name}.stl`);
+    host.made(title, `C'est enregistré dans Documents, dossier ${OBJECTS} : ${name}.stl. Pour l'imprimer, demande-moi de préparer « ${wish.name} ».`, true);
+  } catch (e) {
+    log("Personnage 3D", wish.name, false);
+    host.made(title, signal.aborted ? "J'ai arrêté la création." : `Je n'ai pas réussi. ${e instanceof Refused ? e.message : "Une erreur inattendue est survenue sur le PC."}`, signal.aborted);
+  } finally {
+    making = null;
+    host.changed({ making: null });
+  }
+}
+
 // --- Demandes du serveur -----------------------------------------------------
 
 const field = (args: Record<string, unknown>, name: string, max = 1000): string => {
@@ -265,7 +332,7 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_music: "Musique", pc_type: "Saisie", pc_browse: "Page Web", pc_look: "Regard", pc_act: "Geste", pc_share: "Envoi", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_music: "Musique", pc_type: "Saisie", pc_browse: "Page Web", pc_look: "Regard", pc_act: "Geste", pc_share: "Envoi", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D", pc_character: "Personnage 3D" }[tool];
   const subject = String(args.path ?? args.url ?? args.provider ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
@@ -394,6 +461,14 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       const name = await saveObject(design.name, join(app.getPath("documents"), OBJECTS));
       log(label, `${OBJECTS}/${name}.stl`);
       return { text: `Objet enregistré dans Documents/${OBJECTS} : ${name}.stl et ${name}.blend. ${facts}` };
+    }
+    if (tool === "pc_character") {
+      if (planned || making) throw new Refused("Un personnage est déjà en cours de création. L'utilisateur doit attendre, ou l'arrêter.");
+      const wish = checkWish(args);
+      await checkReady(wish);
+      open();
+      planned = wish;
+      return { text: `Le compagnon commence « ${wish.name} » dès la fin de ta réponse : rien n'est encore créé. ${wish.ownPicture ? "L'utilisateur choisira son image" : "Il dessinera d'abord le personnage et montrera l'image"}, puis la sculpture prendra environ quatre minutes. Pendant ce temps, le modèle de ce PC ne peut pas répondre. Annonce-le en deux phrases courtes, sans appeler d'autre outil.` };
     }
     if (tool === "pc_3d_print") {
       const word = (key: string) => (typeof args[key] === "string" ? args[key].slice(0, 120) : "");

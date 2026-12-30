@@ -109,8 +109,9 @@ class DeviceIn(In):
     """Compagnon Windows prêt à ouvrir des fichiers. Seul le nom des dossiers autorisés est donné, pas leur emplacement."""
 
     folders: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=50)
-    # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application.
-    features: list[Literal["control", "music"]] = Field(default_factory=list, max_length=10)
+    # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application. « character » : créer un
+    # personnage 3D avec ComfyUI.
+    features: list[Literal["control", "music", "character"]] = Field(default_factory=list, max_length=10)
 
 
 class PcAnswerIn(In):

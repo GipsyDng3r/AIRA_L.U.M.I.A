@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { isSensitive, Refused } from "./files";
 
 type Vec = [number, number, number];
@@ -33,6 +33,8 @@ export interface Design {
   parts: Part[];
 }
 export interface Report {
+  /** Un socle a été ajouté pour que la figurine tienne debout. */
+  stand?: boolean;
   size: Vec;
   /** En cm³. */
   volume: number;
@@ -193,19 +195,34 @@ export async function buildObject(design: Design, separate: boolean, signal: Abo
     const source = join(folder, "description.json");
     await writeFile(source, JSON.stringify({ ...design, separate }), "utf8");
     const { code, output } = await run(blender, ["--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "3", "--python", script, "--", source, folder], 240_000, signal);
-    const text = await readFile(join(folder, "bilan.json"), "utf8").catch(() => "");
-    if (code !== 0 || !text) {
-      console.error("Blender :", code, output);
-      throw new Refused("Blender n'a pas réussi à construire cet objet. Simplifie les formes, ou évite celles qui se touchent sans se chevaucher.");
-    }
-    const picture = `data:image/png;base64,${(await readFile(join(folder, "apercu.png"))).toString("base64")}`;
-    await mkdir(shelf, { recursive: true });
-    seen.delete(design.name.toLowerCase());
-    await copyFile(join(folder, "objet.stl"), kept(design.name, "stl"));
-    await copyFile(join(folder, "objet.blend"), kept(design.name, "blend"));
-    await writeFile(kept(design.name, "json"), JSON.stringify(design), "utf8");
-    return { report: JSON.parse(text) as Report, picture };
+    return await keepDraft(design.name, folder, code, output, design);
   });
+}
+
+/** Volume fait par ComfyUI : allégé, posé sur ses pieds et rangé avec les autres objets. */
+export async function shapeCharacter(name: string, volume: string, height: number, look: string, signal: AbortSignal): Promise<{ report: Report; picture: string }> {
+  const blender = await findBlender();
+  return await inScratch(async (folder) => {
+    const fixed = join(dirname(script), "personnage.py");
+    const { code, output } = await run(blender, ["--background", "--factory-startup", "--python-exit-code", "3", "--python", fixed, "--", volume, folder, String(height)], 420_000, signal);
+    return await keepDraft(name, folder, code, output, { name, personnage: look || "d'après une image de l'utilisateur", hauteur: height });
+  });
+}
+
+/** Range ce que Blender a produit, et rend son aperçu et son bilan. */
+async function keepDraft(name: string, folder: string, code: number | null, output: string, description: object): Promise<{ report: Report; picture: string }> {
+  const text = await readFile(join(folder, "bilan.json"), "utf8").catch(() => "");
+  if (code !== 0 || !text) {
+    console.error("Blender :", code, output);
+    throw new Refused("Blender n'a pas réussi à construire cet objet. Simplifie les formes, ou évite celles qui se touchent sans se chevaucher.");
+  }
+  const picture = `data:image/png;base64,${(await readFile(join(folder, "apercu.png"))).toString("base64")}`;
+  await mkdir(shelf, { recursive: true });
+  seen.delete(name.toLowerCase());
+  await copyFile(join(folder, "objet.stl"), kept(name, "stl"));
+  await copyFile(join(folder, "objet.blend"), kept(name, "blend"));
+  await writeFile(kept(name, "json"), JSON.stringify(description), "utf8");
+  return { report: JSON.parse(text) as Report, picture };
 }
 
 /** Copie sous un nom libre : rien n'est jamais écrasé. */
