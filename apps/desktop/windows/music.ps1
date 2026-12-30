@@ -161,6 +161,7 @@ public static class Music {
 '@
 
 $APP = 'AmazonMobileLLC.AmazonMusic_*'
+# PowerShell ne distingue pas les majuscules : aucune variable ne doit reprendre ces noms.
 $EDIT = 42; $BUTTON = 43; $LINK = 30
 $PLAY = '^(lire|lecture|play|tout lire|play all)\b'
 
@@ -178,6 +179,22 @@ function Until($seconds, [scriptblock]$look) {
 }
 function Field { [Music]::Read($w) | Where-Object { $_.role -eq $EDIT -and $_.Shown -and $_.name -match 'recherch|search' } | Select-Object -First 1 }
 
+function Dump {
+  , @([Music]::Read($w) | Where-Object { $_.name -and $_.role -in $EDIT, $BUTTON, $LINK, 41, 33, 34, 28, 29 } | Select-Object -First 300 role, name, value, Shown, x, y, w, h, depth)
+}
+# Éléments entre le titre « Résultats de recherche pour … » et la barre du bas, qui affiche aussi l'artiste en cours.
+function Results($words) {
+  $all = @([Music]::Read($w)); $from = -1; $to = $all.Count
+  for ($i = 0; $i -lt $all.Count; $i++) {
+    $n = $all[$i]
+    if ($n.role -ne 41) { continue }
+    if ($from -lt 0) {
+      if ($n.Shown -and (Plain $n.name) -match ('^(resultats|search results|results) .*' + [regex]::Escape($words) + '$')) { $from = $i }
+    } elseif ($n.name -match '^\d{1,2}(:\d{2}){1,2}$') { $to = $i; break }
+  }
+  if ($from -ge 0 -and $to -gt $from + 1) { $all[($from + 1)..($to - 1)] }
+}
+
 $w = [Music]::Window()
 if ($w -eq [IntPtr]::Zero) {
   if ($ask.id -notlike $APP) { Refuse 'Amazon Music n''est pas ouvert.' }
@@ -188,11 +205,12 @@ if ($w -eq [IntPtr]::Zero) {
 
 # Relevé pour mettre au point : ce que montre la fenêtre, sans rien toucher.
 if ($ask.do -eq 'dump') {
-  Answer @{ nodes = @([Music]::Read($w) | Where-Object { $_.name -and $_.role -in $EDIT, $BUTTON, $LINK, 41, 33, 34 } | Select-Object -First 300 role, name, value, Shown, x, y, w, h, depth) }
+  Answer @{ nodes = (Dump) }
 }
 
 if ($ask.do -eq 'search') {
   $query = [string]$ask.query
+  $title = [string]$ask.title
   $before = Playing (Session $APP)
   $field = Until 20 { Field }
   if (-not $field) { Refuse 'Le champ de recherche d''Amazon Music n''a pas été trouvé.' }
@@ -201,26 +219,22 @@ if ($ask.do -eq 'search') {
   if (-not (Until 1 { $field.Focused })) { $null = $field.Press() }
   # Rien n'est tapé tant que le clavier n'est pas dans ce champ-là.
   if (-not (Until 2 { $f = Field; $f -and $f.Focused })) { Refuse 'Le champ de recherche n''a pas pris le clavier : rien n''a été cherché.' }
-  $old = @([Music]::Read($w) | Where-Object { $_.role -in $BUTTON, $LINK } | ForEach-Object { $_.name }) -join '|'
   if (-not [Music]::Type($w, $query)) { Refuse 'La recherche s''est arrêtée en route : la fenêtre n''était plus devant.' }
   if (-not [Music]::Enter($w)) { Refuse 'La recherche s''est arrêtée en route : la fenêtre n''était plus devant.' }
-  # La page a changé et montre un résultat qui porte ces mots.
+  # Lien du titre ou de l'album s'il est demandé, sinon de l'artiste : d'abord le nom exact, puis celui qui le contient.
   $words = Plain $query
-  $nodes = Until 12 {
-    $all = [Music]::Read($w)
-    $names = @($all | Where-Object { $_.role -in $BUTTON, $LINK } | ForEach-Object { $_.name }) -join '|'
-    if ($names -ne $old -and ($all | Where-Object { $_.role -ne $EDIT -and $_.Shown -and (Plain $_.name).Contains($words) })) { , $all }
+  $aim = Plain $(if ($title) { $title } else { $query })
+  $target = Until 12 {
+    $links = @(Results $words | Where-Object { $_.role -eq $LINK -and $_.Shown })
+    @($links | Where-Object { (Plain $_.name) -eq $aim }) + @($links | Where-Object { " $(Plain $_.name) ".Contains(" $aim ") }) | Select-Object -First 1
   }
-  if ($ask.dry) { Answer @{ nodes = @([Music]::Read($w) | Where-Object { $_.name -and $_.role -in $EDIT, $BUTTON, $LINK, 41, 33, 34 } | Select-Object -First 300 role, name, value, Shown, x, y, w, h, depth) } }
-  if (-not $nodes) { Refuse "Amazon Music n'a rien trouvé pour « $query »." }
-  $button = $nodes | Where-Object { $_.role -eq $BUTTON -and $_.Shown -and $_.name -match $PLAY } | Select-Object -First 1
-  if (-not $button) {
-    # Pas de lecture directe : la page du premier résultat, elle, en propose une.
-    $link = $nodes | Where-Object { $_.role -eq $LINK -and $_.Shown -and (Plain $_.name).Contains($words) } | Select-Object -First 1
-    if (-not $link -or -not $link.Press()) { Refuse 'Les résultats sont affichés, mais Aira n''y a pas trouvé de bouton de lecture.' }
-    $button = Until 10 { [Music]::Read($w) | Where-Object { $_.role -eq $BUTTON -and $_.Shown -and $_.name -match $PLAY } | Select-Object -First 1 }
-  }
-  if (-not $button -or -not $button.Press()) { Refuse 'Les résultats sont affichés, mais Aira n''y a pas trouvé de bouton de lecture.' }
+  if ($ask.dry) { Answer @{ target = [string]$target.name; nodes = (Dump) } }
+  if (-not $target) { Refuse "Amazon Music n'a rien trouvé pour « $query »." }
+  # Les résultats n'ont pas de bouton de lecture : la page de l'artiste ou de l'album en a un.
+  if (-not $target.Press()) { Refuse 'Les résultats sont affichés, mais Aira n''a pas pu ouvrir celui-ci.' }
+  $start = Until 15 { [Music]::Read($w) | Where-Object { $_.role -eq $BUTTON -and $_.Shown -and $_.name -match $PLAY } | Select-Object -First 1 }
+  if ($ask.page) { Answer @{ target = [string]$target.name; nodes = (Dump) } }
+  if (-not $start -or -not $start.Press()) { Refuse 'La page est ouverte, mais Aira n''y a pas trouvé de bouton de lecture.' }
   # Seul Windows dit ce qui joue vraiment.
   $now = Until 12 {
     $p = Playing (Session $APP)
