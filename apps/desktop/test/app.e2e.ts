@@ -328,7 +328,7 @@ it("ouvre les fichiers du PC, avec un accord pour chaque changement", async () =
     await card.getByText("Nouveau texte").waitFor();
     await chat.screenshot({ path: join(shots, "accord.png"), omitBackground: true });
     expect(readFileSync(notes, "utf8")).toBe("Ancien texte");
-    await card.getByRole("button", { name: "Autoriser" }).click();
+    await card.getByRole("button", { name: "Autoriser", exact: true }).click();
     await card.getByText("Le fichier ira dans la corbeille").waitFor();
     expect(readFileSync(notes, "utf8")).toBe("Nouveau texte");
     await card.getByRole("button", { name: "Refuser" }).click();
@@ -465,7 +465,7 @@ it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son i
     if (click) {
       await card.waitFor({ timeout: 240_000 });
       if (shot) await chat.screenshot({ path: join(shots, shot), omitBackground: true });
-      await card.getByRole("button", { name: click }).click();
+      await card.getByRole("button", { name: click, exact: true }).click();
     }
     await expect.poll(() => server.device.answers.length, { timeout: 240_000 }).toBe(from + 1);
     await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
@@ -531,7 +531,7 @@ it.runIf(process.platform === "win32")("lance une application et saisit du texte
     if (click) {
       await card.waitFor({ timeout: 120_000 });
       if (tool === "pc_type") await chat.screenshot({ path: join(shots, "saisie.png"), omitBackground: true });
-      await card.getByRole("button", { name: click }).click();
+      await card.getByRole("button", { name: click, exact: true }).click();
     }
     await expect.poll(() => server.device.answers.length, { timeout: 120_000 }).toBe(from + 1);
     await chat.evaluate(() => (window as unknown as Window).aira.call("stop"));
@@ -600,7 +600,7 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
     if (click) {
       await card.waitFor({ timeout: 30_000 });
       await chat.screenshot({ path: join(shots, "changement.png"), omitBackground: true });
-      await card.getByRole("button", { name: click }).click();
+      await card.getByRole("button", { name: click, exact: true }).click();
     }
     await expect.poll(() => answers.length, { timeout: 40_000 }).toBe(from + 1);
     const { text, error, data_b64 } = answers.at(-1)!;
