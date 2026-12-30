@@ -288,6 +288,15 @@ OBJECT_PROMPT = (
     "seulement ceux que la réponse de l'outil dit appliqués : si elle n'en cite aucun, le compagnon doit être mis "
     "à jour en 0.6.1. Dis franchement qu'un visage ou un personnage détaillé dépasse ce que ces formes permettent."
 )
+OBJECT_PLAIN = OBJECT_PROMPT.rpartition(" Dis franchement")[0]  # avec ComfyUI, un personnage est possible
+CHARACTER_PROMPT = (
+    "Pour une figurine, un personnage, un animal ou une créature, appelle pc_character au lieu de pc_3d_create : des formes "
+    "simples n'y suffisent pas. Garde pc_3d_create pour les pièces, boîtes, supports et objets simples. Tu inventes "
+    "toujours un personnage original. Si l'utilisateur nomme un personnage connu, de jeu, de film ou de dessin animé, "
+    "dis-lui en une phrase que tu ne copies pas ce personnage et propose le tien : garde l'animal ou l'idée générale, mais "
+    "choisis un autre nom, d'autres couleurs, une autre silhouette et une autre tenue. Attends son accord avant d'appeler "
+    "l'outil. Après l'appel, le travail reste à faire : ne dis jamais que la figurine est prête."
+)
 PC_NO_HANDS = "Tu ne sais ni cliquer, ni presser une touche, ni voir l'écran."
 PC_HANDS = (
     "Tu sais prendre la main dans une application. Quand il te demande de vérifier, trouver ou changer quelque chose "
@@ -415,8 +424,13 @@ HOME_REMINDER = (
     "redonne simplement ta réponse, sans parler de ce rappel."
 )
 OBJECT_HINT = re.compile(
-    r"\b(3d|stl|blender|orca|orca ?slicer|slicers?|trancheur|remplissage|infill|"
+    r"\b(3d|figurines?|statuettes?|stl|blender|orca|orca ?slicer|slicers?|trancheur|remplissage|infill|"
     r"imprimante|filament|petg|pla|tpu|mod[ée]lis\w*|g-?code)\b|\bimprim\w*",
+    re.I,
+)
+FIGURE = re.compile(
+    r"\b(figurines?|statuettes?|personnages?|animal|animaux|cr[ée]atures?|monstres?|dragons?|mascottes?|h[ée]rissons?|"
+    r"chats?|chiens?|renards?|lapins?|ours|dinosaures?)\b",
     re.I,
 )
 PC_HINT = re.compile(
@@ -796,6 +810,8 @@ async def _converse(
                 continue
             if name == "pc_music" and "music" not in device.features:
                 continue
+            if name == "pc_character" and not (modelling and "character" in device.features):
+                continue
             if offer(name, {k: v for k, v in sample.items() if k in tool.parameters["required"]}, ""):
                 on_pc.append(name)
         tool_ctx.known_urls.discard("https://a.fr")
@@ -810,7 +826,8 @@ async def _converse(
         messages[0].content += "\n\n" + (full := PC_PROMPT.format(folders=folders, hands=hands))
         shorter.append((full, short.PC.format(folders=folders, hands=brief)))
         if "pc_3d_create" in on_pc:
-            messages[0].content += "\n\n" + OBJECT_PROMPT
+            sculpting = "pc_character" in on_pc
+            messages[0].content += "\n\n" + (f"{OBJECT_PLAIN} {CHARACTER_PROMPT}" if sculpting else OBJECT_PROMPT)
             # Se représenter un objet dans l'espace dépasse les plus petits modèles.
             analysis.complexity = max(analysis.complexity, 0.65)
             analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
@@ -891,6 +908,8 @@ async def _converse(
         ctx.prefix = ""
         offered.clear()
     building = acting and "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt))
+    # Proposer un personnage original à la place d'un personnage connu est une bonne réponse, pas un objet oublié.
+    building = building and not ("pc_character" in on_pc and FIGURE.search(prompt))
     reply.step("outils")
     reply.prepared_ms = reply.elapsed()
     lookups = 0

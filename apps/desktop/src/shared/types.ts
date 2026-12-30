@@ -111,11 +111,12 @@ export interface Trust {
   name: string;
   always: boolean;
 }
-export type Scope = "once" | "session" | "always";
+/** `again` : une autre image du même personnage. */
+export type Scope = "once" | "session" | "always" | "again";
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete" | "type" | "change" | "share" | "learn" | "object" | "print";
+  kind: "access" | "write" | "move" | "delete" | "type" | "change" | "share" | "learn" | "object" | "print" | "sketch";
   path: string;
   to?: string;
   before?: string;
@@ -123,6 +124,8 @@ export interface Demand {
   /** Aperçu d'un objet 3D, en data:image/png. */
   picture?: string;
   detail: string;
+  /** Propose aussi une autre image. */
+  again?: boolean;
   /** Application pour laquelle l'accord peut durer. Absent, il ne vaut que pour cette fois. */
   app?: string;
 }
@@ -154,6 +157,8 @@ export interface State {
   live: string | null;
   /** Ce qu'elle cherche sur Internet en ce moment, ou null. */
   searching: string | null;
+  /** Personnage 3D en cours de création : ce qu'elle fait, ou null. */
+  making: string | null;
   /** Fichiers et images reçus pendant la réponse en cours. */
   made: Attachment[];
   failure: Failure | null;
@@ -213,6 +218,7 @@ export interface Calls {
   send: (text: string) => void;
   retry: (confirmOverBudget: boolean, online?: string) => void;
   stop: () => void;
+  stopMaking: () => void;
   newConversation: () => void;
   previousConversation: () => Promise<void>;
   attach: (name: string, data: ArrayBuffer) => void;

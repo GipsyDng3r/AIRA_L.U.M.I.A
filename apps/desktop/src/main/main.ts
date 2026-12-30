@@ -6,8 +6,9 @@ import * as companion from "./companion";
 import { isHush } from "../shared/wake";
 import { hear, micOpened, setLearning, setListening, setupListener, tune, wantsMic } from "./listener";
 import { hush, prepareVoice, setupSpeaker, speak } from "./speaker";
-import { addFolder, clearJournal, cut, distrust, forget, removeFolder, settle, setupDevice } from "./device";
+import { addFolder, clearJournal, cut, distrust, forget, removeFolder, settle, setupDevice, stopMaking } from "./device";
 import { setupObjects } from "./objects";
+import { dropComfy } from "./character";
 import type { Box } from "./control";
 import { setupWindows } from "./windows";
 import { clean, keyWritten, store, stored } from "./store";
@@ -31,6 +32,7 @@ app.on("second-instance", () => {
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => {
   quitting = true;
+  dropComfy();
   // Il arrive que Chromium reste bloqué en se démontant, et l'installateur attendrait alors qu'Aira se ferme.
   // Tout est déjà enregistré : le programme s'arrête net, et ses processus avec lui.
   process.on("exit", () => {
@@ -98,6 +100,10 @@ function ready(): void {
       if (companion.state.settings.voice) speak("J'ai besoin de ton accord.");
     },
     window: () => chat,
+    made: (title, text, ok) => companion.tell(title, text, ok),
+    back: () => {
+      if (companion.state.phase === "ready") companion.lend();
+    },
     enabled: () => companion.state.settings.files,
     control: (box) => showControl(box),
     aside,
@@ -170,6 +176,7 @@ function ready(): void {
         for (const w of [avatar, chat]) if (!w.isDestroyed()) w.webContents.send("state", state);
       },
       avatar: toAvatar,
+      scripts: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "blender"),
       news: () => {
         if (chat.isVisible()) return;
         toAvatar({ type: "alert", on: true });
@@ -493,6 +500,7 @@ const calls: Calls = {
   send: (content) => companion.send(text(content)),
   retry: (confirm, online) => companion.retry(confirm === true, online ? text(online, 40) : ""),
   stop: () => companion.stop(),
+  stopMaking: () => stopMaking(),
   newConversation: () => companion.newConversation(),
   previousConversation: () => companion.previousConversation(),
   attach: (name, data) => {
@@ -505,7 +513,7 @@ const calls: Calls = {
   decide: (id, approve) => companion.decide(text(id, 100), approve === true),
   settle: (id, accepted, scope) => {
     toAvatar({ type: "alert", on: false });
-    settle(text(id, 100), accepted === true, scope === "session" || scope === "always" ? scope : "once");
+    settle(text(id, 100), accepted === true, scope === "session" || scope === "always" || scope === "again" ? scope : "once");
   },
   distrust: (key) => distrust(text(key, 400)),
   addFolder: async () => void (await addFolder()),

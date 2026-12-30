@@ -634,6 +634,19 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:objets", "Blender n'exécute aucun code écrit par le modèle. Rien n'est enregistré sans ton accord.",
         ),
         pc_tool(
+            "pc_character", "PC : personnage 3D avec ComfyUI",
+            "Crée une figurine imprimable d'un personnage, d'un animal ou d'une créature que tu inventes : ComfyUI la "
+            "dessine sur le PC, l'utilisateur choisit l'image, puis elle est sculptée en 3D. Le travail commence après ta "
+            "réponse et dure plusieurs minutes. Jamais un personnage connu (jeu, film, dessin animé, marque).",
+            schema(["name"], name=string("Nom court et original de la figurine", 60),
+                   look=string("En anglais, par petits groupes de mots : espèce, forme du corps, couleurs, visage, tenue. "
+                               "Aucun nom de personnage, de série, de marque ni d'artiste. À omettre avec own_picture", 600),
+                   own_picture={"type": "boolean", "description":
+                                "true si l'utilisateur veut partir de son propre dessin : il choisira le fichier sur le PC"},
+                   height={"type": "number", "minimum": 20, "maximum": 250, "description": "Hauteur en mm, sinon 80"}),
+            "pc:objets", "Tout se fait sur ton PC. Rien n'est sculpté ni enregistré sans ton accord.",
+        ),
+        pc_tool(
             "pc_3d_read", "PC : objets 3D déjà faits",
             "Relit la description d'un objet déjà fait, pour le modifier avec pc_3d_create. Sans nom, liste les objets.",
             schema([], name={"type": "string", "maxLength": 60}), "pc:objets", "Seulement les objets faits par Aira.",
