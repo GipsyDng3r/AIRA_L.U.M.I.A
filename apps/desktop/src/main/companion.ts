@@ -117,7 +117,10 @@ async function enter(found: User): Promise<void> {
 }
 
 export async function connect(address: string): Promise<void> {
+  const before = stored().server;
   await setServer(address);
+  if (stored().server !== before) forget();
+  update({ view: "chat" });
   await begin();
 }
 export const signIn = async (email: string, password: string) => enter(await login(email, password));

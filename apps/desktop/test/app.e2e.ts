@@ -758,3 +758,47 @@ it("retrouve la session et la conversation au redémarrage", async () => {
   // Lancé seul, cet essai n'a pas de conversation à retrouver.
   if (server.seen.some((r) => r.path === "/conversations/c1/messages")) await chat.getByText("Une idée pour ce soir ?").waitFor();
 }, 60_000);
+
+it("change de serveur depuis les réglages, même hors ligne, et revient sans mot de passe", async () => {
+  const phase = () => chat.evaluate(async () => ((await window.aira.call("state")) as { phase: string }).phase);
+  const settings = () => chat.evaluate(() => window.aira.call("view", "settings"));
+  const move = async (url: string) => {
+    await settings();
+    await chat.getByRole("button", { name: "Changer de serveur" }).click();
+    await chat.getByLabel("Adresse d'Aira Server").fill(url);
+    await chat.getByRole("button", { name: "Continuer" }).click();
+  };
+  const login = async () => {
+    await chat.getByLabel("Adresse e-mail").fill("a@b.fr");
+    await chat.getByLabel("Mot de passe").fill("motdepasse1");
+    await chat.getByRole("button", { name: "Se connecter" }).click();
+    await expect.poll(phase).toBe("ready");
+  };
+  const other = await startServer();
+  try {
+    await move(other.url);
+    await login();
+    expect(server.seen.some((r) => r.path === "/auth/logout")).toBe(false);
+    const kept = JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).others[server.url]?.session;
+    await move(server.url);
+    if (kept) await expect.poll(phase).toBe("ready");
+    else await login();
+    await move(other.url);
+    if (kept) await expect.poll(phase).toBe("ready");
+    else await login();
+    if (!kept) return; // sans coffre système, la session ne survit pas au redémarrage
+    // Serveur éteint au démarrage : le choix reste dans les réglages.
+    other.close();
+    await app.close();
+    await launch();
+    await expect.poll(phase, { timeout: 30_000 }).toBe("offline");
+    await settings();
+    await chat.getByRole("button", { name: "Se déconnecter" }).waitFor();
+    await chat.getByRole("button", { name: "Changer de serveur" }).scrollIntoViewIfNeeded();
+    await chat.screenshot({ path: join(shots, "reglages-hors-ligne.png") });
+    await move(server.url);
+    await expect.poll(phase).toBe("ready");
+  } finally {
+    other.close();
+  }
+}, 90_000);

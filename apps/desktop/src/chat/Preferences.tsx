@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { ESTELLE, VOICES, type Settings, type State } from "../shared/types";
-import { aira, useAction } from "./App";
+import { aira, Server, useAction } from "./App";
 
 const names: Record<string, string> = { Control: "Ctrl", Shift: "Maj", Space: "Espace", Super: "Windows" };
 const pretty = (shortcut: string) => shortcut.split("+").map((k) => names[k] ?? k).join(" + ");
@@ -52,10 +52,12 @@ export function Preferences({ state }: { state: State }) {
   const [city, setCity] = useState(s.city);
   const { ear } = state;
   const folder = useAction();
+  const [changing, setChanging] = useState(false);
   const site = (page: string) => void aira.call("openSite", page);
   const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen" | "files", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
+  if (changing) return <Server state={state} onCancel={() => setChanging(false)} />;
   return (
     <div className="page top">
       <h2>Voix</h2>
@@ -168,7 +170,10 @@ export function Preferences({ state }: { state: State }) {
 
           <h2>Compte</h2>
           <p>{state.name && `${state.name} · `}{state.server}</p>
-          {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => aira.call("logout"))}>Se déconnecter</button>}
+          <div className="buttons">
+            <button onClick={() => setChanging(true)}>Changer de serveur</button>
+            {(state.phase === "ready" || state.phase === "offline") && <button disabled={busy} onClick={() => void run(() => aira.call("logout"))}>Se déconnecter</button>}
+          </div>
         </>
       )}
       <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix est calculée sur ce PC avec Pocket TTS ou Supertonic 3, et l'écoute avec Kroko ASR.</small>

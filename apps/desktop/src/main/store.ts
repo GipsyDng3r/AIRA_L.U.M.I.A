@@ -11,6 +11,8 @@ interface Saved {
   /** Jeton de renouvellement, chiffré par Windows pour cet utilisateur. */
   session: string;
   conversation: string;
+  /** Sessions des autres serveurs, chiffrées de même, pour y revenir sans mot de passe. */
+  others: Record<string, { session: string; conversation: string }>;
   position: { x: number; y: number } | null;
   dock: Side | null;
   settings: Settings;
@@ -35,7 +37,7 @@ const file = () => join(app.getPath("userData"), "aira.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {
-  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], trusted: [], journal: [], notes: [], settings: defaults, voices: 2, missions: null };
+  const empty: Saved = { server: "", session: "", conversation: "", others: {}, position: null, dock: null, folders: [], trusted: [], journal: [], notes: [], settings: defaults, voices: 2, missions: null };
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
     const settings = clean({ ...defaults, ...saved.settings });
@@ -90,6 +92,17 @@ export function refreshToken(): string | null {
   } catch {
     return null;
   }
+}
+
+/** Passe à un autre serveur, en gardant de quoi revenir au précédent. */
+export function changeServer(server: string): void {
+  const { server: before, session, conversation, others } = stored();
+  const { [server]: back, ...rest } = others;
+  volatileToken = null;
+  store({
+    server, session: back?.session ?? "", conversation: back?.conversation ?? "", missions: null,
+    others: before && session ? { ...rest, [before]: { session, conversation } } : rest,
+  });
 }
 
 export function setRefreshToken(token: string | null): void {

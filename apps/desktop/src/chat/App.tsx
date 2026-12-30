@@ -82,7 +82,7 @@ export function useAction() {
   return { error, busy, run };
 }
 
-export function Server({ state }: { state: State }) {
+export function Server({ state, onCancel }: { state: State; onCancel?: () => void }) {
   const [address, setAddress] = useState(state.server);
   const { error, busy, run } = useAction();
   const submit = (e: FormEvent) => {
@@ -98,6 +98,7 @@ export function Server({ state }: { state: State }) {
       </label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="main" disabled={busy}>{busy ? "Recherche…" : "Continuer"}</button>
+      {onCancel && <button type="button" className="link" onClick={onCancel}>Annuler</button>}
     </form>
   );
 }
@@ -107,7 +108,7 @@ function Login({ state }: { state: State }) {
   const [password, setPassword] = useState("");
   const [changing, setChanging] = useState(false);
   const { error, busy, run } = useAction();
-  if (changing) return <Server state={state} />;
+  if (changing) return <Server state={state} onCancel={() => setChanging(false)} />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(() => aira.call("login", email, password));
@@ -128,7 +129,7 @@ function Login({ state }: { state: State }) {
 function Offline({ state }: { state: State }) {
   const [changing, setChanging] = useState(false);
   const { busy, run } = useAction();
-  if (changing) return <Server state={state} />;
+  if (changing) return <Server state={state} onCancel={() => setChanging(false)} />;
   return (
     <div className="page">
       <h1>Je n'arrive pas à joindre ton serveur</h1>

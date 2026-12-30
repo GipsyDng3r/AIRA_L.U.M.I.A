@@ -1,7 +1,7 @@
 /** Échanges avec Aira Server. Ils passent par ici, jamais par les fenêtres, qui ne voient donc aucun jeton. */
 import { net } from "electron";
 import { parseSse, type SseEvent } from "../shared/sse";
-import { refreshToken, setRefreshToken, store, stored } from "./store";
+import { changeServer, refreshToken, setRefreshToken, stored } from "./store";
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}) {
@@ -50,8 +50,9 @@ export async function setServer(input: string): Promise<void> {
   }
   if (!ok) throw new ApiError(0, "serveur_injoignable", "Aucun serveur Aira ne répond à cette adresse. Vérifie l'adresse, et que Tailscale est connecté sur ce PC.");
   if (url !== stored().server) {
-    forgetSession();
-    store({ server: url, conversation: "", missions: null });
+    await refreshing?.catch(() => null); // sa réponse vaut pour l'ancien serveur
+    accessToken = null;
+    changeServer(url);
   }
 }
 
@@ -124,10 +125,11 @@ export const siteCode = async () => (await api.post<{ code: string }>("/auth/lin
 
 export async function logout(): Promise<void> {
   try {
-    if (accessToken) await authorized("/auth/logout", { method: "POST" });
+    if (accessToken) await authorized("/auth/logout", { method: "POST", signal: AbortSignal.timeout(5000) });
   } catch {
     // Hors ligne : la session locale est tout de même effacée.
   }
+  await refreshing?.catch(() => null);
   forgetSession();
 }
 
