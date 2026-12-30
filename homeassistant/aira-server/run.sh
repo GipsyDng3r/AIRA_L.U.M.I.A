@@ -23,7 +23,6 @@ unset SUPERVISOR_TOKEN HASSIO_TOKEN
 hostname=$(option hostname); hostname=${hostname:-aira}
 auth_key=$(option tailscale_auth_key)
 extra_origins=$(option extra_origins)
-# « 192.168.1.20 » suffit : le port d'Ollama est toujours le même.
 
 if [ ! -f /data/secrets.env ]; then
   [ ! -f /data/postgres/PG_VERSION ] || { say "secrets.env a disparu alors que la base existe. Restaure une sauvegarde."; exit 1; }
