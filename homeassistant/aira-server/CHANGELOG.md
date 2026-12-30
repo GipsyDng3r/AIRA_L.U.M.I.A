@@ -1,5 +1,9 @@
 # Versions
 
+## 2.0.0-beta.10
+
+- Avec le compagnon 0.9.4 et ComfyUI, Aira crée des personnages 3D originaux : elle montre d'abord un dessin, puis le sculpte sur ton PC.
+
 ## 2.0.0-beta.9
 
 - Caméras : une demande claire (« fais un snap de la caméra du bureau », « enlève son mode privacy ») est exécutée par le serveur, sans attendre le modèle.
