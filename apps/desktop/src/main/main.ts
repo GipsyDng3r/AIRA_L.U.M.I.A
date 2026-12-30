@@ -6,7 +6,7 @@ import * as companion from "./companion";
 import { isHush } from "../shared/wake";
 import { hear, micOpened, setLearning, setListening, setupListener, tune, wantsMic } from "./listener";
 import { hush, prepareVoice, setupSpeaker, speak } from "./speaker";
-import { addFolder, clearJournal, cut, forget, removeFolder, settle, setupDevice } from "./device";
+import { addFolder, clearJournal, cut, distrust, forget, removeFolder, settle, setupDevice } from "./device";
 import { setupObjects } from "./objects";
 import type { Box } from "./control";
 import { setupWindows } from "./windows";
@@ -154,6 +154,7 @@ function ready(): void {
   // La page de l'avatar se recharge si la carte graphique est réinitialisée.
   let loaded = false;
   avatar.webContents.on("did-finish-load", () => {
+    toAvatar({ type: "volume", value: stored().settings.volume });
     if (!loaded) return void (loaded = true);
     tellDock();
     void companion.dress();
@@ -426,6 +427,7 @@ function change(patch: Partial<Settings>): void {
     registerShortcut();
     companion.update({});
   }
+  if (settings.volume !== before.volume) toAvatar({ type: "volume", value: settings.volume });
   if (!settings.voice) hush();
   else if (settings.speaker !== before.speaker || !before.voice) prepareVoice();
   if (!settings.files) cut();
@@ -491,10 +493,11 @@ const calls: Calls = {
   download: (file) => companion.download(file, chat),
   picture: (id) => companion.picture(text(id, 100)) as unknown as string,
   decide: (id, approve) => companion.decide(text(id, 100), approve === true),
-  settle: (id, accepted) => {
+  settle: (id, accepted, scope) => {
     toAvatar({ type: "alert", on: false });
-    settle(text(id, 100), accepted === true);
+    settle(text(id, 100), accepted === true, scope === "session" || scope === "always" ? scope : "once");
   },
+  distrust: (key) => distrust(text(key, 400)),
   addFolder: async () => void (await addFolder()),
   removeFolder: (name) => removeFolder(text(name, 200)),
   clearJournal: () => clearJournal(),

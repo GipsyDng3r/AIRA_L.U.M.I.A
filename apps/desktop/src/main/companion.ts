@@ -47,7 +47,7 @@ export const state: State = {
   phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, made: [], failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", ear: { status: "off", progress: 0, message: "", using: "", learning: 0 }, inputs: [],
-  folders: [...stored().folders], journal: [...stored().journal], notes: [...stored().notes], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
+  folders: [...stored().folders], trusted: [...stored().trusted], journal: [...stored().journal], notes: [...stored().notes], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
 };
 
 let scheduled: NodeJS.Timeout | null = null;

@@ -2,7 +2,7 @@ import { ArrowUp, Download, FileText, LoaderCircle, Paperclip, Square, X } from 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Attachment, ChatMessage, Demand, State } from "../shared/types";
+import type { Attachment, ChatMessage, Demand, Scope, State } from "../shared/types";
 import { Icon, aira, useAction } from "./App";
 
 /** Le HTML d'une réponse n'est jamais interprété, et une image distante devient un lien : elle pourrait servir de traceur. */
@@ -72,9 +72,9 @@ function Permission({ demand: d }: { demand: Demand }) {
     const timer = window.setTimeout(() => setReady(true), 700);
     return () => window.clearTimeout(timer);
   }, []);
-  const settle = (accepted: boolean) => {
+  const settle = (accepted: boolean, scope: Scope = "once") => {
     setSent(true);
-    void aira.call("settle", d.id, accepted);
+    void aira.call("settle", d.id, accepted, scope);
   };
   return (
     <div className="card demand" role="alertdialog" aria-label={asks[d.kind]}>
@@ -87,8 +87,11 @@ function Permission({ demand: d }: { demand: Demand }) {
       {d.after !== undefined && <><small>{d.kind === "type" || d.kind === "change" ? "Texte exact" : d.before === undefined ? "Contenu" : "Nouveau contenu"}</small><pre>{d.after || "(vide)"}</pre></>}
       <div className="buttons">
         <button className="main" disabled={sent || !ready} onClick={() => settle(true)}>{d.kind === "access" ? "Choisir le dossier" : d.kind === "object" ? "Enregistrer" : d.kind === "print" ? "Ouvrir OrcaSlicer" : d.kind === "share" ? "Envoyer à ce fournisseur" : "Autoriser"}</button>
+        {d.app && <button disabled={sent || !ready} onClick={() => settle(true, "session")}>Pour cette session</button>}
+        {d.app && <button disabled={sent || !ready} onClick={() => settle(true, "always")}>Toujours autoriser</button>}
         <button disabled={sent} onClick={() => settle(false)}>Refuser</button>
       </div>
+      {d.app && <small>Les deux boutons du milieu valent pour les clics et la saisie dans {d.app}. Aira redemandera quand même avant de supprimer, d'envoyer ou d'installer.</small>}
     </div>
   );
 }

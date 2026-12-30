@@ -1,10 +1,10 @@
 /** Demandes d'Aira sur le PC, fichiers, applications, saisie et objets 3D : contrôle, accord affiché, journal et coupure. */
 import { app, dialog, nativeImage, shell, type BrowserWindow } from "electron";
 import { basename, join, sep } from "node:path";
-import type { Demand, Folder, JournalEntry, Note } from "../shared/types";
+import type { Demand, Folder, JournalEntry, Note, Scope, Trust } from "../shared/types";
 import { checkFolder, list, locate, planDelete, planMove, planWrite, read, Refused, search, toShow, type Change } from "./files";
 import { api, ApiError } from "./api";
-import { act, describe, gestures, judge, lookAt, mayControl, type Box, type Gesture, type Item, type View } from "./control";
+import { act, delicate, describe, gestures, heavy, judge, lookAt, mayControl, trustable, type Box, type Gesture, type Item, type View } from "./control";
 import { store, stored } from "./store";
 import { buildObject, checkDesign, checkTuning, measures, namedPiece, prepare, PRINTABLE, recall, saveObject, showInSlicer, userPiece, type Piece } from "./objects";
 import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto, webPage, type Pane } from "./windows";
@@ -16,7 +16,7 @@ export interface DeviceAnswer {
   data_b64?: string;
 }
 interface Host {
-  changed: (patch: { folders?: Folder[]; journal?: JournalEntry[]; notes?: Note[]; demand?: Demand | null }) => void;
+  changed: (patch: { folders?: Folder[]; trusted?: Trust[]; journal?: JournalEntry[]; notes?: Note[]; demand?: Demand | null }) => void;
   /** Une demande s'affiche : la bulle doit être visible. */
   asked: () => void;
   window: () => BrowserWindow;
@@ -29,7 +29,7 @@ interface Host {
 let host: Host;
 export const setupDevice = (h: Host) => void (host = h);
 
-let waiting: { demand: Demand; settle: (accepted: boolean) => void } | null = null;
+let waiting: { demand: Demand; settle: (accepted: boolean, scope?: Scope) => void } | null = null;
 
 function log(action: string, path: string, ok = true): void {
   const journal = [{ at: new Date().toISOString(), action, path, ok }, ...stored().journal].slice(0, 200);
@@ -70,13 +70,44 @@ export async function forget(id: string): Promise<void> {
   await loadNotes();
 }
 
+// --- Accords durables ---------------------------------------------------------
+
+/** Accordés jusqu'à la fermeture du compagnon, ou jusqu'à la coupure de l'accès au PC. */
+let session: Trust[] = [];
+const trusts = () => [...stored().trusted, ...session];
+const trusted = (pane: Pane) => {
+  const app = trustable(pane);
+  return !!app && trusts().some((t) => t.key === app.key);
+};
+function trust(app: { key: string; name: string }, always: boolean): void {
+  session = session.filter((t) => t.key !== app.key);
+  if (always) store({ trusted: [...stored().trusted.filter((t) => t.key !== app.key), { ...app, always }] });
+  else session.push({ ...app, always });
+  log(always ? "Toujours autorisée" : "Autorisée pour la session", app.name);
+  host.changed({ trusted: trusts() });
+}
+export function distrust(key: string): void {
+  const gone = trusts().find((t) => t.key === key);
+  if (!gone) return;
+  session = session.filter((t) => t.key !== key);
+  store({ trusted: stored().trusted.filter((t) => t.key !== key) });
+  log("Autorisation retirée", gone.name);
+  host.changed({ trusted: trusts() });
+}
+
 /** Affiche une demande et attend le clic. L'arrêt de la réponse, ou la coupure de l'accès, vaut refus. */
-async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boolean> {
+async function ask(demand: Omit<Demand, "id" | "app">, signal: AbortSignal, lasting: { key: string; name: string } | null = null): Promise<boolean> {
   waiting?.settle(false);
-  const shown = { ...demand, id: crypto.randomUUID() };
+  const shown: Demand = { ...demand, ...(lasting && { app: lasting.name }), id: crypto.randomUUID() };
   try {
     return await new Promise<boolean>((done) => {
-      waiting = { demand: shown, settle: done };
+      waiting = {
+        demand: shown,
+        settle: (accepted, scope = "once") => {
+          if (accepted && lasting && scope !== "once") trust(lasting, scope === "always");
+          done(accepted);
+        },
+      };
       signal.addEventListener("abort", () => done(false), { once: true });
       if (signal.aborted) return done(false);
       host.changed({ demand: shown });
@@ -91,12 +122,14 @@ async function ask(demand: Omit<Demand, "id">, signal: AbortSignal): Promise<boo
 }
 
 /** Le numéro évite qu'un clic parti sur une demande en valide une autre, arrivée entre-temps. */
-export function settle(id: string, accepted: boolean): void {
-  if (waiting?.demand.id === id) waiting.settle(accepted);
+export function settle(id: string, accepted: boolean, scope: Scope): void {
+  if (waiting?.demand.id === id) waiting.settle(accepted, scope);
 }
 export function cut(): void {
   waiting?.settle(false);
   release();
+  session = [];
+  host.changed({ trusted: trusts() });
 }
 
 // --- Prise en main d'une application -------------------------------------------
@@ -153,7 +186,8 @@ async function control(tool: "pc_look" | "pc_act", args: Record<string, unknown>
   const named = at && !["Pane", "Window", "Custom", "Document", "Image"].includes(at.type) ? at : null;
   const why = judge(gesture, item ?? named ?? (at?.password ? at : null), view.items, text, change);
   open();
-  if (why) {
+  const always = heavy(gesture, item ?? named, view, text, change);
+  if (why && (always || !trusted(view.window))) {
     const crop = view.picture && nativeImage.createFromBuffer(Buffer.from(view.picture, "base64"));
     const [x, y] = [(place.x - view.left) * view.scale, (place.y - view.top) * view.scale];
     const { width = 0, height = 0 } = crop ? crop.getSize() : {};
@@ -161,7 +195,7 @@ async function control(tool: "pc_look" | "pc_act", args: Record<string, unknown>
     const spot = crop && w && h ? crop.crop({ x: Math.round(Math.max(0, Math.min(width - w, x - w / 2))), y: Math.round(Math.max(0, Math.min(height - h, y - h / 2))), width: w, height: h }).toDataURL() : undefined;
     if (!item && !named && !spot) throw new Refused("Demande d'abord l'image avec pc_look et picture : l'utilisateur doit voir l'endroit avant d'accepter.");
     const detail = `${why}${change ? ` Aira précise : ${change}` : ""}`;
-    if (!(await ask({ kind: "change", path: view.window.title, detail, ...(gesture === "fill" && { after: text }), ...(spot && !item && { picture: spot }) }, signal))) throw new Refused("L'utilisateur a refusé ce changement.");
+    if (!(await ask({ kind: "change", path: view.window.title, detail, ...(gesture === "fill" && { after: text }), ...(spot && !item && { picture: spot }) }, signal, always ? null : trustable(view.window)))) throw new Refused("L'utilisateur a refusé ce changement.");
     open();
   }
   const aim = item ? { target: item } : { ...point!, expect: `${at?.type ?? ""} ${at?.name ?? ""}` };
@@ -323,7 +357,8 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
     if (tool === "pc_type") {
       const text = cleanText(field(args, "text", 5000));
       const pane = await findWindow(typeof args.window === "string" ? args.window.slice(0, 200) : "", () => app.getAppMetrics().map((m) => m.pid), signal);
-      const accepted = await ask({ kind: "type", path: pane.title, after: text, detail: "Le texte ira là où se trouve le curseur dans cette fenêtre. Aira n'appuie pas sur Entrée." }, signal);
+      const always = delicate(text);
+      const accepted = (!always && trusted(pane)) || await ask({ kind: "type", path: pane.title, after: text, detail: "Le texte ira là où se trouve le curseur dans cette fenêtre. Aira n'appuie pas sur Entrée." }, signal, always ? null : trustable(pane));
       if (!accepted) throw new Refused("L'utilisateur a refusé.");
       open();
       await typeInto(pane, text);

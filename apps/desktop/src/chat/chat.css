@@ -58,6 +58,8 @@ select { width: auto; padding: 7px 10px; }
 option { background: var(--solid); }
 .check, .line { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .line > span { flex: none; }
+.line > small { flex: none; min-width: 44px; text-align: right; white-space: nowrap; }
+.line > input[type="range"] { min-width: 0; }
 input[type="checkbox"] { appearance: none; position: relative; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: #ffffff38; cursor: pointer; transition: background .15s; }
 input[type="checkbox"]::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 18px; border-radius: 9px; background: #fff; transition: translate .15s; }
 input[type="checkbox"]:checked { background: #7a45f5; }

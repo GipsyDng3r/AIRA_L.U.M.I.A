@@ -2,6 +2,7 @@ import type { Bridge, Mood, Side } from "../shared/types";
 import { createMic } from "./mic";
 import { createMotion } from "./motion";
 import { type Mouth, mouthAt, mouthTrack } from "./mouth";
+import { createLoudness } from "./loud";
 import { createStage, type Look } from "./stage";
 
 declare global {
@@ -30,6 +31,7 @@ function setMood(next: Mood, ms?: number) {
 
 // --- Voix : les phrases s'enchaînent, la bouche suit le son -----------------
 const audio = new AudioContext();
+const loudness = createLoudness(audio);
 let playing: { source: AudioBufferSourceNode; start: number; end: number; track: Mouth[] }[] = [];
 
 function say(samples: Float32Array, rate: number, more = false) {
@@ -38,7 +40,7 @@ function say(samples: Float32Array, rate: number, more = false) {
   buffer.copyToChannel(new Float32Array(samples), 0);
   const source = audio.createBufferSource();
   source.buffer = buffer;
-  source.connect(audio.destination);
+  source.connect(loudness.input);
   const start = Math.max(audio.currentTime + 0.03, (playing.at(-1)?.end ?? 0) + (more ? 0 : 0.12));
   const item = { source, start, end: start + buffer.duration, track: mouthTrack(samples, rate) };
   source.onended = () => (playing = playing.filter((p) => p !== item));
@@ -89,6 +91,7 @@ function quip(text: string) {
 
 aira.onAvatar((e) => {
   if (e.type === "mood") setMood(e.mood, e.ms);
+  else if (e.type === "volume") loudness.set(e.value);
   else if (e.type === "speech") say(e.samples, e.rate, e.more);
   else if (e.type === "hush") quiet();
   else if (e.type === "look") Object.assign(target, { x: e.x, y: e.y });

@@ -32,6 +32,8 @@ Quand une mission se termine, échoue ou attend un accord, une notification s'af
 
 Les réponses sont lues par Estelle, une voix française de [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (Kyutai), qui tourne sur le PC : ni abonnement, ni envoi du texte à un service. Elle commence à parler avant d'avoir fini de calculer la phrase. Cinq autres voix, de [Supertonic 3](https://github.com/supertone-inc/supertonic), restent proposées dans les paramètres, avec un réglage de vitesse qu'Estelle n'a pas. Si Estelle ne démarre pas (processeur sans AVX2, par exemple), l'une d'elles la remplace. Le code, les tableaux et les adresses ne sont pas lus. Au-delà de 500 caractères, Aira renvoie à l'écran, sauf réglage contraire. Les licences des modèles interdisent de s'en servir pour tromper ou usurper une identité.
 
+*Volume de sa voix*, dans les paramètres, règle Aira sans toucher au volume du PC ni des autres programmes : de 20 à 200 %, où elle s'entend nettement plus fort sans saturer.
+
 ## Écoute
 
 Répondre à « Aira » s'active dans les paramètres. La première fois, le PC télécharge le modèle français de [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) (57 Mo), gratuit pour un usage non commercial et donc non fourni avec l'installateur. Un micro reste affiché aux pieds d'Aira tant qu'il est ouvert ; le menu du clic droit le coupe.
@@ -53,7 +55,7 @@ Aira peut chercher, lire et ranger des fichiers, ouvrir des dossiers, lancer des
 - Elle lance une application du menu Démarrer, par son nom, sans commande ni argument. Elle dit ce qu'elle ouvre, sans attendre de clic.
 - « Trouve-moi une lampe de bureau » : elle cherche, dit ce qu'elle a retenu et ouvre la page dans ton navigateur, sans attendre de clic. Le serveur n'accepte qu'une adresse trouvée par une recherche ou donnée par toi : une page piégée ne peut pas lui en faire composer une qui contiendrait tes données.
 - Elle connaît les logiciels du menu Démarrer. Quand tu lui demandes de l'aide sur l'un d'eux, elle peut lire sa documentation sur Internet et te proposer d'en retenir l'essentiel. Ces notes rejoignent tes souvenirs, sur ton serveur, et s'effacent dans les paramètres. Aira les relit quand tu parles du logiciel : le modèle utilisé les reçoit alors, quel que soit son fournisseur.
-- Elle saisit un texte là où se trouve ton curseur. La carte d'accord montre le texte exact et la fenêtre visée. Elle n'appuie jamais sur Entrée. Terminaux, boîtes de dialogue, Explorateur, coffres de mots de passe, programmes en administrateur et champs de mot de passe restent fermés ; un champ que Windows ne sait pas décrire aussi.
+- Elle saisit un texte là où se trouve ton curseur. La carte d'accord montre le texte exact et la fenêtre visée, sauf dans une application que tu as autorisée durablement. Elle n'appuie jamais sur Entrée. Terminaux, boîtes de dialogue, Explorateur, coffres de mots de passe, programmes en administrateur et champs de mot de passe restent fermés ; un champ que Windows ne sait pas décrire aussi.
 - Elle prend la main dans une application quand tu lui demandes d'y vérifier ou d'y changer quelque chose. Voir plus bas.
 - Les paramètres listent les dossiers autorisés et tout ce qu'elle a ouvert ou changé. *Accès au PC*, dans le menu du clic droit, coupe tout.
 
@@ -65,6 +67,7 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 
 - **Arrêter** : le bouton en haut de l'écran, ou bouger la souris pendant qu'elle la déplace.
 - **Ton accord** est demandé avant chaque changement : case, choix dans une liste, champ, bouton qui agit. Le compagnon en décide d'après l'élément visé, pas le modèle. Un bouton qu'il ne reconnaît pas demande aussi un accord, avec l'image de l'endroit.
+- **Pour cette session** ou **Toujours autoriser**, sur la carte, valent pour les clics et la saisie dans cette application. La session finit quand Aira se ferme ou quand tu coupes l'accès au PC. Les paramètres listent ces applications, avec un bouton *Retirer*. Aira redemande quand même avant ce qui se rattrape mal (supprimer, envoyer, publier, installer, imprimer…), et chaque fois dans un navigateur. Le reste repose sur le nom des boutons : n'autorise pour toujours qu'une application où une erreur serait sans gravité.
 - **Jamais** un mot de passe, une clé, un achat ni un paiement, même si tu acceptes. Navigateurs, terminaux, Explorateur, outils système, coffres de mots de passe et programmes en administrateur restent fermés.
 - **Ce qui part vers le modèle** : le texte de la fenêtre et, s'il ne suffit pas, l'image de cette seule fenêtre, sans les autres ni le bureau. Seulement vers un [fournisseur vérifié](PRIVACY.md), ou après ton accord. Une fenêtre peut montrer des messages privés : ouvre la bonne rubrique avant de demander.
 - Le contenu dessiné par l'application elle-même, comme la vue 3D d'un logiciel, est mal décrit par Windows. Aira se sert alors de l'image et peut se tromper d'endroit : regarde la carte avant d'accepter.

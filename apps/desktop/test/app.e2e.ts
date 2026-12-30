@@ -219,6 +219,44 @@ it("règle la taille, la voix et le raccourci", async () => {
   await avatar.screenshot({ path: join(shots, "avatar-grande.png"), omitBackground: true });
 });
 
+it("monte sa voix sans toucher au volume du PC", async () => {
+  // Tout ce qui part vers les haut-parleurs passe aussi par une mesure.
+  await avatar.addInitScript(() => {
+    const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
+    const w = window as unknown as { meter?: AnalyserNode };
+    AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
+      if (to instanceof AudioDestinationNode) connect.call(this, (w.meter ??= new AnalyserNode(to.context, { fftSize: 32768 })));
+      return connect.call(this, to);
+    } as typeof AudioNode.prototype.connect;
+  });
+  await avatar.reload();
+  await avatar.waitForFunction(() => "meter" in window);
+  const heard = async (volume: number) => {
+    await chat.evaluate((v) => window.aira.call("settings", { volume: v }), volume);
+    await chat.evaluate(() => window.aira.call("tryVoice"));
+    return avatar.evaluate(async () => {
+      const { meter } = window as unknown as { meter: AnalyserNode };
+      const wave = new Float32Array(32768);
+      const levels: number[] = [];
+      let peak = 0;
+      for (const end = Date.now() + 60_000; Date.now() < end && levels.length < 25; ) {
+        meter.getFloatTimeDomainData(wave);
+        const rms = Math.sqrt(wave.reduce((a, b) => a + b * b, 0) / wave.length);
+        peak = wave.reduce((a, b) => Math.max(a, Math.abs(b)), peak);
+        if (rms > 0.003) levels.push(rms);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return { level: levels.sort((a, b) => a - b).at(-3) ?? 0, peak };
+    });
+  };
+  const [low, normal, loud] = [await heard(0.4), await heard(1), await heard(2)];
+  console.log("Niveaux de la voix", low, normal, loud);
+  expect(low.level).toBeLessThan(normal.level * 0.7);
+  expect(loud.level).toBeGreaterThan(normal.level * 1.6);
+  expect(loud.peak).toBeLessThanOrEqual(1);
+  await chat.evaluate(() => window.aira.call("settings", { volume: 1 }));
+}, 240_000);
+
 it("se range au bord de l'écran, en sort pour faire coucou et quand on ouvre la bulle", async () => {
   /** Colonnes de la fenêtre où Aira est dessinée, de 0 à 1. */
   const drawn = async (name: string) => {
@@ -556,7 +594,7 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
   const saved = () => (existsSync(result) ? readFileSync(result, "utf8") : "");
   const overlays = async () => (await windows()).filter((w) => w.url.includes("overlay") && w.visible).length;
   /** Une seule réponse d'Aira, plusieurs gestes : elle garde la main de l'un à l'autre. */
-  const step = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Refuser") => {
+  const step = async (tool: string, args: Record<string, unknown>, click?: "Autoriser" | "Pour cette session" | "Toujours autoriser" | "Refuser") => {
     const from = answers.length;
     server.device.more([tool, args]);
     if (click) {
@@ -587,9 +625,21 @@ it.runIf(process.platform === "win32")("prend la main dans une application, avec
     expect(saved()).toBe("");
     view = await step("pc_act", { gesture: "click", item: view.item("Réduction du bruit") }, "Autoriser");
     expect(view.said).toMatch(/Réduction du bruit » \(activé\)/);
-    view = await step("pc_act", { gesture: "choose", item: view.item("Micro"), text: "Casque" }, "Autoriser");
+    // Accordé pour la session : plus de carte, jusqu'à ce qu'on retire l'accord.
+    view = await step("pc_act", { gesture: "click", item: view.item("Réduction du bruit") }, "Pour cette session");
+    expect(view.said).toMatch(/Réduction du bruit » \(désactivé\)/);
+    view = await step("pc_act", { gesture: "click", item: view.item("Réduction du bruit") });
+    expect(view.said).toMatch(/Réduction du bruit » \(activé\)/);
+    const trusted = async () => ((await chat.evaluate(() => (window as unknown as Window).aira.call("state"))) as { trusted: { key: string; always: boolean }[] }).trusted;
+    expect(await trusted()).toEqual([{ key: "essai-aira", name: "essai-aira", always: false }]);
+    expect(JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).trusted).toEqual([]);
+    expect((await step("pc_act", { gesture: "click", item: view.item("Avancé…"), change: "Supprime les réglages." }, "Refuser")).said).toContain("refusé");
+    await chat.evaluate(() => (window as unknown as Window).aira.call("distrust", "essai-aira"));
+    expect(await trusted()).toEqual([]);
+    view = await step("pc_act", { gesture: "choose", item: view.item("Micro"), text: "Casque" }, "Toujours autoriser");
     expect(view.said).toContain("« Micro » = Casque");
-    view = await step("pc_act", { gesture: "fill", item: view.item("Nom affiché"), text: "Zoé 😀" }, "Autoriser");
+    expect(JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).trusted).toMatchObject([{ key: "essai-aira", always: true }]);
+    view = await step("pc_act", { gesture: "fill", item: view.item("Nom affiché"), text: "Zoé 😀" });
     expect(saved()).toBe("Casque|True|Zoé 😀|secret-42");
     expect((await step("pc_act", { gesture: "fill", item: view.item("Code"), text: "x" })).said).toContain("mots de passe");
 
