@@ -67,7 +67,7 @@ async def warm(user_id: uuid.UUID, where: str = "", *, again: bool = False) -> N
             return
         r = get_redis()
         last = await r.get(HOT)
-        where = where or last or "pc"
+        where = where or str(last or "pc")
         if last and last != where and not again and await r.ttl(HOT) > HOT_SECONDS - SETTLED:
             return  # une discussion est en cours sur l'autre appareil
         if not await r.set(HOT, where, ex=HOT_SECONDS, nx=not again and last in (None, where)):
