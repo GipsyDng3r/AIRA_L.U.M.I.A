@@ -119,12 +119,13 @@ function Login({ state }: { state: State }) {
   return (
     <form className="page" onSubmit={submit}>
       <h1>Connecte-toi</h1>
-      <p>Utilise ton compte Aira habituel : je retrouverai ta mémoire et tes missions.</p>
+      <p>Utilise ton compte sur ce serveur : {state.server}</p>
       <label>Adresse e-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
       <label>Mot de passe<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="main" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
-      <button type="button" className="link" onClick={() => setChanging(true)}>Changer de serveur ({state.server})</button>
+      <button type="button" className="link" onClick={() => void aira.call("openSite", "")}>Nouveau serveur ? Crée d'abord ton compte sur le site</button>
+      <button type="button" className="link" onClick={() => setChanging(true)}>Changer de serveur</button>
     </form>
   );
 }
