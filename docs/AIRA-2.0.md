@@ -15,6 +15,10 @@ Restent en ligne, comme avant : les mails et l'agenda (Gemini), la création d'i
 
 L'interrupteur « Mon PC d'abord » est dans « Modèles IA ». `LOCAL_FIRST=false` coupe la règle pour tout le serveur.
 
+## Installer l'essai à côté d'AIRA Server
+
+Dans Home Assistant, boutique d'applications, menu, Dépôts, ajoute `https://github.com/GipsyDng3r/AIRA_L.U.M.I.A#aira-2.0`, puis installe « AIRA 2.0 (essai) ». L'application actuelle et ses données ne changent pas. L'essai a sa propre adresse, du type `https://aira-2.exemple.ts.net`, et demande un nouveau compte et tes clés.
+
 ## Relier le PC
 
 1. Installe [Ollama](https://ollama.com/download), puis `ollama pull qwen3.5:9b`.

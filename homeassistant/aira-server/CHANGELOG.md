@@ -1,5 +1,12 @@
 # Versions
 
+## 2.0.0-beta.1
+
+- Version d'essai, séparée d'AIRA Server : elle a ses propres comptes, souvenirs et conversations.
+- Le modèle installé sur ton PC répond en premier. Depuis Android, 1minAI puis OpenRouter prennent le relais quand le PC est éteint.
+- Tes souvenirs, tes documents et ce qui vient de ton PC ne partent en ligne qu'après ton accord.
+- Nouveau réglage « Adresse du modèle sur ton PC ».
+
 ## 0.11.0
 
 - Aira pilote la maison : lumières, chauffage, volets, prises, musique, scènes, caméras. Elle demande un oui avant de toucher aux serrures, à l'alarme, au portail et au garage. Les appareils et leur état ne partent chez aucun fournisseur d'IA.
