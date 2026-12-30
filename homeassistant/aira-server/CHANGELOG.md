@@ -1,5 +1,11 @@
 # Versions
 
+## 2.0.0-beta.9
+
+- Caméras : une demande claire (« fais un snap de la caméra du bureau », « enlève son mode privacy ») est exécutée par le serveur, sans attendre le modèle.
+- « Je t'y autorise » vaut un accord, et relance la demande qu'Aira venait de refuser.
+- « Voilà, j'ai activé… » sans action réelle est repris, puis corrigé.
+
 ## 2.0.0-beta.8
 
 - Ouvrir le site ou l'appli Android prépare le modèle du PC, comme le compagnon.

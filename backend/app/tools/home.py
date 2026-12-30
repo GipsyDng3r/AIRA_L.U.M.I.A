@@ -551,9 +551,12 @@ async def answered(meta: dict[str, Any], text: str) -> Plan | None:
 
 # Une caméra donne souvent plusieurs flux : ces mots ne changent que la qualité, pas la caméra.
 QUALITY = re.compile(r"\b(hd|sd|4k|streams?|flux|direct|main|sub|principal|secondaire)\b|[()]", re.I)
-CAMERA = re.compile(r"\b(cams?|cam[ée]ras?|webcams?)\b", re.I)
+# Avec ses fautes de frappe courantes.
+CAMERA = re.compile(r"\b(cams?|cam[ée]ras?|webcams?|cm[ée]ras?|camras?|cam[ée]rs?|camear?as?)\b", re.I)
 PRIVACY = re.compile(r"\b(privacy|confidentiel\w*|confidentialit[ée]\w*|(mode|vie) priv[ée]e?)\b", re.I)
-VIEW = re.compile(r"\b(allum|montr|affich|voir|vois|regard|mets?\b|ouvr|lanc|v[ée]rifi|image|vue)", re.I)
+VIEW = re.compile(
+    r"\b(allum|montr|affich|voir|vois|regard|mets?\b|ouvr|lanc|v[ée]rifi|image|vue|snap|photo|captur|clich[ée]|instantan[ée])"
+    , re.I)
 LIFT = re.compile(r"\b(enl[èeé]v|d[ée]sactiv|retir|coup|arr[êe]t|quitt|sor[ts]|[ée]tein|supprim)", re.I)
 APPLY = re.compile(r"\b(activ|r[ée]activ|remet|mets?\b|met(s|tre)|pass|allum|lanc)", re.I)
 WHICH_CAMERA = "Quelle caméra veux-tu"
@@ -649,6 +652,44 @@ def camera_wish(prompt: str) -> dict[str, str] | None:
             return None
         return args | {"privacy": "off" if LIFT.search(prompt) else "on"}
     return args if VIEW.search(prompt) or word.start() == 0 else None
+
+
+_ASIDE = set(
+    "fai fait faire fais fait prend prendre donne donner envoie envoyer ok oui alor allez aira peux peut tu veux voudrai je "
+    "pouvoir me depui direct maintenant actuelle actuel encore merci bonjour son sa ce cette ca y en qui que est".split()
+) | _CHATTER  # fmt: skip
+
+
+def camera_order(everything: list[Device], prompt: str, before: list[str]) -> Plan | None:
+    """Demande de caméra comprise en entier : le serveur agit sans modèle. Rien dès qu'un mot lui échappe.
+
+    `before` : derniers messages, du plus récent au plus ancien. « Enlève son mode privé » parle de la caméra citée là."""
+    if len(prompt) > 160 or re.search(r"\b(pas|pourquoi|comment|combien|quand|si)\b", prompt, re.I):
+        return None
+    seen, private = CAMERA.search(prompt), PRIVACY.search(prompt)
+    lift, apply = bool(LIFT.search(prompt)), bool(APPLY.search(prompt))
+    if not (seen or private) or private and lift == apply or not private and not VIEW.search(prompt):
+        return None
+    if not private and re.search(r"\b([ée]tein|coup|d[ée]sactiv|arr[êe]t)", prompt, re.I):
+        return None
+    pool = [d for d in everything if d.domain == "camera"]
+    verbs = (CAMERA, PRIVACY, VIEW, LIFT, APPLY)
+    spoken = [w for part in re.findall(r"[\w-]+", prompt) if not any(v.search(part) for v in verbs) for w in _words(part)]
+    names = [w for w in spoken if w not in _ASIDE]
+    if names and not _streams(pool, names):
+        return None
+    if not names:
+        vocabulary = {w for d in pool for w in _words(f"{_base(d)} {d.area}")} - _CHATTER
+        for text in before:
+            if CAMERA.search(text) and (names := [w for w in dict.fromkeys(_words(text)) if w in vocabulary]):
+                break
+        if private and not seen and not names:
+            return None  # « active le mode privé » peut parler d'un navigateur
+        if len(_streams(pool, names)) == 0:
+            names = []
+    plan = Plan()
+    _camera(everything, plan, " ".join(names), "", ("off" if lift else "on") if private else None, False)
+    return plan
 
 
 async def snapshot(d: Device) -> bytes | None:

@@ -328,3 +328,46 @@ async def test_a_failed_reply_is_not_shown_to_the_model_again(registry, alice, u
     await ask(alice, upstream, Reply("Bonjour !"), "Bonjour", c)
     assert parrot not in json.dumps(upstream.chats[-1][1], ensure_ascii=False)
     assert "grenier" not in json.dumps(upstream.chats[-1][1]["messages"], ensure_ascii=False)
+
+
+async def test_the_server_handles_a_clear_camera_request_without_a_model(registry, alice, upstream, tapo):
+    c = await alice.conversation()
+    asked = len(upstream.chats)
+    said, events, _ = await ask(alice, upstream, None, "Ok fait un snap depuis la cmera du bureau", c)
+    assert said == BUREAU and event(events, "file")
+    # « son » : la caméra dont on vient de parler. Elle filme déjà, puis elle est cachée, puis montrée.
+    said, _, _ = await ask(alice, upstream, None, "Active son mode privacy", c)
+    assert "J'active le mode confidentiel de Cam - Bureau" in said and tapo.calls[-1][0] == "switch.turn_on"
+    tapo.devices[3]["state"] = "on"
+    said, _, _ = await ask(alice, upstream, None, "Enleve son mode privacy", c)
+    assert "Je le fais ?" in said and len(tapo.calls) == 1
+    await ask(alice, upstream, None, "Je t'y autorise", c)
+    assert tapo.calls[-1] == ("switch.turn_off", {"entity_id": ["switch.bureau_privacy"]})
+    assert len(upstream.chats) == asked
+
+
+async def test_an_agreement_after_a_refusal_resumes_the_request(registry, alice, upstream, tapo, monkeypatch):
+    tapo.devices[3]["state"] = "on"
+    real = home.camera_order
+    monkeypatch.setattr(home, "camera_order", lambda *a: None)
+    text = "enlève le mode privacy de la caméra du bureau"
+    monkeypatch.setattr(home, "camera_wish", lambda _: None)
+    _, _, c = await ask(alice, upstream, Reply("Je ne peux pas désactiver ce mode."), text)
+    monkeypatch.setattr(home, "camera_order", real)
+    said, _, _ = await ask(alice, upstream, None, "Je t'y autorise", c)
+    assert "C'est fait" in said and tapo.calls == [("switch.turn_off", {"entity_id": ["switch.bureau_privacy"]})]
+
+
+@pytest.mark.parametrize("text", [
+    "Pourquoi ma caméra est en panne ?", "active le mode privé", "ouvre le site de la caméra Tapo",
+    "éteins la caméra du bureau",
+    "regarde le prix des caméras de surveillance", "montre la caméra du grenier", "ne montre pas la caméra",
+])  # fmt: skip
+async def test_other_requests_are_left_to_the_model(tapo, text):
+    assert home.camera_order(await home.devices(), text, []) is None
+
+
+async def test_a_false_report_is_taken_back(registry, alice, upstream, house):
+    upstream.queue("Voilà, j'ai allumé la lampe du salon !")
+    _, events, _ = await ask(alice, upstream, act({"action": "on", "name": "plafonnier"}), "allume le plafonnier")
+    assert event(events, "escalation") and len(house.calls) == 1

@@ -179,6 +179,12 @@ _ASSENT = (
 MISSION_ACCEPT = re.compile(
     rf"[\s,.!]*(?:{_FILLER}[\s,.!]+)*{_ASSENT}(?:[\s,.!]+(?:{_FILLER}|{_ASSENT}))*[\s,.!]*", re.I
 )
+# « Je t'y autorise » : accord donné après un refus ou une question.
+ALLOWED = re.compile(
+    r"\W*((oui|ok|si)\W+)?"
+    r"((mais )?je (te |t.)(l.|le |y )?(autorise|permets)|tu (en )?as (le droit|l.autorisation|mon accord))"
+    r"( [àa] le faire)?\W*", re.I,
+)
 DATA_PROMPT = (
     "Pour tout chiffre tiré de données ou d'hypothèses, calcule avec data_query : ne fais jamais une somme, une moyenne, un "
     "classement ou une projection de tête. Une requête en erreur se corrige et se relance. Vérifie les pièges : ligne de "
@@ -328,14 +334,14 @@ PC_KEPT = (
 # Refus d'agir alors que les outils sont là : le modèle est rappelé à l'ordre une fois.
 PC_DENIAL = re.compile(
     r"\b(je|j)\b.{0,12}\b(peux|sais|suis|ai|dispose|pourrai|pourrais)\b.{0,15}\b(pas|aucun|incapable)\b.{0,60}?"
-    r"\b(ouvr|lanc|acc[èe]s|acc[ée]d|agir|contr[ôo]l|pilot|modifi|r[ée]gl|chang|command|ex[ée]cut|faire|directement|main|"
+    r"\b(ouvr|lanc|allum|[ée]tein|activ|d[ée]sactiv|montr|affich|prendre|acc[èe]s|acc[ée]d|agir|contr[ôo]l|pilot|modifi|r[ée]gl|chang|command|ex[ée]cut|faire|directement|main|"
     r"capable|outil)\w*|\bincapable d",
     re.I | re.S,
 )
 # Action annoncée sans appel d'outil, dans une réponse courte.
 PC_CLAIM = re.compile(
     r"\bje m.en (occupe|charge)\b|\bc.est (fait|r[ée]gl[ée]|parti|lanc[ée]|ouvert|not[ée])\b|"
-    r"\b(je |j.)(viens de |vais )?(essayer (de |d.))?(l.|le |la |les |te |t.)?"
+    r"\b(je |j.)(viens de |vais |ai )?(essayer (de |d.))?(l.|le |la |les |te |t.)?"
     r"(constru|cr[ée]|mod[ée]lis|fabriqu|g[ée]n[èeé]r|pr[ée]par|ouvr|lanc|r[èée]gl|chang|modifi|activ|d[ée]sactiv|appliqu|mont|baiss|coup|"
     r"ferm|configur|v[ée]rifi|regard)\w*",
     re.I,
@@ -396,8 +402,9 @@ HOME_HINT = re.compile(
     re.I,
 )
 # Action annoncée sans appel d'outil.
+ON_PC = r"\b(pc|ordi\w*|applis?|applications?|logiciels?)\b"
 HOME_CLAIM = re.compile(
-    r"\b(je |j.)(viens d.\s?|vais )?(l.|le |la |les |te |t.)?(allum|[ée]tein|baiss|mont|ouvr|ferm|r[èée]gl|verrouill|"
+    r"\b(je |j.)(viens d.\s?|vais |ai )?(l.|le |la |les |te |t.)?(allum|[ée]tein|baiss|mont|ouvr|ferm|r[èée]gl|verrouill|"
     r"d[ée]verrouill|activ|d[ée]sactiv|lanc|tamis|coup)\w*|"
     r"\b(est|sont) (maintenant )?(allum[ée]|[ée]tein|ouvert|ferm[ée])\w*",
     re.I,
@@ -773,7 +780,7 @@ async def _converse(
     if device and ctx.mail_data and (about_mail or not (PC_HINT.search(prompt) or ORDER.search(prompt))):
         device, acting = None, False
     # « La caméra du bureau » est dans la maison, pas sur le PC.
-    filming = at_home and not re.search(r"\b(pc|ordi\w*|applis?|applications?|logiciels?)\b", prompt, re.I)
+    filming = at_home and not re.search(ON_PC, prompt, re.I)
     filming = filming and bool(home.CAMERA.search(prompt))
     if device and filming:
         device, acting = None, False
@@ -934,6 +941,9 @@ async def _converse(
             pushed = False  # l'objet a été refusé, et le modèle s'arrête là
         idle = acting and (_idle(result.text) or bool(unbuilt))
         idle = idle or homing and bool(PC_DENIAL.search(result.text) or HOME_CLAIM.search(result.text))
+        if idle and prompt.rstrip().endswith("?") and re.search(r"\bj.ai ", result.text, re.I):
+            # « Tu as fermé le volet ? » appelle un récit, pas un geste.
+            idle = bool(unbuilt or PC_DENIAL.search(result.text))
         idle = idle or bool(in_home) and HOME_NOTE[:24] in result.text  # recopie la mention au lieu d'agir
         if not result.tool_calls and not pushed and turn < rounds - 1 and idle:
             pushed = warned = True
@@ -1159,7 +1169,9 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
 
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
         mail_data = await llm.conversation_mail(db, conv.id)
-        agreed = not again and len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
+        agreed = not again and len(body.content) < 80 and (
+            MISSION_ACCEPT.fullmatch(body.content) or ALLOWED.fullmatch(body.content)
+        )
         owner = previous if not again and user.role == "admin" and home.home_unavailable() is None and not docs else None
         calls = (home.pending_calls if agreed else partial(home.narrowed, text=body.content))(owner.meta) if owner else None
         if previous and calls:
@@ -1179,6 +1191,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             plan = await home.answered(owner.meta, body.content) if owner else None
         except AiraError:
             plan = None  # la réponse ordinaire dira ce qui ne va pas
+        if not plan and not again and not docs and conv.operating_mode == "auto":
+            plan = await _camera_order(db, user, conv, question, previous, bool(agreed))
         if plan:
             async for shown in _at_home(ToolContext(user.id, conv.privacy_mode, "assistant", home=plan), reply, keep):
                 yield shown
@@ -1312,6 +1326,36 @@ async def _attach(db: AsyncSession, user_id: uuid.UUID, conv: Conversation, ids:
     for d in docs:
         d.conversation_id = d.conversation_id or conv.id
     return docs
+
+
+async def _camera_order(
+    db: AsyncSession, user: User, conv: Conversation, question: Message, previous: Message | None, agreed: bool
+) -> home.Plan | None:
+    """Demande de caméra que le serveur exécute lui-même : un petit modèle refuse parfois ce qu'il sait faire."""
+    if user.role != "admin" or home.home_unavailable() is not None:
+        return None
+    text = question.content
+    if agreed:  # « oui » après un refus ou une promesse : la demande d'avant est reprise
+        meta = previous.meta if previous else {}
+        if not previous or any(meta.get(k) for k in ("home", "home_pending", "home_asked", "proposal", "second")):
+            return None
+        asked = await _question_of(db, previous)
+        text = asked.content if asked else ""
+    if not (home.CAMERA.search(text) or home.PRIVACY.search(text)) or re.search(ON_PC, text, re.I):
+        return None
+    ctx = ToolContext(user.id, conv.privacy_mode, "assistant")
+    policies = await user_policies(db, user.id)
+    if authorize(ctx, BUILTIN["home_camera"], {}, policies.get("home_camera")).verdict != "allow":
+        return None
+    q = select(Message.content).where(Message.conversation_id == conv.id, Message.id != question.id)
+    before = list((await db.execute(q.order_by(Message.created_at.desc()).limit(4))).scalars())
+    try:
+        plan = home.camera_order(await home.devices(), text, before)
+    except AiraError:
+        return None  # la réponse ordinaire dira ce qui ne va pas
+    if plan and agreed and len(plan.pending) == 1 and home.PRIVACY.search(text):
+        plan.calls, plan.pending = plan.pending, []  # demandé, puis autorisé : inutile de reposer la question
+    return plan
 
 
 async def _question_of(db: AsyncSession, reply: Message) -> Message | None:
