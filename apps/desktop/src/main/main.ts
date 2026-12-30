@@ -482,7 +482,7 @@ const calls: Calls = {
   logout: () => companion.signOut(),
   retryConnection: () => companion.begin(),
   send: (content) => companion.send(text(content)),
-  retry: (confirm) => companion.retry(confirm === true),
+  retry: (confirm, online) => companion.retry(confirm === true, online ? text(online, 40) : ""),
   stop: () => companion.stop(),
   newConversation: () => companion.newConversation(),
   attach: (name, data) => {

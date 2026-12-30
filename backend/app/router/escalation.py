@@ -81,7 +81,7 @@ def escalate(
         exclude |= {m.id for m in models if (m.context_window or 0) <= failed.context_window}
     others = {m.id for m in models if m.provider == failed.provider}
     elsewhere = error is not None and error.kind not in PROVIDER_WIDE and provider_wide(error)
-    if elsewhere:
+    if elsewhere and not failed.is_local:  # PC éteint : les crédits 1minAI gardent leur priorité
         constraints.prefer = None
     constraints.exclude, constraints.simple = exclude, None  # le relais se cherche partout
     # Insuffisance de qualité : viser plus haut. Panne : un équivalent suffit.

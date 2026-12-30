@@ -67,6 +67,7 @@ class SettingsPatch(In):
     share_sensitive_memories: bool | None = None
     retention_days: int | None = Field(None, ge=0, le=3650)  # 0 : conservation illimitée
     notifications: bool | None = None
+    prefer_local: bool | None = None  # le modèle du PC répond d'abord, quand il est allumé
     prefer_onemin: bool | None = None  # utiliser les crédits 1minAI avant OpenRouter
     simple_provider: Literal["auto", "mistral", "openai", "none"] | None = None  # répond aux questions simples
     # Fournisseur européen que l'utilisateur a réglé (crédit, entraînement désactivé) pour les données de son PC.
@@ -121,12 +122,17 @@ class DeviceAnswerIn(In):
     data_b64: str | None = Field(None, max_length=14_000_000)
 
 
+OnlineService = Literal["", "onemin", "openrouter", "mistral", "openai", "anthropic", "gemini"]
+
+
 class MessageIn(In):
     content: Prompt
     document_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     # Reprend la dernière question (nouvel essai) au lieu d'en ajouter une.
     retry: bool = False
     confirm_over_budget: bool = False
+    online: OnlineService = ""  # service en ligne accepté pour cette réponse, quand le modèle du PC ne peut pas répondre
+    from_pc: bool = False  # posée depuis le compagnon Windows
     device: DeviceIn | None = None
 
 
@@ -151,6 +157,7 @@ class IncognitoIn(In):
     operating_mode: Literal["chat", "auto"] = "auto"
     forced_model: str | None = Field(None, max_length=300)
     confirm_over_budget: bool = False
+    online: OnlineService = ""
 
 
 class RouteIn(In):

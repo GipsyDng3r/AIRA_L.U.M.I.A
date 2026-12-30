@@ -5,6 +5,9 @@ configuration:
   tailscale_auth_key:
     name: Clé de connexion Tailscale
     description: Facultative. Sans elle, un lien de connexion s'affiche dans le journal au premier démarrage.
+  ollama_url:
+    name: Adresse du modèle sur ton PC
+    description: Facultative. Adresse locale du PC où Ollama est installé, comme 192.168.1.20. Il répond alors en premier.
   extra_origins:
     name: Sites autorisés en plus
     description: Facultatif. Adresses de sites, séparées par des virgules, si tu héberges l'interface ailleurs.

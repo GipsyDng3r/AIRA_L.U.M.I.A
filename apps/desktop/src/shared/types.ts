@@ -86,6 +86,8 @@ export interface Approval {
 export interface Failure {
   code: string;
   message: string;
+  /** Service en ligne qui peut répondre à la place du modèle de ce PC, si l'utilisateur l'accepte. */
+  online?: { id: string; name: string };
 }
 /** Dossier que l'utilisateur a autorisé. Aira n'en connaît que le nom. */
 export interface Folder {
@@ -207,7 +209,7 @@ export interface Calls {
   logout: () => void;
   retryConnection: () => void;
   send: (text: string) => void;
-  retry: (confirmOverBudget: boolean) => void;
+  retry: (confirmOverBudget: boolean, online?: string) => void;
   stop: () => void;
   newConversation: () => void;
   attach: (name: string, data: ArrayBuffer) => void;

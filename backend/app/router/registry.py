@@ -98,12 +98,13 @@ async def public_catalog(listed: dict[str, list[ModelInfo]]) -> list[ModelInfo]:
     return [replace(m) for m in models or []]
 
 
-async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
-    """Interroge chaque fournisseur configuré. Une panne réseau ne détruit pas les données connues."""
+async def refresh_registry(db: AsyncSession, only: str | None = None) -> dict[str, dict[str, Any]]:
+    """Interroge chaque fournisseur configuré, ou `only`. Une panne réseau ne détruit pas les données connues."""
     providers = await get_providers(db)
     report: dict[str, dict[str, Any]] = {}
     listed: dict[str, list[ModelInfo]] = {}
-    names = [n for n in ALL_PROVIDERS if n in providers]
+    wanted = [only] if only else ALL_PROVIDERS
+    names = [n for n in wanted if n in providers]
     # Ensemble : sur une connexion difficile, les attentes de chaque fournisseur s'additionnaient.
     # Trois à la fois : au démarrage d'une petite machine, tout lancer ensemble ferait dépasser les délais.
     limit = asyncio.Semaphore(3)
@@ -114,7 +115,7 @@ async def refresh_registry(db: AsyncSession) -> dict[str, dict[str, Any]]:
 
     answers = await asyncio.gather(*(listing(n) for n in names), return_exceptions=True)
     found = dict(zip(names, answers, strict=True))
-    for name in ALL_PROVIDERS:
+    for name in wanted:
         if name not in found:
             await db.execute(update(ModelEntry).where(ModelEntry.provider == name).values(available=False))
             report[name] = {"configured": False, "ok": False, "models": 0}

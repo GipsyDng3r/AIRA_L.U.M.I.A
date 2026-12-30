@@ -65,6 +65,7 @@ function Providers({ admin }: { admin: boolean }) {
   const providers = useGet<Provider[]>(["providers"], "/providers");
   const privacy = useGet<PrivacyStatus>(["privacy"], "/privacy/status");
   const { user, setUser } = useSession();
+  const local = useAct(async (on: boolean) => setUser(await api.patch<User>("/me", { prefer_local: on })), []);
   const prefer = useAct(async (on: boolean) => setUser(await api.patch<User>("/me", { prefer_onemin: on })), []);
   const pcProvider = useAct(async (pc_provider: UserSettings["pc_provider"]) => setUser(await api.patch<User>("/me", { pc_provider })), []);
   const simple = useAct(async (simple_provider: UserSettings["simple_provider"]) => setUser(await api.patch<User>("/me", { simple_provider })), []);
@@ -108,6 +109,15 @@ function Providers({ admin }: { admin: boolean }) {
           </ul>
         )}
       </Load>
+      {providers.data?.some((p) => p.is_local && p.configured) && (
+        <SwitchRow
+          label={t("Mon PC d'abord")}
+          hint={t("Le modèle installé sur ton PC répond à tout tant qu'il est joignable. Depuis le téléphone, un service en ligne prend le relais quand il ne l'est pas. Depuis le PC, ou avec un document, Aira te demande avant d'envoyer quoi que ce soit en ligne. Tes souvenirs restent aussi chez toi. Pour choisir un service toi-même, écris par exemple « avec OpenRouter ».")}
+          checked={user!.settings.prefer_local}
+          disabled={local.isPending}
+          onCheckedChange={(v) => local.mutate(v)}
+        />
+      )}
       {providers.data?.some((p) => p.name === "onemin" && p.configured) && (
         <SwitchRow
           label={t("Utiliser d'abord mes crédits 1minAI")}

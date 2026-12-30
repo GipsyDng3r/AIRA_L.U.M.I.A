@@ -148,6 +148,7 @@ export function Chat({ state }: { state: State }) {
         {failure && (
           <div className="failure" role="alert">
             <p>{failure.message}</p>
+            {failure.online && <button className="main" onClick={() => void aira.call("retry", false, failure.online!.id)}>Envoyer à {failure.online.name}</button>}
             {failure.code === "confirmation_budget" ? <button onClick={() => void aira.call("retry", true)}>Continuer quand même</button>
               : failure.code !== "fichier" && failure.code !== "budget_atteint" && <button onClick={() => void aira.call("retry", false)}>Réessayer</button>}
           </div>

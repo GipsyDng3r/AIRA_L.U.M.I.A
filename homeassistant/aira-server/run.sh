@@ -23,6 +23,10 @@ unset SUPERVISOR_TOKEN HASSIO_TOKEN
 hostname=$(option hostname); hostname=${hostname:-aira}
 auth_key=$(option tailscale_auth_key)
 extra_origins=$(option extra_origins)
+ollama_url=$(option ollama_url); ollama_url=${ollama_url%/}
+# « 192.168.1.20 » suffit : le port d'Ollama est toujours le même.
+[ -z "$ollama_url" ] || [[ $ollama_url == *://* ]] || ollama_url="http://$ollama_url"
+[ -z "$ollama_url" ] || [[ $ollama_url =~ :[0-9]+$ ]] || ollama_url="$ollama_url:11434"
 
 if [ ! -f /data/secrets.env ]; then
   [ ! -f /data/postgres/PG_VERSION ] || { say "secrets.env a disparu alors que la base existe. Restaure une sauvegarde."; exit 1; }
@@ -88,6 +92,7 @@ pids[redis]=$!
 export ENVIRONMENT=production DATA_DIR=/data/files SECRET_KEY ENCRYPTION_KEY
 export DATABASE_URL="postgresql://oria:$DATABASE_PASSWORD@127.0.0.1:5432/oria" REDIS_URL=redis://127.0.0.1:6379/0
 export CORS_ORIGINS="https://gipsydng3r.github.io,https://localhost${extra_origins:+,$extra_origins}"
+export OLLAMA_BASE_URL="$ollama_url"
 export HOME=/tmp
 unset DATABASE_PASSWORD
 as aira python -m app.migrate

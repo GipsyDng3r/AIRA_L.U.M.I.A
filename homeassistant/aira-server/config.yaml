@@ -21,4 +21,5 @@ options:
 schema:
   hostname: "match(^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$)"
   tailscale_auth_key: password?
+  ollama_url: str?
   extra_origins: str?

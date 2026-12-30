@@ -1,6 +1,8 @@
 """Modèles locaux via Ollama. Aucune requête ne quitte l'hôte configuré."""
 
+import asyncio
 import json
+import time
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -17,10 +19,51 @@ from app.providers.base import (
     Usage,
 )
 
+# Contexte de chaque modèle en mémoire. En changer oblige Ollama à recharger le modèle et à tout relire : plus de vingt
+# secondes, mesurées sur une RX 5700 XT.
+_loaded: dict[str, tuple[int, float]] = {}
+KEEP_ALIVE_SECONDS = 600
+SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5 9B
+
+# Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
+_seen: dict[str, tuple[bool, float]] = {}
+UP_SECONDS, DOWN_SECONDS, PULSE_TIMEOUT = 30.0, 15.0, 0.8
+
+
+def lost(url: str, seconds: float = DOWN_SECONDS) -> None:
+    """Le PC vient de ne pas répondre : les prochaines demandes ne l'attendent pas."""
+    _seen[url.rstrip("/")] = (False, time.monotonic() + seconds)
+
+
+def _context(model: str, needed: int) -> int:
+    """Palier de contexte suffisant, sans revenir à un plus petit tant que le modèle reste chargé."""
+    size = SMALLEST_CONTEXT
+    while size < needed and size < 131072:
+        size *= 2
+    now = time.monotonic()
+    before, until = _loaded.get(model, (0, 0.0))
+    size = max(size, before) if now < until else size
+    _loaded[model] = (size, now + KEEP_ALIVE_SECONDS)
+    return size
+
 
 class OllamaProvider(Provider):
     name = "ollama"
     is_local = True
+
+    async def awake(self) -> bool:
+        """Vrai si le PC répond maintenant."""
+        up, until = _seen.get(self.base_url, (False, 0.0))
+        if time.monotonic() < until:
+            return up
+        try:
+            async with asyncio.timeout(PULSE_TIMEOUT):
+                await self._get("/api/version")
+            up = True
+        except (TimeoutError, ProviderError):
+            up = False
+        _seen[self.base_url] = (up, time.monotonic() + (UP_SECONDS if up else DOWN_SECONDS))
+        return up
 
     async def list_models(self) -> list[ModelInfo]:
         data = await self._get("/api/tags")
@@ -38,7 +81,7 @@ class OllamaProvider(Provider):
             ctx = next((v for k, v in info.items() if k.endswith(".context_length")), None)
             caps = {"json"} | (raw_caps & {"tools", "vision"})
             if "thinking" in raw_caps:
-                caps.add("reasoning")
+                caps |= {"reasoning", "effort_none"}
             params = next((v for k, v in info.items() if k == "general.parameter_count"), 0) or 0
             out.append(
                 ModelInfo(
@@ -69,17 +112,23 @@ class OllamaProvider(Provider):
             if m.role == "tool":
                 item["tool_name"] = m.tool_name
             messages.append(item)
-        chars = sum(len(m.content) for m in req.messages)
+        # Ollama tronque en silence au-delà de num_ctx : tout ce qui part compte, outils compris.
+        sent = sum(len(m.content) + 3600 * len(m.images) for m in req.messages)
+        sent += sum(len(str(c.arguments)) for m in req.messages for c in m.tool_calls)
+        sent += sum(len(t.name) + len(t.description) + len(json.dumps(t.parameters)) for t in req.tools)
         body: dict[str, Any] = {
             "model": req.model,
             "messages": messages,
             "stream": True,
-            # Ollama tronque en silence au-delà de num_ctx : on le dimensionne à la demande.
+            "keep_alive": KEEP_ALIVE_SECONDS,
             "options": {
                 "num_predict": req.max_tokens,
-                "num_ctx": max(4096, min(131072, chars // 3 + req.max_tokens + 512)),
+                "num_ctx": _context(req.model, sent // 3 + req.max_tokens),
+                "temperature": 0.3,  # réglage de l'essai du 30 décembre 2026
             },
         }
+        if req.effort == "none":
+            body["think"] = False
         if req.tools:
             body["tools"] = [
                 {

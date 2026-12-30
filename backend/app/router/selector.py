@@ -46,6 +46,7 @@ class Constraints:
     min_quality: float = 0.0
     no_retention: bool = False
     prefer: str | None = None  # fournisseur dont les crédits passent avant les autres
+    local_first: bool = False  # le PC répond d'abord ; sinon, le choix se fait comme sans lui
     simple: str | None = None  # fournisseur choisi pour les questions simples, qui passe avant tout
 
 
@@ -174,7 +175,10 @@ def select(
 
     need = 0.3 + 0.6 * analysis.complexity
     preferred = False
-    if chosen:
+    at_home = [m for m in pool if c.local_first and m.is_local]
+    if at_home:
+        pool, chosen = at_home, []
+    elif chosen:
         pool = [m for m in chosen if m.quality_source == "benchmark"] or chosen
     elif c.prefer and any(m.provider != c.prefer for m in pool):
         # Ses crédits d'abord, sauf si aucun de ses modèles n'est au niveau de la demande.
@@ -215,6 +219,8 @@ def select(
     ]
     if chosen:
         reasons.append("Question simple : confiée au fournisseur réservé à cet usage (réglable dans Modèles IA).")
+    if at_home:
+        reasons.append("Ton PC répond en premier (réglable dans Modèles IA).")
     if preferred:
         reasons.append("Tes crédits 1minAI sont utilisés en premier (réglable dans Modèles IA).")
     if analysis.signals:

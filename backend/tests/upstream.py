@@ -235,12 +235,16 @@ class Upstream:
     def ollama(self, path, body) -> httpx.Response:
         if path == "/api/tags":
             return httpx.Response(200, json=self.local)
+        if path == "/api/version":
+            return httpx.Response(200, json={"version": "0.40.26"})
         if path == "/api/show":
             info = {"general.parameter_count": 8e9, "llama.context_length": 128000}
             return httpx.Response(200, json={"capabilities": ["completion", "tools"], "model_info": info})
         if path == "/api/embed":
             return httpx.Response(200, json={"embeddings": [embed(t)[:4] for t in body["input"]]})
         r = self.next()
+        if r.status != 200:
+            return httpx.Response(r.status, text=r.body or "{}")
         calls = [{"function": {"name": n, "arguments": a}} for n, a in r.tools]
         lines = [{"message": {"content": r.text, "tool_calls": calls}, "done": False},
                  {"message": {"content": ""}, "done": True, "done_reason": "stop",

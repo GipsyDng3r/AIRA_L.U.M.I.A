@@ -61,7 +61,10 @@ export function update(patch: Partial<State>): void {
 }
 
 const failure = (e: unknown) =>
-  e instanceof ApiError ? { code: e.code, message: e.message } : { code: "erreur", message: "Une erreur inattendue est survenue." };
+  e instanceof ApiError ? {
+    code: e.code, message: e.message,
+    ...(typeof e.details.online === "string" && { online: { id: e.details.online, name: String(e.details.online_name ?? e.details.online) } }),
+  } : { code: "erreur", message: "Une erreur inattendue est survenue." };
 
 function forget(): void {
   controller?.abort();
@@ -190,10 +193,11 @@ export async function ask(text: string): Promise<void> {
   await send(text);
 }
 
-export async function retry(confirm: boolean): Promise<void> {
+/** `online` : service en ligne que l'utilisateur vient d'accepter pour cette réponse. */
+export async function retry(confirm: boolean, online = ""): Promise<void> {
   if (!last || state.live !== null) return;
   await answer({
-    content: last.text, retry: last.accepted, confirm_over_budget: confirm,
+    content: last.text, retry: last.accepted, confirm_over_budget: confirm, ...(online && { online }),
     ...(!last.accepted && { document_ids: last.attachments.map((f) => f.id) }),
   });
 }
@@ -246,9 +250,11 @@ async function answer(body: Record<string, unknown>): Promise<void> {
     const id = await ensureConversation();
     // Un serveur plus ancien refuserait un champ inconnu.
     const controls = process.platform === "win32" && state.settings.files && hasFeature("control");
+    const fromPc = hasFeature("local");
     // Le serveur a pu être mis à jour depuis le lancement.
     if (state.settings.files && !state.deviceReady) update({ deviceReady: await hasFeature("device") });
     if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name), ...((await controls) && { features: ["control"] }) } };
+    if (await fromPc) body = { ...body, from_pc: true };
     let finished = false;
     for await (const { event, data } of api.stream(`/conversations/${id}/messages`, body, mine.signal)) {
       if (event === "message") {
@@ -289,8 +295,8 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         if (state.settings.voice) speak("C'est parti, je m'en occupe. Je te préviens dès que c'est prêt.");
         await watch();
       } else if (event === "error") {
-        const e = data as { code: string; message: string };
-        throw new ApiError(400, e.code, e.message);
+        const e = data as { code: string; message: string; details?: Record<string, unknown> };
+        throw new ApiError(400, e.code, e.message, e.details);
       } else if (event === "done") finished = true;
     }
     if (!finished) throw new ApiError(0, "flux_coupe", "La connexion a été coupée pendant la réponse.");

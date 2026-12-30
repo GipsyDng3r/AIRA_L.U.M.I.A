@@ -18,12 +18,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.billing import service as billing
 from app.core import telemetry
 from app.core.background import spawn
+from app.core.config import get_settings
 from app.core.errors import AiraError, BudgetBlocked, NoModelAvailable
 from app.core.logging import error_info, log
 from app.database.session import session_maker
 from app.models import Message, ModelEntry, UsageRecord, User
-from app.privacy.policy import EUROPE_SURCHARGE, MAIL_PROVIDER, enforce, enforce_mail, enforce_pc, pc_ready, rules
-from app.providers import credit
+from app.privacy.policy import (
+    EUROPE_SURCHARGE,
+    MAIL_PROVIDER,
+    enforce,
+    enforce_mail,
+    enforce_pc,
+    ollama_is_private,
+    pc_ready,
+    rules,
+)
+from app.providers import credit, ollama
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
@@ -39,14 +49,18 @@ from app.providers.base import (
 from app.providers.registry import get_providers
 from app.router.classifier import Analysis, estimate_tokens
 from app.router.escalation import MAX_ESCALATIONS, MAX_OUTAGES, assess, escalate, provider_wide, publisher
-from app.router.registry import load_models
-from app.router.selector import Constraints, Decision, Strategy, select
+from app.router.registry import load_models, refresh_registry
+from app.router.selector import Constraints, Decision, Strategy, rejection, select
 
 MIN_OUTPUT = 256
 SIMPLE = 0.35  # complexité au plus : question courante, traduction, actualité, court texte
 LIGHT = 0.6  # code courant compris : en dessous, une longue réflexion ferait surtout attendre
 PROVIDER_NAMES = {"openrouter": "OpenRouter", "onemin": "1minAI", "mistral": "Mistral", "openai": "OpenAI",
                   "anthropic": "Anthropic", "gemini": "Gemini", "ollama": "Ollama"}  # fmt: skip
+# Le PC d'abord. Une réponse courte garde le plus petit contexte, qui tient en entier sur une carte graphique de 8 Go.
+LOCAL_ROOM = 1500
+LOCAL_PATIENCE = 60.0  # le premier message charge le modèle et lit toutes les consignes
+LOCAL_KINDS = ("chat", "memory", "summary")
 SIMPLE_PROVIDERS = ("mistral", "openai")  # ordre du choix automatique
 
 
@@ -70,6 +84,13 @@ class CallContext:
     mail_data: bool = False
     # La question porte sur eux, mais rien n'est encore lu : Gemini répond, et le Web reste permis jusqu'à la lecture.
     mail_asked: bool = False
+    # « Le PC d'abord » : ce qui suit ne sert que si l'utilisateur a un modèle sur son PC.
+    on_pc: bool = False  # question posée depuis le compagnon Windows
+    documents: bool = False  # des documents ou des images font partie de l'envoi
+    memories: str = ""  # souvenirs, tels qu'ils figurent dans les consignes
+    online: str = ""  # service en ligne demandé pour cette réponse : son identifiant, ou « any »
+    agreed: bool = False  # accord donné en nommant ce service : souvenirs, documents et données du PC peuvent partir
+    guarded: bool = False  # la règle s'applique, posé par le routeur
 
 
 @dataclass(slots=True)
@@ -160,10 +181,22 @@ def _observe(model: str, ms: int) -> None:
     _observed[model] = int((_observed[model] + ms) / 2) if model in _observed else ms
 
 
+def _elsewhere(ctx: CallContext) -> bool:
+    """Un autre modèle que celui du PC a le droit de répondre."""
+    return ctx.kind == "chat" and not ctx.forced_model and not _private(ctx) and rules(ctx.privacy).external_models
+
+
+def _private(ctx: CallContext) -> bool:
+    """Rien ne part en ligne sans que l'utilisateur le demande, ou l'accepte."""
+    return ctx.on_pc or ctx.documents or ctx.pc_data or ctx.kind == "memory"
+
+
 def _patience(
     ctx: CallContext, model: ModelInfo, analysis: Analysis, attempt: int, max_tokens: int, light: bool
 ) -> float | None:
     """Secondes de silence complet acceptées avant de passer le relais, ou None pour attendre sans limite."""
+    if model.is_local and _elsewhere(ctx):
+        return LOCAL_PATIENCE
     if (
         ctx.kind != "chat" or not ctx.prefer_fast or ctx.mission_id or ctx.forced_model or model.is_local
         or attempt >= MAX_ESCALATIONS or max_tokens > 8192  # un fichier peut n'arriver qu'une fois entièrement écrit
@@ -188,6 +221,47 @@ def _simple(ctx: CallContext, analysis: Analysis) -> bool:
     )  # fmt: skip
 
 
+def _local_first(user: User | None) -> bool:
+    s = get_settings()
+    return bool(s.local_first and s.ollama_base_url and (user is None or user.settings.get("prefer_local", True)))
+
+
+class NeedsOnline(AiraError):
+    """Le PC ne peut pas répondre, et l'envoi en ligne demande un accord."""
+
+    status, code = 409, "accord_en_ligne"
+
+
+async def _ask_online(ctx: CallContext, analysis: Analysis, asleep: bool) -> AiraError:
+    if ctx.kind != "chat":
+        return NoModelAvailable("Le modèle de ton PC ne répond pas.", code="pc_eteint")
+    try:
+        provider, name = await provider_for(replace(ctx, online="any", documents=False, on_pc=False), analysis)
+    except AiraError:
+        return NoModelAvailable("Le modèle de ton PC ne répond pas, et aucun service en ligne n'est prêt.", code="pc_eteint")
+    what = [w for w, sent in (("des données de ton PC", ctx.pc_data), ("tes documents", ctx.documents),
+                              ("tes souvenirs utiles", bool(ctx.memories))) if sent]  # fmt: skip
+    why = "Le modèle de ton PC ne répond pas." if asleep else "Le modèle de ton PC ne sait pas traiter cette demande."
+    sent = f"cette conversation, avec {' et '.join(what)}," if what else "cette conversation"
+    return NeedsOnline(f"{why} Envoyer {sent} à {name} ?", details={"online": provider, "online_name": name})
+
+
+async def _awake(models: list[ModelInfo]) -> list[ModelInfo]:
+    """Retire les modèles du PC s'il est éteint. S'il vient d'être allumé, relit ce qu'il propose."""
+    async with session_maker()() as db:
+        pc = (await get_providers(db)).get("ollama")
+        if not isinstance(pc, ollama.OllamaProvider) or not ollama_is_private() or not await pc.awake():
+            return [m for m in models if not m.is_local]
+        if any(m.is_local for m in models):
+            return models
+        try:
+            async with asyncio.timeout(5):
+                await refresh_registry(db, "ollama")
+        except TimeoutError:
+            return models
+        return await load_models(db)
+
+
 def _effort(model: ModelInfo, analysis: Analysis, strategy: Strategy) -> str | None:
     """Beaucoup de modèles réfléchissent au maximum par défaut, même pour dire bonjour."""
     if analysis.demanding or analysis.complexity > (SIMPLE if strategy == Strategy.QUALITY else LIGHT):
@@ -205,6 +279,22 @@ async def _plan(
         models = await load_models(db)
         state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
         user = await db.get(User, ctx.user_id)
+    ctx.guarded = _local_first(user) and rules(ctx.privacy).external_models
+    free = not (ctx.mission_id or ctx.forced_model or ctx.mail_data or ctx.mail_asked)
+    if ctx.guarded and free and ctx.kind in LOCAL_KINDS:
+        away = [m for m in models if not m.is_local]
+        if ctx.online:
+            models = [m for m in away if m.provider == ctx.online] or away
+        else:
+            here = [m for m in await _awake(models) if m.is_local]
+            able = [m for m in here if rejection(m, analysis, Constraints()) is None]
+            constraints.local_first = bool(able)
+            if able:
+                models = able if _private(ctx) else able + away
+            elif here or ctx.on_pc or ctx.documents or ctx.kind == "memory":
+                raise await _ask_online(ctx, analysis, asleep=not here)
+            else:
+                models = away
     for m in models:
         m.latency_ms = _observed.get(m.id, m.latency_ms)
     # Avant le choix du fournisseur des questions simples : sans crédit chez Mistral, OpenAI doit prendre sa place.
@@ -223,6 +313,8 @@ async def _plan(
         # Un fournisseur européen passe avant ceux acceptés au cas par cas.
         models = [m for m in ready if m.provider not in empty] or agreed or ready
         if not models:
+            if ctx.guarded:
+                raise await _ask_online(ctx, analysis, asleep=True)
             raise NoModelAvailable(NO_PC_PROVIDER, code="aucun_fournisseur_europeen")
         # Un modèle imposé qui ne convient pas cède sa place : l'imposer n'est pas accepter cet envoi.
         forced = forced if any(m.id == forced for m in models) else None
@@ -235,7 +327,8 @@ async def _plan(
         constraints.prefer = "onemin"
     if _simple(ctx, analysis) and not constraints.no_retention:
         wanted = user.settings.get("simple_provider", "auto") if user else "auto"
-        names = SIMPLE_PROVIDERS if wanted == "auto" else (wanted,)
+        # Avec un modèle sur le PC, l'ordre est : PC, 1minAI, OpenRouter. Un fournisseur choisi exprès reste respecté.
+        names = (() if ctx.guarded else SIMPLE_PROVIDERS) if wanted == "auto" else (wanted,)
         constraints.simple = next((n for n in names if any(m.provider == n for m in models)), None)
     if state.remaining is not None and not ctx.confirm_over_budget:
         constraints.max_cost = state.remaining
@@ -324,6 +417,10 @@ async def compliant(ctx: CallContext, analysis: Analysis) -> ModelInfo | None:
     async with session_maker()() as db:
         models = await load_models(db)
         user = await db.get(User, ctx.user_id)
+    if ctx.online:
+        models = [m for m in models if not m.is_local]
+    elif _local_first(user):
+        models = await _awake(models)
     resting = _resting()
     ready = [m for m in _for_pc(models, _confirmed(user))[0] if m.provider not in resting]
     try:
@@ -438,7 +535,10 @@ async def run(
     for attempt in range(MAX_OUTAGES + 1):
         model = decision.model
         enforce(ctx.privacy, model)
-        record, allowed = await _reserve(ctx, model, analysis, min(max_tokens, model.max_output or max_tokens))
+        room = min(max_tokens, model.max_output or max_tokens)
+        if model.is_local and constraints.local_first:
+            room = min(room, max(LOCAL_ROOM, analysis.expected_output_tokens * 3 // 2))
+        record, allowed = await _reserve(ctx, model, analysis, room)
         async with session_maker()() as db:
             provider = (await get_providers(db)).get(model.provider)
             user = await db.get(User, ctx.user_id) if ctx.pc_data else None
@@ -457,7 +557,14 @@ async def run(
                 provider = provider.in_europe()
             usable = tools if tools and "tools" in model.capabilities else []
             effort = _effort(model, analysis, ctx.strategy)
-            request = ChatRequest(model.model_id, messages, usable, allowed, json_mode, policy.no_retention, effort)
+            if model.is_local and constraints.local_first and "effort_none" in model.capabilities:
+                effort = "none"  # à 50 tokens par seconde, une longue réflexion prendrait des minutes
+            outgoing = messages
+            if ctx.guarded and ctx.memories and not model.is_local and not ctx.agreed:
+                # Les souvenirs restent à la maison tant que leur envoi n'est pas accepté.
+                outgoing = [replace(m, content=m.content.replace(ctx.memories, "")) if m.role == "system" else m
+                            for m in messages]  # fmt: skip
+            request = ChatRequest(model.model_id, outgoing, usable, allowed, json_mode, policy.no_retention, effort)
             patience = _patience(ctx, model, analysis, attempt, max_tokens, effort is not None)
             async with aclosing(provider.stream_chat(request)) as stream:  # type: ignore[type-var]
                 while True:
@@ -468,7 +575,8 @@ async def run(
                         break
                     except TimeoutError:
                         _observed[model.id] = int((patience or 0) * 1000)
-                        constraints.prefer = None  # un autre modèle du même fournisseur risque d'être aussi lent
+                        if not model.is_local:
+                            constraints.prefer = None  # un autre modèle du même fournisseur risque d'être aussi lent
                         raise ProviderError(model.provider, "slow") from None
                     if isinstance(ev, Thinking):
                         if not heard:
@@ -495,6 +603,8 @@ async def run(
                 _refused[publisher(model.id)] = time.monotonic()
             elif provider_wide(exc) and not model.is_local:
                 _down[model.provider] = time.monotonic()
+            elif model.is_local and (url := get_settings().ollama_base_url):
+                ollama.lost(url, 120 if exc.kind == "slow" else ollama.DOWN_SECONDS)
         except (asyncio.CancelledError, GeneratorExit):
             # Interruption par l'utilisateur : la dépense déjà engagée est tout de même comptée.
             settled = True
@@ -548,6 +658,8 @@ async def run(
                 proposal = {"id": nxt.model.id, "name": nxt.model.name} if nxt else None
                 yield Result(text, decision, done.finish_reason, cost, done.tool_calls, done.extra, attempts, proposal)
                 return
+            if model.is_local and ctx.guarded and _private(ctx) and not ctx.forced_model:
+                raise await _ask_online(ctx, analysis, asleep=error is not None)
             raise CallFailed(
                 _explain(attempts, model, str(reason)),
                 details={

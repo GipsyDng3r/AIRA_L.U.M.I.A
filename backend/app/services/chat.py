@@ -342,6 +342,13 @@ PC_REMINDER = (
     "en partie, appelle-le maintenant après une phrase courte. Sinon, dis en une phrase ce que tu ne sais pas encore faire, "
     "sans parler de ce rappel. Si la demande ne concernait pas le PC, redonne simplement ta réponse."
 )
+# « Demande à OpenRouter », « réponds en ligne » : le service en ligne sert sur demande. « Cherche en ligne » vise le Web.
+ONLINE_REQUEST = re.compile(
+    r"\b(?:avec|via|par|sur|[àa]|utilise|prends)\s+(?:(1 ?min ?(?:\.? ?ai)?)|(open ?router))\b|"
+    r"\b(?:r[ée]ponds|r[ée]fl[ée]chis|passe|bascule|fais[- ](?:le|la|[çc]a)) en ligne\b",
+    re.I,
+)
+NOTHING_DONE = "\n\nEn réalité, rien n'a été fait : l'action n'est pas partie. Redemande-la-moi."
 HOME_PROMPT = (
     "Tu pilotes la maison de l'utilisateur, reliée à Home Assistant, avec home_act, home_status et home_camera. Dès "
     "qu'il demande une action ou un état de sa maison, appelle l'outil aussitôt, sans écrire de phrase avant : l'annonce "
@@ -407,6 +414,16 @@ FILE_REQUEST = re.compile(
     r"\b(pdf|docx?|word|excel|xlsx?|tableur|powerpoint|pptx?|diaporama|zip|csv|fichiers?|files?|pi[èe]ces? jointes?)\b",
     re.I | re.S,
 )
+
+
+def online_service(prompt: str) -> str:
+    """Service en ligne demandé dans la question, ou rien."""
+    found = ONLINE_REQUEST.search(prompt)
+    return "" if not found else "onemin" if found[1] else "openrouter" if found[2] else "any"
+
+
+def memory_section(contents: list[str]) -> str:
+    return "Souvenirs pertinents sur l'utilisateur :\n" + "\n".join(f"- {c}" for c in contents) if contents else ""
 
 
 def system_prompt(*sections: str) -> str:
@@ -641,6 +658,7 @@ async def _converse(
         reply.cost = painted.cost.plus(reply.cost)
         return painted.data, painted.extension
 
+    opening = messages[0].content
     tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter, call=ctx, tables=tables)
     # `links` : pages trouvées plus tôt dans la conversation. Un lien écrit par le modèle n'en fait pas partie.
     tool_ctx.known_urls = set(links) | {u for m in messages if m.role == "user" for u in urls_in(m.content)}
@@ -797,12 +815,18 @@ async def _converse(
     # Un modèle imposé ou local est gardé même s'il ne sait pas créer de fichier.
     needed = wanted or drawing or lookup or acting or figures or homing or mailing or (team and asked)
     optional = not needed or bool(ctx.forced_model) or not rules(ctx.privacy).external_models
+    # Les consignes d'abord, ce qui change à chaque question ensuite : un modèle local ne relit que la fin.
+    fixed = system_prompt()
+    if opening.startswith(fixed):
+        added = messages[0].content[len(opening) :]
+        messages[0].content = fixed + added + opening[len(fixed) :]
     reply.step("outils")
     reply.prepared_ms = reply.elapsed()
     lookups = 0
     reminded: llm.Result | None = None  # réponse qui annonçait une image sans l'avoir créée
     tried = False
     pushed = not (acting or homing or in_home)  # rappel déjà donné, ou inutile
+    warned = False  # rappel donné sans qu'aucune action ait suivi
     rounds = CONTROL_ROUNDS if "pc_act" in on_pc else PC_ROUNDS if on_pc else MAX_ROUNDS
     for turn in range(rounds):
         before, sent = reply.text, len(outbox)
@@ -836,12 +860,12 @@ async def _converse(
         assert result is not None
         reply.cost, reply.attempts = result.cost.plus(reply.cost), reply.attempts + result.attempts
         if any(call.name in on_pc or call.name in in_home for call in result.tool_calls):
-            pushed = True
+            pushed, warned = True, False
         idle = acting and _idle(result.text)
         idle = idle or homing and bool(PC_DENIAL.search(result.text) or HOME_CLAIM.search(result.text))
         idle = idle or bool(in_home) and HOME_NOTE[:24] in result.text  # recopie la mention au lieu d'agir
         if not result.tool_calls and not pushed and turn < rounds - 1 and idle:
-            pushed = True
+            pushed = warned = True
             reminder = HOME_REMINDER if homing or not acting else PC_REMINDER
             messages += [ChatMessage("assistant", result.text), ChatMessage("user", reminder)]
             reply.text = before
@@ -859,6 +883,9 @@ async def _converse(
                 return
             # Dernier recours : le serveur dessine lui-même ce que la personne a demandé.
             result.tool_calls = [ToolCall("dessin", "image_create", {"prompt": request[:2000], "title": "Image"})]
+        if warned and not result.tool_calls and (PC_CLAIM if acting else HOME_CLAIM).search(result.text):
+            reply.text += NOTHING_DONE
+            yield "delta", {"text": NOTHING_DONE}
         if not result.tool_calls or turn == rounds - 1:
             yield result
             return
@@ -1050,7 +1077,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                 log.warning("resume_impossible", **error_info(exc))
             await db.refresh(conv)
         reply.step("resume")
-        messages, analysis, meta = await _context(db, user, conv, body.content, docs, reply)
+        messages, analysis, meta, (remembered, documents) = await _context(db, user, conv, body.content, docs, reply)
         tables = await conversation_tables(db, conv)
         links = await _links(db, conv.id) if body.device else frozenset()
         await db.commit()
@@ -1061,7 +1088,9 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
-        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed, mail_data=mail_data,
+        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed | ({body.online} if body.online else set()),
+        mail_data=mail_data, on_pc=body.from_pc or body.device is not None, documents=documents, memories=remembered,
+        online=body.online or online_service(body.content), agreed=bool(body.online),
     )  # fmt: skip
 
     async def keep(name: str, data: bytes, source: str, private: bool = False) -> dict[str, Any]:
@@ -1089,6 +1118,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             async for ev in events:
                 if isinstance(ev, llm.Result):
                     info = {**meta, **reply.info(ev)}
+                    if ctx.guarded and not ctx.agreed and not ev.decision.model.is_local:
+                        info["memories"] = []  # restés à la maison
                     log.info("reponse", model=ev.decision.model.id, appels=len(reply.attempts), **info["timing"],
                              **reply.steps)  # fmt: skip
                     # Protégé : une déconnexion au dernier instant ne perd pas la réponse.
@@ -1102,7 +1133,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         spawn(_save(conv.id, reply.text, "interrupted", info, reply.files))
         raise
     except AiraError as exc:
-        if exc.code != "confirmation_budget" or reply.files:
+        if exc.code not in ("confirmation_budget", "accord_en_ligne") or reply.files:
             info = {**meta, **reply.privacy(), "routing": reply.routing, "home": reply.home_said,
                     "error": exc.message, "error_code": exc.code}  # fmt: skip
             await _save(conv.id, reply.text or exc.details.get("partial") or "", "error", info, reply.files)
@@ -1178,7 +1209,7 @@ async def _load_image(doc: Document) -> Image:
 
 async def _context(
     db: AsyncSession, user: User, conv: Conversation, prompt: str, docs: list[Document], reply: Reply
-) -> tuple[list[ChatMessage], Any, dict[str, Any]]:
+) -> tuple[list[ChatMessage], Any, dict[str, Any], tuple[str, bool]]:
     q = select(Message).where(Message.conversation_id == conv.id, Message.content != "")
     if conv.summary_until:
         q = q.where(Message.created_at > conv.summary_until)
@@ -1194,10 +1225,11 @@ async def _context(
     reply.step("souvenirs")
     doc_text, doc_sources, doc_count = await document_context(db, user.id, conv, prompt)
     reply.step("documents")
+    remembered = memory_section([m.content for m in memories])
     system = system_prompt(
         f"Consignes de cette conversation :\n{conv.context}" if conv.context else "",
         f"Résumé des échanges plus anciens :\n{conv.summary}" if conv.summary else "",
-        "Souvenirs pertinents sur l'utilisateur :\n" + "\n".join(f"- {m.content}" for m in memories) if memories else "",
+        remembered,
         doc_text,
     )
     messages = [ChatMessage("system", system), *trim_history(history)]
@@ -1205,7 +1237,7 @@ async def _context(
     context_tokens = sum(estimate_tokens(m.content) for m in messages[:-1])
     analysis = classify(prompt, context_tokens=context_tokens, image_count=len(pictures), document_count=doc_count)
     meta = {"memories": [str(m.id) for m in memories], "document_sources": doc_sources, "web_sources": []}
-    return messages, analysis, meta
+    return messages, analysis, meta, (remembered, bool(doc_count or pictures))
 
 
 async def _save(
@@ -1336,7 +1368,8 @@ async def stream_incognito(user: User, body: IncognitoIn) -> AsyncIterator[SseEv
     analysis = classify(body.content, context_tokens=context_tokens, image_count=len(pictures), document_count=len(texts))
     ctx = llm.CallContext(
         user_id=user.id, privacy="incognito", strategy=Strategy(body.strategy), forced_model=body.forced_model,
-        confirm_over_budget=body.confirm_over_budget, prefer_fast=True,
+        confirm_over_budget=body.confirm_over_budget, prefer_fast=True, documents=bool(texts or pictures),
+        online=body.online or online_service(body.content), agreed=bool(body.online),
     )  # fmt: skip
     reply = Reply()
 
