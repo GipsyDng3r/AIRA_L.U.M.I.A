@@ -797,8 +797,6 @@ it("change de serveur depuis les réglages, même hors ligne, et revient sans mo
     await expect.poll(phase, { timeout: 30_000 }).toBe("offline");
     await settings();
     await chat.getByRole("button", { name: "Se déconnecter" }).waitFor();
-    await chat.getByRole("button", { name: "Changer de serveur" }).scrollIntoViewIfNeeded();
-    await chat.screenshot({ path: join(shots, "reglages-hors-ligne.png") });
     await move(server.url);
     await expect.poll(phase).toBe("ready");
   } finally {

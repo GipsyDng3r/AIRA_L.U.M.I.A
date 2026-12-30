@@ -235,7 +235,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
   if (tool === "pc_launch") return `J'ouvre l'application « ${String(args.app ?? "").slice(0, 80)} »`;
-  if (tool === "pc_music") return args.action === "play" ? `Je cherche « ${String(args.query ?? "").slice(0, 80)} » dans Amazon Music` : "Je m'occupe de la musique";
+  if (tool === "pc_music") return args.action === "play" ? `Je cherche « ${[args.title, args.artist].filter(Boolean).join(", ").slice(0, 80)} » dans Amazon Music` : "Je m'occupe de la musique";
   if (tool === "pc_look") return "Je regarde la fenêtre";
   if (tool === "pc_act") return { fill: "Je remplis un champ", choose: "Je choisis dans la liste", scroll: "Je fais défiler" }[String(args.gesture)] ?? "Je clique";
   if (tool === "pc_browse") return "J'ouvre la page";

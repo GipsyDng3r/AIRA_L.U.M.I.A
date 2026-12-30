@@ -69,6 +69,7 @@ public class Node {
   public bool Shown { get { return (state & 0x18000) == 0 && w > 1 && h > 1; } }
   /// Action par défaut de l'élément, comme un clic mais sans déplacer la souris.
   public bool Press() { try { acc.accDoDefaultAction(id); return true; } catch { return false; } }
+  public string Action { get { try { return acc.get_accDefaultAction(id) ?? ""; } catch { return ""; } } }
   public bool Focus() { try { acc.accSelect(1, id); return true; } catch { return false; } }
   public bool Focused { get { try { return (Convert.ToInt32(acc.get_accState(id)) & 4) != 0; } catch { return false; } } }
 }
@@ -180,7 +181,7 @@ function Until($seconds, [scriptblock]$look) {
 function Field { [Music]::Read($w) | Where-Object { $_.role -eq $EDIT -and $_.Shown -and $_.name -match 'recherch|search' } | Select-Object -First 1 }
 
 function Dump {
-  , @([Music]::Read($w) | Where-Object { $_.name -and $_.role -in $EDIT, $BUTTON, $LINK, 41, 33, 34, 28, 29 } | Select-Object -First 300 role, name, value, Shown, x, y, w, h, depth)
+  , @([Music]::Read($w) | Where-Object { $_.Shown -and ($_.name -or $_.Action) -and $_.role -ne 15 } | Select-Object -First 400 role, name, value, Action, x, y, w, h, depth)
 }
 # Éléments entre le titre « Résultats de recherche pour … » et la barre du bas, qui affiche aussi l'artiste en cours.
 function Results($words) {
@@ -211,6 +212,7 @@ if ($ask.do -eq 'dump') {
 if ($ask.do -eq 'search') {
   $query = [string]$ask.query
   $title = [string]$ask.title
+  $singer = Plain ([string]$ask.artist)
   $before = Playing (Session $APP)
   $field = Until 20 { Field }
   if (-not $field) { Refuse 'Le champ de recherche d''Amazon Music n''a pas été trouvé.' }
@@ -226,7 +228,15 @@ if ($ask.do -eq 'search') {
   $aim = Plain $(if ($title) { $title } else { $query })
   $target = Until 12 {
     $links = @(Results $words | Where-Object { $_.role -eq $LINK -and $_.Shown })
-    @($links | Where-Object { (Plain $_.name) -eq $aim }) + @($links | Where-Object { " $(Plain $_.name) ".Contains(" $aim ") }) | Select-Object -First 1
+    $near = @(for ($i = 0; $i -lt $links.Count; $i++) {
+      if (" $(Plain $links[$i].name) ".Contains(" $aim ")) {
+        # Une ligne donne le titre, puis son artiste.
+        $by = if ($i + 1 -lt $links.Count) { " $(Plain $links[$i + 1].name) " } else { '' }
+        $score = [int]((Plain $links[$i].name) -eq $aim) + 2 * [int]($title -and $singer -and $by.Contains(" $singer "))
+        [pscustomobject]@{ node = $links[$i]; score = $score; rank = $i }
+      }
+    })
+    ($near | Sort-Object @{ Expression = 'score'; Descending = $true }, rank | Select-Object -First 1).node
   }
   if ($ask.dry) { Answer @{ target = [string]$target.name; nodes = (Dump) } }
   if (-not $target) { Refuse "Amazon Music n'a rien trouvé pour « $query »." }
