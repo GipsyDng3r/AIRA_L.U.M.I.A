@@ -118,7 +118,7 @@ async def test_announced_action_is_asked_again_then_denied(pc, alice, upstream):
     events = await say(alice, "Ouvre Spotify", device=DEVICE)
     assert [h for h, _ in upstream.chats] == [PC, PC]
     text = "".join(d["text"] for e, d in events if e == "delta")
-    assert text.endswith(chat.NOTHING_DONE)
+    assert chat.NOTHING_DONE + "\n\nVeux-tu que j'essaie avec" in text
 
 
 async def test_pc_data_waits_for_the_pc(pc, alice, upstream, monkeypatch):
@@ -161,3 +161,64 @@ async def test_no_reply_from_ollama_is_an_error(pc, alice, upstream):
     upstream.queue(Reply(status=500), "Relais.")
     events = await say(alice, "Bonjour")
     assert not routing(events)["is_local"]
+
+
+SONIC = "génère un modèle 3D de Sonic"
+
+
+async def fail(alice, upstream, prompt=SONIC, **extra):
+    """Le modèle du PC annonce l'objet deux fois sans le construire."""
+    c = await alice.conversation()
+    upstream.queue("Je vais créer un petit Sonic.", "Je vais construire un petit Sonic.")
+    events = await alice.say(c["id"], prompt, device=DEVICE, **extra)
+    return c, "".join(d["text"] for e, d in events if e == "delta"), event(events, "done")["meta"]
+
+
+async def test_a_failure_offers_a_named_service_and_waits(pc, alice, upstream):
+    c, text, meta = await fail(alice, upstream)
+    assert "Veux-tu que j'essaie avec 1minAI ?" in text and meta["second"]["id"] == "onemin"
+    assert {h for h, _ in upstream.chats} == {PC}
+    upstream.requests.clear()
+    assert routing(await alice.say(c["id"], "oui", device=DEVICE))["provider"] == "onemin"
+    sent = upstream.chats[-1][1]["messages"]
+    assert sent[-1]["content"] == SONIC and "petit Sonic" not in str(sent)
+    # Un second « oui » ne renvoie rien en ligne, et la suite garde la vraie question.
+    assert routing(await alice.say(c["id"], "oui", device=DEVICE))["is_local"]
+    assert SONIC in str(upstream.chats[-1][1]["messages"])
+
+
+async def test_without_a_yes_the_offer_sends_nothing(pc, alice, upstream):
+    for answer in ("non", "Quelle est la capitale de la France ?"):
+        c, _, _ = await fail(alice, upstream)
+        assert routing(await alice.say(c["id"], answer, device=DEVICE))["is_local"]
+    assert {h for h, _ in upstream.chats} == {PC}
+
+
+async def test_a_yes_can_name_another_service_and_be_retried(pc, alice, upstream):
+    c, _, _ = await fail(alice, upstream)
+    assert routing(await alice.say(c["id"], "Oui, avec OpenRouter", device=DEVICE))["provider"] == "openrouter"
+    assert routing(await alice.say(c["id"], "x", device=DEVICE, retry=True))["provider"] == "openrouter"
+
+
+async def test_the_offer_says_which_data_would_leave(pc, alice, upstream):
+    await alice.post("/api/v1/memories", json={"content": "Sonic en 3D est mon modèle préféré", "category": "personnelle"})
+    c, text, meta = await fail(alice, upstream)
+    assert meta["second"]["memories"] and "tes souvenirs utiles" in text
+    await alice.say(c["id"], "oui", device=DEVICE)
+    assert "préféré" in str(upstream.chats[-1][1])
+
+
+async def test_a_local_conversation_gets_no_offer(pc, alice, upstream):
+    c = await alice.conversation(privacy_mode="local")
+    upstream.queue("Je vais créer un petit Sonic.", "Je vais construire un petit Sonic.")
+    events = await alice.say(c["id"], SONIC, device=DEVICE)
+    assert "second" not in event(events, "done")["meta"]
+
+
+async def test_an_image_without_its_key_names_the_service(pc, alice, upstream, settings):
+    settings(openrouter_api_key=None)
+    c = await alice.conversation()
+    upstream.queue(Reply("Et voici ton mouton !", tools=[("image_create", {"prompt": "a sheep", "title": "mouton"})]))
+    await alice.say(c["id"], "dessine un mouton")
+    last = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
+    assert "voici" not in last and "OpenRouter" in last and "« Modèles IA »" in last

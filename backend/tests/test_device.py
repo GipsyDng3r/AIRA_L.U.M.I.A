@@ -294,7 +294,7 @@ async def test_an_object_announced_but_not_built_is_admitted(registry, alice, up
     events = await alice.say(c["id"], "génère un modèle 3D de Sonic", **READY)
     assert "Appelle pc_3d_create maintenant" in str(upstream.chats[-1][1]["messages"][-1])
     text = "".join(d["text"] for e, d in events if e == "delta")
-    assert text.count("je n'ai rien fait") == 1 and "avec OpenRouter" in text
+    assert text.count("je n'ai rien fait") == 1 and "OpenRouter" not in text  # sans modèle sur le PC, rien à proposer
 
 
 async def test_a_scattered_object_is_retried_then_admitted(registry, alice, upstream):

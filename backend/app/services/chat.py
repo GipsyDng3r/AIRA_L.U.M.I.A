@@ -361,7 +361,7 @@ NOTHING_AT_HOME = (
 )
 NOTHING_BUILT = (
     "\n\nEn réalité, je n'ai rien fait : l'objet n'est pas construit. Un personnage ou une forme détaillée dépasse souvent "
-    "le modèle de ton PC. Décris-moi des formes simples, ou ajoute « avec OpenRouter » pour essayer en ligne."
+    "ce que je sais construire. Des formes simples marchent mieux."
 )
 SEPARATE = re.compile(r"\b(s[ée]par[ée]\w*|morceaux|plusieurs|pi[èe]ces|lots?|jeu de|paires?|deux|trois|quatre)\b", re.I)
 OBJECT_REMINDER = (
@@ -546,6 +546,7 @@ class Reply:
     pc_data: bool = False  # la réponse contient des données du PC : la suite de la conversation suit la même règle
     pc_allowed: frozenset[str] = frozenset()  # fournisseurs acceptés pour elles
     mail_data: bool = False  # même règle pour les mails et l'agenda, réservés à Gemini
+    second: dict[str, Any] | None = None  # service en ligne proposé après un échec du modèle du PC
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
 
     def elapsed(self) -> int:
@@ -568,6 +569,7 @@ class Reply:
             "routing": last.decision.public(), **(self.cost or last.cost).public(), "attempts": self.attempts,
             "finish_reason": last.finish_reason, "suggestion": last.suggestion,
             "web_sources": self.sources, **({"proposal": self.proposal} if self.proposal else {}),
+            **({"second": self.second} if self.second else {}),
             **self.at_home(),
             "timing": {"prepare_ms": self.prepared_ms, "first_ms": self.first_ms, "tools_ms": self.tools_ms,
                        "total_ms": self.elapsed()},
@@ -878,6 +880,7 @@ async def _converse(
     reminded: llm.Result | None = None  # réponse qui annonçait une image sans l'avoir créée
     tried = False
     pushed = not (acting or homing or in_home)  # rappel déjà donné, ou inutile
+    failures: dict[str, int] = {}  # erreurs de suite, par outil
     unbuilt = 0  # objet 3D refusé par le compagnon et pas encore refait ; compte aussi les rappels
     warned = False  # rappel donné sans qu'aucune action ait suivi
     rounds = CONTROL_ROUNDS if "pc_act" in on_pc else PC_ROUNDS if on_pc else MAX_ROUNDS
@@ -948,11 +951,19 @@ async def _converse(
             if sorry[:14] not in result.text:  # le modèle l'a parfois déjà recopié
                 reply.text += sorry
                 yield "delta", {"text": sorry}
+        stuck = not result.tool_calls and bool(claimed or unbuilt) or any(n > 1 for n in failures.values())
+        if stuck and not (reply.home_asked or reply.home_pending) and (not result.tool_calls or turn == rounds - 1):
+            # Le modèle du PC juge mal ses limites : c'est le serveur qui constate l'échec et propose une suite.
+            local = result.decision.model.is_local
+            if local and (found := await llm.second_opinion(ctx, analysis, tools=acting or homing)):
+                reply.second = found[1]
+                reply.text += (text := "\n\n" + found[0])
+                yield "delta", {"text": text}
         if not result.tool_calls or turn == rounds - 1:
             yield result
             return
         messages.append(ChatMessage("assistant", result.text, tool_calls=result.tool_calls, extra=result.extra))
-        handled = 0
+        handled, no_image = 0, ""
         for call in result.tool_calls:
             called = time.monotonic()
             if call.name in PC_WINDOWS:
@@ -1025,6 +1036,8 @@ async def _converse(
                         handled += 1
                 else:
                     output = await execute(tool_ctx, spec, call.arguments)
+                    if call.name == "image_create" and "« Modèles IA »" in output:  # clé absente ou refusée
+                        no_image = output.removeprefix("ERREUR").lstrip(" :")
                 for cost in tool_ctx.costs:
                     reply.cost = cost.plus(reply.cost)
                 tool_ctx.costs.clear()
@@ -1039,10 +1052,12 @@ async def _converse(
             reply.tools_ms += int((time.monotonic() - called) * 1000)
             if call.name in PC_WINDOWS:
                 _forget_windows(messages)  # seule la dernière vue compte : les autres coûteraient à chaque geste
+            # Un refus de l'utilisateur ou un Blender absent ne se corrige pas en recommençant.
+            wrong = re.search(r"^(ERREUR|ACTION REFUSÉE)", output, re.M)
+            final = re.search(r"utilisateur|install|annul|connect", output, re.I)
+            if call.name in on_pc or call.name in in_home:
+                failures[call.name] = failures.get(call.name, 0) + 1 if wrong and not final else 0
             if call.name == "pc_3d_create":
-                # Un refus de l'utilisateur ou un Blender absent ne se corrige pas en recommençant.
-                wrong = re.search(r"^(ERREUR|ACTION REFUSÉE)", output, re.M)
-                final = re.search(r"utilisateur|install|annul|connect", output, re.I)
                 unbuilt = (unbuilt or 1) if wrong and not final else 0
             shots, tool_ctx.pictures = tool_ctx.pictures, []
             messages.append(ChatMessage("tool", output, shots, tool_call_id=call.id, tool_name=call.name))
@@ -1057,6 +1072,13 @@ async def _converse(
                 yield result
                 return
         if handled == len(result.tool_calls):  # tout est dit : inutile de rappeler un modèle
+            yield result
+            return
+        if no_image and len(outbox) == sent and not reply.files:
+            # Le serveur dit lui-même pourquoi : le modèle annonçait l'image, puis résumait l'erreur sans rien d'utile.
+            reply.text = no_image
+            yield "escalation", {"reason": "image impossible", "from": "", "routing": result.decision.public(), "text": ""}
+            yield "delta", {"text": no_image}
             yield result
             return
         for name, data, source in outbox[sent:]:
@@ -1105,11 +1127,28 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         reply.step("question")
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
+        previous = await _previous_reply(db, conv.id, question)
+        online = "" if docs or body.online or not previous else _accepted(previous, body.content)
+        if previous and online:
+            failed = await _question_of(db, previous)
+            if failed:
+                second = previous.meta["second"]
+                again = (failed.meta or {}).get("again") or {
+                    "content": failed.content, "documents": [a["id"] for a in failed.attachments]
+                }  # fmt: skip
+                question.meta = {**(question.meta or {}), "again": {
+                    **again, "online": online, "memories": second["memories"], "pc": second["pc"]}}  # fmt: skip
+                await db.commit()
+        # Relu aussi quand on refait la réponse à ce « oui ».
+        again = (question.meta or {}).get("again")
+        if again:
+            body.content = again["content"]
+            docs = await _attach(db, user.id, conv, [uuid.UUID(i) for i in again["documents"]])
+
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
         mail_data = await llm.conversation_mail(db, conv.id)
-        previous = await _previous_reply(db, conv.id, question)
-        agreed = len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
-        owner = previous if user.role == "admin" and home.home_unavailable() is None and not docs else None
+        agreed = not again and len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
+        owner = previous if not again and user.role == "admin" and home.home_unavailable() is None and not docs else None
         calls = (home.pending_calls if agreed else partial(home.narrowed, text=body.content))(owner.meta) if owner else None
         if previous and calls:
             # Un accord ne sert qu'une fois, même si l'exécution est interrompue.
@@ -1177,12 +1216,15 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
     if meta["memories"]:
         yield "memory", {"count": len(meta["memories"])}
 
+    online = body.online or (again["online"] if again else "")
+    # Le « oui » ne couvre que ce que la proposition annonçait.
+    recall, share = (bool(body.online or again and again[k]) for k in ("memories", "pc"))
     ctx = llm.CallContext(
         user_id=user.id, privacy=conv.privacy_mode, strategy=Strategy(conv.strategy), forced_model=conv.forced_model,
         conversation_id=conv.id, confirm_over_budget=body.confirm_over_budget,
-        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed | ({body.online} if body.online else set()),
+        prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed | ({online} if share else set()),
         mail_data=mail_data, on_pc=body.from_pc or body.device is not None, documents=documents, memories=remembered,
-        online=body.online or online_service(body.content), agreed=bool(body.online),
+        online=online or online_service(body.content), agreed=recall,
     )  # fmt: skip
 
     async def last_image() -> Image | None:
@@ -1260,11 +1302,32 @@ async def _attach(db: AsyncSession, user_id: uuid.UUID, conv: Conversation, ids:
     return docs
 
 
+async def _question_of(db: AsyncSession, reply: Message) -> Message | None:
+    """Question à laquelle cette réponse répond."""
+    q = select(Message).where(
+        Message.conversation_id == reply.conversation_id, Message.role == "user", Message.created_at < reply.created_at
+    )
+    return (await db.execute(q.order_by(Message.created_at.desc()).limit(1))).scalar_one_or_none()
+
+
 async def _previous_reply(db: AsyncSession, conversation_id: uuid.UUID, question: Message) -> Message | None:
     """Réponse juste avant cette question."""
     q = select(Message).where(Message.conversation_id == conversation_id, Message.id != question.id)
     last = (await db.execute(q.order_by(Message.created_at.desc()).limit(1))).scalar_one_or_none()
     return last if last and last.role == "assistant" else None
+
+
+def _accepted(previous: Message, answer: str) -> str:
+    """Service en ligne accepté par cette réponse à la proposition d'Aira, ou rien."""
+    offered = previous.meta.get("second")
+    if not offered or len(answer) >= 80:
+        return ""
+    # « Oui, avec 1minAI » : un service nommé remplace celui qui était proposé.
+    named = online_service(answer)
+    rest = ONLINE_REQUEST.sub("", answer).strip(" ,.!") if named else answer
+    if not (named and not rest) and not MISSION_ACCEPT.fullmatch(rest):
+        return ""
+    return named if named not in ("", "any") else str(offered["id"])
 
 
 def _open_proposal(reply: Message) -> bool:
@@ -1334,6 +1397,11 @@ async def _own_conversation(db: AsyncSession, conv: Conversation, prompt: str) -
     return fresh
 
 
+def _asked(m: Message) -> str:
+    """Un « oui » à un service en ligne vaut la question d'origine, que l'échec a retirée de l'historique."""
+    return str((m.meta or {}).get("again", {}).get("content", ""))
+
+
 FAILED = re.compile(r"\bEn réalité, (?:rien n'a été fait|je n'ai rien fait)")
 
 
@@ -1341,7 +1409,7 @@ def _without_failures(rows: list[Message]) -> list[Message]:
     """Échanges, du plus ancien au plus récent, sans ceux où rien n'a été fait : le modèle recopie ses réponses ratées."""
     kept: list[Message] = []
     for m in rows:
-        if m.role == "assistant" and FAILED.search(m.content):
+        if m.role == "assistant" and (FAILED.search(m.content) or m.meta.get("second")):
             if kept and kept[-1].role == "user":
                 kept.pop()
             continue
@@ -1361,7 +1429,7 @@ async def _context(
         q = q.where(Message.created_at > conv.summary_until)
     rows = list((await db.execute(q.order_by(Message.created_at.desc()).limit(HISTORY_MESSAGES))).scalars())
     history = [
-        ChatMessage("user" if m.role == "user" else "assistant", without_home(m.content, m.meta))
+        ChatMessage("user" if m.role == "user" else "assistant", _asked(m) or without_home(m.content, m.meta))
         for m in _without_failures(rows[::-1])
         if m.role == "user" or m.status != "error"
     ]

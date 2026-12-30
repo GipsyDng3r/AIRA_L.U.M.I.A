@@ -5,6 +5,7 @@ Le modèle installé sur le PC répond à tout tant qu'il est joignable. La mém
 | Situation | Qui répond |
 | --- | --- |
 | Question depuis le PC | Le modèle du PC. En ligne sur demande (« avec OpenRouter », « réponds en ligne », ou un modèle choisi à la main) |
+| Le modèle du PC n'y arrive pas (action annoncée mais pas faite, erreur répétée, objet 3D raté) | Aira propose un service en ligne, en le nommant. Il ne sert que si tu réponds « oui » |
 | Question depuis Android, PC joignable | Le modèle du PC |
 | Question depuis Android, PC éteint | 1minAI, puis OpenRouter |
 | Document, image ou données du PC, PC éteint | Aira demande avant d'envoyer, en nommant le service |

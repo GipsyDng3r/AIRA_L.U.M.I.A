@@ -244,11 +244,29 @@ async def _ask_online(ctx: CallContext, analysis: Analysis, asleep: bool) -> Air
         provider, name = await provider_for(replace(ctx, online="any", documents=False, on_pc=False), analysis)
     except AiraError:
         return NoModelAvailable("Le modèle de ton PC ne répond pas, et aucun service en ligne n'est prêt.", code="pc_eteint")
+    why = "Le modèle de ton PC ne répond pas." if asleep else "Le modèle de ton PC ne sait pas traiter cette demande."
+    return NeedsOnline(f"{why} Envoyer {_what_leaves(ctx)} à {name} ?", details={"online": provider, "online_name": name})
+
+
+def _what_leaves(ctx: CallContext) -> str:
     what = [w for w, sent in (("des données de ton PC", ctx.pc_data), ("tes documents", ctx.documents),
                               ("tes souvenirs utiles", bool(ctx.memories))) if sent]  # fmt: skip
-    why = "Le modèle de ton PC ne répond pas." if asleep else "Le modèle de ton PC ne sait pas traiter cette demande."
-    sent = f"cette conversation, avec {' et '.join(what)}," if what else "cette conversation"
-    return NeedsOnline(f"{why} Envoyer {sent} à {name} ?", details={"online": provider, "online_name": name})
+    return f"cette conversation, avec {' et '.join(what)}," if what else "cette conversation"
+
+
+async def second_opinion(ctx: CallContext, analysis: Analysis, tools: bool) -> tuple[str, dict[str, Any]] | None:
+    """Le modèle du PC a échoué : question à poser pour confier la demande à un service en ligne, et ce qu'un « oui »
+    autorise. Rien si aucun service n'en est capable, ou si les règles de la conversation l'interdisent."""
+    if not ctx.guarded or ctx.online or ctx.conversation_id is None or ctx.forced_model or ctx.mail_data or ctx.mail_asked:
+        return None
+    try:
+        provider, name = await provider_for(
+            replace(ctx, online="any", documents=False, on_pc=False), replace(analysis, needs_tools=tools)
+        )
+    except AiraError:
+        return None
+    text = f"Veux-tu que j'essaie avec {name} ? J'enverrais {_what_leaves(ctx).rstrip(',')}. Rien ne part sans ton « oui »."
+    return text, {"id": provider, "name": name, "memories": bool(ctx.memories), "pc": ctx.pc_data}
 
 
 async def _awake(models: list[ModelInfo]) -> list[ModelInfo]:
@@ -289,7 +307,11 @@ async def _plan(
     if ctx.guarded and free and ctx.kind in LOCAL_KINDS:
         away = [m for m in models if not m.is_local]
         if ctx.online:
-            models = [m for m in away if m.provider == ctx.online] or away
+            # Un service nommé n'est jamais remplacé par un autre.
+            models = away if ctx.online == "any" else [m for m in away if m.provider == ctx.online]
+            if not models:
+                name = PROVIDER_NAMES.get(ctx.online, "Le service en ligne")
+                raise NoModelAvailable(f"{name} n'est pas prêt : vérifie sa clé dans les réglages.")
         else:
             here = [m for m in await _awake(models) if m.is_local]
             able = [m for m in here if rejection(m, analysis, Constraints()) is None]

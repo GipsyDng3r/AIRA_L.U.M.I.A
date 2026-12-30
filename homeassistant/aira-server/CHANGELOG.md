@@ -1,5 +1,11 @@
 # Versions
 
+## 2.0.0-beta.7
+
+- Quand le modèle du PC n'arrive pas à faire ce que tu demandes, Aira propose 1minAI ou OpenRouter en disant lequel et ce qui partirait. Rien n'est envoyé sans ton « oui ».
+- Un service en ligne nommé n'est jamais remplacé par un autre.
+- Une image impossible faute de clé OpenRouter est annoncée clairement, avec la page où ajouter la clé.
+
 ## 2.0.0-beta.6
 
 - Une réponse courte à une question d'Aira (« la chambre », « uniquement Home Cinéma », « 40 % ») complète la demande en cours.
