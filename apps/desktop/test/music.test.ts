@@ -15,5 +15,5 @@ it("n'annonce que ce que Windows voit jouer", () => {
 
 it("refuse une commande inconnue ou une recherche vide", async () => {
   const { signal } = new AbortController();
-  for (const [action, query] of [["buy", ""], ["constructor", ""], ["play", "  "], ["play", "a\u0008b"]]) await expect(playMusic(action!, { artist: "", title: query! }, signal)).rejects.toThrow();
+  for (const [action, query] of [["buy", ""], ["constructor", ""], ["play", "  "], ["play", "a\u0008b"]]) await expect(playMusic(action!, { artist: "", title: query!, album: "" }, signal)).rejects.toThrow();
 });

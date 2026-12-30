@@ -313,9 +313,9 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       return { text: `« ${found.name} » se lance.` };
     }
     if (tool === "pc_music") {
-      const text = await playMusic(field(args, "action", 20), { artist: String(args.artist ?? "").slice(0, 80), title: String(args.title ?? "").slice(0, 80) }, signal);
+      const text = await playMusic(field(args, "action", 20), { artist: String(args.artist ?? "").slice(0, 80), title: String(args.title ?? "").slice(0, 80), album: String(args.album ?? "").slice(0, 80) }, signal);
       open();
-      log(label, [args.title, args.artist].filter(Boolean).join(", ").slice(0, 200) || String(args.action));
+      log(label, [args.title, args.album, args.artist].filter(Boolean).join(", ").slice(0, 200) || String(args.action));
       return { text };
     }
     if (tool === "pc_browse") {

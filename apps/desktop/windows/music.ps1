@@ -212,8 +212,12 @@ if ($ask.do -eq 'dump') {
 if ($ask.do -eq 'search') {
   $query = [string]$ask.query
   $title = [string]$ask.title
+  $album = [string]$ask.album
   $singer = Plain ([string]$ask.artist)
   $before = Playing (Session $APP)
+  # Ce morceau joue déjà : relancer sa ligne le mettrait en pause.
+  if ($title -and -not $ask.dry -and -not $ask.page -and $before.status -eq 'Playing' -and (Plain $before.title) -eq (Plain $title) -and
+    (-not $singer -or " $(Plain $before.artist) ".Contains(" $singer "))) { Answer $before }
   $field = Until 20 { Field }
   if (-not $field) { Refuse 'Le champ de recherche d''Amazon Music n''a pas été trouvé.' }
   if (-not [Music]::Front($w)) { Refuse 'Amazon Music n''est pas passé devant : rien n''a été cherché.' }
@@ -225,32 +229,57 @@ if ($ask.do -eq 'search') {
   if (-not [Music]::Enter($w)) { Refuse 'La recherche s''est arrêtée en route : la fenêtre n''était plus devant.' }
   # Lien du titre ou de l'album s'il est demandé, sinon de l'artiste : d'abord le nom exact, puis celui qui le contient.
   $words = Plain $query
-  $aim = Plain $(if ($title) { $title } else { $query })
-  $target = Until 12 {
-    $links = @(Results $words | Where-Object { $_.role -eq $LINK -and $_.Shown })
-    $near = @(for ($i = 0; $i -lt $links.Count; $i++) {
-      if (" $(Plain $links[$i].name) ".Contains(" $aim ")) {
-        # Une ligne donne le titre, puis son artiste.
-        $by = if ($i + 1 -lt $links.Count) { " $(Plain $links[$i + 1].name) " } else { '' }
-        $score = [int]((Plain $links[$i].name) -eq $aim) + 2 * [int]($title -and $singer -and $by.Contains(" $singer "))
-        [pscustomobject]@{ node = $links[$i]; score = $score; rank = $i }
-      }
+  $aim = Plain $(if ($title) { $title } elseif ($album) { $album } else { $query })
+  # La page se remplit peu à peu : un résultat moins bon n'est retenu qu'après quelques secondes.
+  $patience = (Get-Date).AddSeconds(5)
+  $best = Until 12 {
+    $list = @(Results $words | Where-Object { $_.Shown })
+    $near = @(for ($i = 0; $i -lt $list.Count; $i++) {
+      if ($list[$i].role -ne $LINK -or -not " $(Plain $list[$i].name) ".Contains(" $aim ")) { continue }
+      # Une ligne donne la pochette, son bouton de lecture sans nom, parfois le genre (TITRE, ALBUM…), le titre, puis l'artiste.
+      $by = ''
+      for ($j = $i + 1; $j -lt $list.Count; $j++) { if ($list[$j].role -eq $LINK) { $by = " $(Plain $list[$j].name) "; break } }
+      $k = $i - 1; $kind = ''
+      if ($k -ge 1 -and $list[$k].role -eq 41) { $kind = Plain $list[$k].name; $k-- }
+      $cover = if ($k -ge 1 -and $list[$k].role -eq $BUTTON -and -not $list[$k].name -and $list[$k - 1].role -eq 40) { $list[$k] }
+      $exact = (Plain $list[$i].name) -eq $aim
+      $match = -not ($title -or $album) -or -not $singer -or $by.Contains(" $singer ")
+      $score = 4 * [int]$match + 2 * [int]$exact + [int](($kind -eq 'album') -eq [bool]$album)
+      [pscustomobject]@{ node = $list[$i]; cover = $cover; score = $score; rank = $i; sure = ($exact -and $match) }
     })
-    ($near | Sort-Object @{ Expression = 'score'; Descending = $true }, rank | Select-Object -First 1).node
+    $first = $near | Sort-Object @{ Expression = 'score'; Descending = $true }, rank | Select-Object -First 1
+    if ($first -and ($first.sure -or (Get-Date) -gt $patience)) { $first }
   }
+  $target = $best.node
   if ($ask.dry) { Answer @{ target = [string]$target.name; nodes = (Dump) } }
   if (-not $target) { Refuse "Amazon Music n'a rien trouvé pour « $query »." }
-  # Les résultats n'ont pas de bouton de lecture : la page de l'artiste ou de l'album en a un.
-  if (-not $target.Press()) { Refuse 'Les résultats sont affichés, mais Aira n''a pas pu ouvrir celui-ci.' }
-  $start = Until 15 { [Music]::Read($w) | Where-Object { $_.role -eq $BUTTON -and $_.Shown -and $_.name -match $PLAY } | Select-Object -First 1 }
+  # Le bouton posé sur la pochette lance ce résultat-là, mais met en pause un artiste déjà en cours : il ne sert qu'aux titres.
+  # Sinon, la page de l'artiste ou de l'album en a un autre.
+  $start = if ($title -and -not $ask.page) { $best.cover }
+  if (-not $start) {
+    if (-not $target.Press()) { Refuse 'Les résultats sont affichés, mais Aira n''a pas pu ouvrir celui-ci.' }
+    $start = Until 15 { [Music]::Read($w) | Where-Object { $_.role -eq $BUTTON -and $_.Shown -and $_.name -match $PLAY } | Select-Object -First 1 }
+  }
   if ($ask.page) { Answer @{ target = [string]$target.name; nodes = (Dump) } }
   if (-not $start -or -not $start.Press()) { Refuse 'La page est ouverte, mais Aira n''y a pas trouvé de bouton de lecture.' }
   # Seul Windows dit ce qui joue vraiment.
+  $wanted = if ($title) { " $aim " }
   $now = Until 12 {
     $p = Playing (Session $APP)
-    if ($p.status -eq 'Playing' -and $p.title -and ($p.title -ne $before.title -or $p.artist -ne $before.artist)) { $p }
+    $moved = $p.title -ne $before.title -or $p.artist -ne $before.artist
+    if ($p.status -eq 'Playing' -and $p.title -and $(if ($wanted) { " $(Plain $p.title) ".Contains($wanted) } else { $moved })) { $p }
   }
-  if (-not $now) { $now = Playing (Session $APP); $now.unchanged = $true }
+  if (-not $now) {
+    $now = Playing (Session $APP)
+    # Le bouton a servi de pause : la musique d'avant reprend.
+    if ($before.status -eq 'Playing' -and $now.status -eq 'Paused') {
+      $null = Await ((Session $APP).TryPlayAsync()) ([bool])
+      Start-Sleep -Milliseconds 600
+      $now = Playing (Session $APP)
+    }
+    if ($now.title -eq $before.title -and $now.artist -eq $before.artist) { $now.unchanged = $true }
+    if ($wanted) { $now.other = $true }
+  }
   Answer $now
 }
 Refuse 'Demande inconnue.'

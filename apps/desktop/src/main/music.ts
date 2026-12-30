@@ -22,15 +22,15 @@ export function tell(p: Playing, wanted = ""): string {
   return p.unchanged ? `Le morceau n'a pas changé : ${piece} joue toujours. Dis que « ${wanted} » n'a peut-être pas été lancé.` : `En lecture, après la recherche « ${wanted} » : ${piece}. Si ce n'est pas ce qui était demandé, dis-le.`;
 }
 
-export async function playMusic(action: string, { artist, title }: { artist: string; title: string }, signal: AbortSignal): Promise<string> {
+export async function playMusic(action: string, { artist, title, album }: { artist: string; title: string; album: string }, signal: AbortSignal): Promise<string> {
   const ask = (request: Record<string, unknown>) => run<Playing>(request, signal, "music.ps1");
   if (action !== "play") {
     if (!Object.hasOwn(STEPS, action)) throw new Refused("Commande de musique inconnue.");
     return tell(await ask({ do: "media", action: STEPS[action] }));
   }
-  const wanted = cleanText(`${title} ${artist}`).replace(/\s+/g, " ").trim();
+  const wanted = cleanText(`${title || album} ${artist}`).replace(/\s+/g, " ").trim();
   // L'identifiant vient de Windows, jamais d'Aira.
   const found = (await listApps()).find((a) => /^AmazonMobileLLC\.AmazonMusic_/i.test(a.id));
   if (!found) throw new Refused("Amazon Music n'est pas installé sur ce PC. C'est le seul lecteur où Aira sait chercher.");
-  return tell(await ask({ do: "search", id: found.id, query: wanted, artist: artist.trim(), title: title.trim() }), wanted);
+  return tell(await ask({ do: "search", id: found.id, query: wanted, artist: artist.trim(), title: title.trim(), album: title.trim() ? "" : album.trim() }), wanted);
 }

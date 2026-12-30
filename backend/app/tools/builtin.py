@@ -563,9 +563,10 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "qui joue vraiment.",
             schema(["action"],
                    action={"type": "string", "enum": ["play", "resume", "pause", "next", "previous", "now"], "description":
-                           "play : chercher artist ou title et le jouer. resume : reprendre. now : dire ce qui joue"},
+                           "play : chercher artist, title ou album et le jouer. resume : reprendre. now : dire ce qui joue"},
                    artist=string("Pour play : nom de l'artiste, bien écrit (The Weeknd, pas the weekend)", 80),
-                   title=string("Pour play : titre du morceau ou de l'album, seulement s'il est demandé", 80)),
+                   title=string("Pour play : titre du morceau, seulement s'il est demandé", 80),
+                   album=string("Pour play : nom de l'album, seulement si un album est demandé", 80)),
             "pc:musique", "Amazon Music passe devant pendant la recherche. Aira ne change ni ton compte ni tes playlists.",
         ),
         pc_tool(
