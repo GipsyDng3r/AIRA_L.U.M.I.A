@@ -78,3 +78,42 @@ async def test_the_running_context_is_kept(pc, alice, upstream):  # noqa: F811
     upstream.running = [{"model": "llama-local:8b", "context_length": 16384}]
     assert event(await say(alice, "Bonjour"), "done")
     assert upstream.chats[-1][1]["options"]["num_ctx"] == 16384
+
+
+async def test_opening_the_site_or_android_warms_with_their_own_instructions(pc, alice, upstream):  # noqa: F811
+    await say(alice, "Quelle est la capitale de la France ?")
+    asked = upstream.chats[-1][1]
+    await warm.cold()
+    upstream.requests.clear()
+    await alice.get("/api/v1/conversations")
+    await wait_until(lambda: _some(upstream))
+    ready = upstream.chats[-1][1]
+    assert ready["options"]["num_predict"] == 1 and ready.get("tools") == asked.get("tools")
+    assert asked["messages"][0]["content"].startswith(ready["messages"][0]["content"])
+    # Le compagnon vient de servir : ouvrir le site ne lui prend pas la place.
+    await get_redis().set(warm.HOT, "pc", ex=warm.HOT_SECONDS)
+    upstream.requests.clear()
+    await warm.warm(alice.user_id, "web")
+    assert not upstream.chats and await warm.ready("pc")
+    await get_redis().set(warm.HOT, "pc", ex=warm.HOT_SECONDS - warm.SETTLED - 5)
+    await warm.warm(alice.user_id, "web")
+    assert upstream.chats and await warm.ready("web")
+
+
+async def test_a_cold_greeting_reads_the_minimum_then_prepares_the_rest(pc, alice, upstream):  # noqa: F811
+    await say(alice, "Quelle est la capitale de la France ?")
+    full = sizes(upstream.chats[-1][1])[0]
+    await warm.cold()
+    upstream.requests.clear()
+    await say(alice, "Bonjour Aira !")
+    first = upstream.chats[0][1]
+    assert not first.get("tools") and short.BASE in first["messages"][0]["content"] and sizes(first)[0] < full
+    await wait_until(lambda: _twice(upstream))
+    assert upstream.chats[-1][1]["options"]["num_predict"] == 1 and upstream.chats[-1][1].get("tools")
+    # Une fois prêt, un bonjour garde les consignes déjà lues.
+    await say(alice, "Bonjour")
+    assert upstream.chats[-1][1].get("tools")
+
+
+async def _twice(upstream):
+    return len(upstream.chats) > 1

@@ -49,7 +49,7 @@ async def link(user: LinkAdmin, db: Db) -> SseResponse:
 @router.post("/warm", status_code=204)
 async def prepare(user: LinkAdmin) -> None:
     """La personne ouvre Aira : le modèle du PC se prépare pendant qu'elle écrit."""
-    spawn(warm.warm(user.id))
+    spawn(warm.warm(user.id, "pc"))
 
 
 @router.post("/link/{job}", status_code=204)

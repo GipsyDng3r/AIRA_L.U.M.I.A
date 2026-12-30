@@ -70,7 +70,7 @@ async def leave(companion):
 
 async def test_the_pc_answers_through_its_companion(companion, alice):
     c = await alice.conversation()
-    events = await alice.say(c["id"], "Bonjour")
+    events = await alice.say(c["id"], "Raconte une blague")
     assert event(events, "done")["meta"]["routing"]["is_local"]
     assert {"/api/version", "/api/tags", "/api/show", "/api/chat"} <= set(companion.paths)
     assert (await alice.get("/api/v1/privacy/status")).json()["local"]["ready"]
@@ -78,7 +78,7 @@ async def test_the_pc_answers_through_its_companion(companion, alice):
 
 async def test_a_closed_companion_is_noticed_and_nothing_leaves_the_pc(companion, alice):
     c = await alice.conversation()
-    await alice.say(c["id"], "Bonjour")
+    await alice.say(c["id"], "Raconte une blague")
     await leave(companion)
     assert await pc_link.present() is None
     ollama.forget(pc_link.URL)

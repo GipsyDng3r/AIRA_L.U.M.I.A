@@ -137,7 +137,7 @@ async def test_pc_data_waits_for_the_pc(pc, alice, upstream, monkeypatch):
 
 async def test_instructions_come_before_what_changes(pc, alice, upstream):
     c = await alice.conversation(context="Réponds en vers.")
-    await alice.say(c["id"], "Bonjour")
+    await alice.say(c["id"], "Quelle est la capitale de la France ?")
     system = upstream.chats[-1][1]["messages"][0]["content"]
     assert system.index(short.WEB) < system.index("Réponds en vers.")
 

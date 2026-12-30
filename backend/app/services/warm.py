@@ -15,21 +15,35 @@ from app.providers.ollama import KEEP_ALIVE_SECONDS, OllamaProvider
 from app.providers.registry import get_providers
 from app.router.registry import load_models
 
-HOT = "aira:pc:hot"  # le modèle est chargé et connaît déjà les consignes
+HOT = "aira:pc:hot"  # le modèle est chargé et connaît déjà les consignes : « pc » ou « web »
+HOT_SECONDS = KEEP_ALIVE_SECONDS - 30
+SETTLED = 120  # secondes sans question depuis l'autre appareil avant de lui reprendre la place
 KEPT_SECONDS = 7 * 86400
 _DATE = re.compile(r"Date du jour : \d{4}-\d\d-\d\d\.")
 
 
-def _key(user_id: uuid.UUID) -> str:
-    return f"aira:pc:prefix:{user_id}"
+def place(on_pc: bool) -> str:
+    """Le compagnon a des outils que le site et Android n'ont pas : les consignes à lire diffèrent."""
+    return "pc" if on_pc else "web"
 
 
-async def remember(user_id: uuid.UUID, model: str, prefix: str, tools: list[ToolDefinition]) -> None:
+def _key(user_id: uuid.UUID, where: str = "pc") -> str:
+    return f"aira:pc:prefix:{user_id}" + ("" if where == "pc" else f":{where}")
+
+
+async def ready(where: str) -> bool:
+    try:
+        return bool(await get_redis().get(HOT) == where)
+    except (RedisError, OSError):
+        return False
+
+
+async def remember(user_id: uuid.UUID, model: str, prefix: str, tools: list[ToolDefinition], where: str = "pc") -> None:
     """Garde les consignes communes à toutes les questions. Ni souvenir, ni conversation, ni document n'en fait partie."""
     value = {"model": model, "system": prefix, "tools": [[t.name, t.description, t.parameters] for t in tools]}
     try:
-        await get_redis().set(_key(user_id), json.dumps(value), ex=KEPT_SECONDS)
-        await get_redis().set(HOT, "1", ex=KEEP_ALIVE_SECONDS - 30)
+        await get_redis().set(_key(user_id, where), json.dumps(value), ex=KEPT_SECONDS)
+        await get_redis().set(HOT, where, ex=HOT_SECONDS)
     except (RedisError, OSError):
         pass
 
@@ -41,8 +55,10 @@ async def cold() -> None:
         pass
 
 
-async def warm(user_id: uuid.UUID, *, again: bool = False) -> None:
-    """`again` : un autre travail vient de prendre la place des consignes en mémoire."""
+async def warm(user_id: uuid.UUID, where: str = "", *, again: bool = False) -> None:
+    """`again` : un autre travail vient de prendre la place des consignes en mémoire.
+
+    Sans `where`, le dernier appareil utilisé."""
     try:
         async with session_maker()() as db:
             pc = (await get_providers(db)).get("ollama")
@@ -50,9 +66,13 @@ async def warm(user_id: uuid.UUID, *, again: bool = False) -> None:
         if not isinstance(pc, OllamaProvider) or not local or not await pc.awake():
             return
         r = get_redis()
-        if not await r.set(HOT, "1", ex=KEEP_ALIVE_SECONDS - 30, nx=not again):
+        last = await r.get(HOT)
+        where = where or last or "pc"
+        if last and last != where and not again and await r.ttl(HOT) > HOT_SECONDS - SETTLED:
+            return  # une discussion est en cours sur l'autre appareil
+        if not await r.set(HOT, where, ex=HOT_SECONDS, nx=not again and last in (None, where)):
             return
-        known = json.loads(await r.get(_key(user_id)) or "{}")
+        known = json.loads(await r.get(_key(user_id, where)) or "{}")
         try:
             if known.get("model") not in local:
                 if len(local) == 1:  # aucune question encore posée : charger le modèle fait déjà gagner la moitié

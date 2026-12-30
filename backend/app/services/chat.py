@@ -40,7 +40,7 @@ from app.providers.base import ChatMessage, Image, TextDelta, Thinking, ToolCall
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
-from app.services import google, images, llm, short
+from app.services import google, images, llm, short, warm
 from app.services.sse import SseEvent
 from app.services.web import urls_in
 from app.tools import home
@@ -362,6 +362,9 @@ NOTHING_AT_HOME = (
 NOTHING_BUILT = (
     "\n\nEn réalité, je n'ai rien fait : l'objet n'est pas construit. Un personnage ou une forme détaillée dépasse souvent "
     "ce que je sais construire. Des formes simples marchent mieux."
+)
+GREETING = re.compile(
+    r"\W*(bonjour|bonsoir|coucou|salut|hello|hey|yo|bonne nuit)( (aira|toi|ma belle))?( [çc]a va)?\W*", re.I
 )
 SEPARATE = re.compile(r"\b(s[ée]par[ée]\w*|morceaux|plusieurs|pi[èe]ces|lots?|jeu de|paires?|deux|trois|quatre)\b", re.I)
 OBJECT_REMINDER = (
@@ -873,6 +876,13 @@ async def _converse(
         ctx.short = ctx.prefix + opening[len(fixed) :]
         if tables:  # leur description vient d'un document : elle n'est pas gardée
             ctx.prefix = ""
+    where = warm.place(ctx.on_pc)
+    greeting = bool(ctx.short and GREETING.fullmatch(prompt)) and not await warm.ready(where)
+    if greeting:
+        # Modèle pas encore prêt : pour un bonjour, il lit l'essentiel, puis le reste une fois la réponse donnée.
+        ctx.short = opening.replace(BASE_PROMPT, short.BASE)
+        ctx.prefix = ""
+        offered.clear()
     building = acting and "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt))
     reply.step("outils")
     reply.prepared_ms = reply.elapsed()
@@ -960,6 +970,8 @@ async def _converse(
                 reply.text += (text := "\n\n" + found[0])
                 yield "delta", {"text": text}
         if not result.tool_calls or turn == rounds - 1:
+            if greeting and result.decision.model.is_local:
+                spawn(warm.warm(ctx.user_id, where, again=True))
             yield result
             return
         messages.append(ChatMessage("assistant", result.text, tool_calls=result.tool_calls, extra=result.extra))

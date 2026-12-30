@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import serialize as ser
 from app.api.deps import CurrentUser, Db
 from app.billing.service import spent
+from app.core.background import spawn
 from app.core.config import get_settings
 from app.core.errors import AiraError, NotFound, PrivacyViolation
 from app.documents import service as documents
@@ -28,6 +29,7 @@ from app.schemas.api import (
     MessageIn,
     ProjectIn,
 )  # fmt: skip
+from app.services import warm
 from app.services.chat import stream_incognito, stream_message
 from app.services.sse import sse_response
 from app.tools.device import answer_request
@@ -88,6 +90,8 @@ async def list_conversations(
     user: CurrentUser, db: Db, q: str = "", archived: bool = False, project_id: uuid.UUID | None = None,
     limit: int = 50, offset: int = 0,
 ) -> dict[str, Any]:  # fmt: skip
+    if user.role == "admin" and get_settings().local_first and user.settings.get("prefer_local", True):
+        spawn(warm.warm(user.id, "web"))  # le site ou Android vient de s'ouvrir : le modèle du PC se prépare
     where = [Conversation.user_id == user.id, Conversation.archived == archived]
     if project_id:
         where.append(Conversation.project_id == project_id)

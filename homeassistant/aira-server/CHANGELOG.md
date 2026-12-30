@@ -1,5 +1,10 @@
 # Versions
 
+## 2.0.0-beta.8
+
+- Ouvrir le site ou l'appli Android prépare le modèle du PC, comme le compagnon.
+- Un simple « bonjour » n'attend plus la lecture de toutes les consignes quand le modèle vient de se charger.
+
 ## 2.0.0-beta.7
 
 - Quand le modèle du PC n'arrive pas à faire ce que tu demandes, Aira propose 1minAI ou OpenRouter en disant lequel et ce qui partirait. Rien n'est envoyé sans ton « oui ».
