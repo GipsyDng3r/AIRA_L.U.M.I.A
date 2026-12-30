@@ -4,7 +4,8 @@
 param(
     [string]$Modele = "qwen3.5:9b",
     [string]$Adresse = "http://127.0.0.1:11434",
-    [int]$Contexte = 16384,
+    [int]$Contexte = 8192,
+    [int]$Graine = 7,
     [switch]$SansPause
 )
 $ErrorActionPreference = "Stop"
@@ -38,10 +39,19 @@ function Demander([string]$question, [string]$consignes, [string]$outils, [int]$
     $q = ConvertTo-Json -InputObject $question -Compress
     $m = ConvertTo-Json -InputObject $Modele -Compress
     $corps = '{"model":' + $m + ',"stream":false,"think":false,"keep_alive":"10m",' +
-        '"options":{"num_ctx":' + $Contexte + ',"num_predict":' + $longueur + ',"temperature":0.3,"seed":7},' +
+        '"options":{"num_ctx":' + $Contexte + ',"num_predict":' + $longueur + ',"temperature":0.3,"seed":' + $Graine + '},' +
         '"messages":[{"role":"system","content":' + $consignes + '},{"role":"user","content":' + $q + '}],' +
         '"tools":' + $outils + '}'
     Appeler "/api/chat" $corps
+}
+
+# « at » donne le centre d'une forme : le trou doit couvrir toute la hauteur du cube.
+function Traverse($trou, $formes) {
+    $cube = @($formes | Where-Object { $_.shape -eq "box" })[0]
+    $zCube = if ($cube.at) { [double]$cube.at[2] } else { 0 }
+    $zTrou = if ($trou.at) { [double]$trou.at[2] } else { 0 }
+    $h = [double]$cube.size[2] / 2
+    ($zTrou - $trou.height / 2) -le ($zCube - $h) -and ($zTrou + $trou.height / 2) -ge ($zCube + $h)
 }
 
 function Debit($nombre, $duree) { if ($duree -gt 0) { [math]::Round($nombre / ($duree / 1e9), 1) } else { 0 } }
@@ -75,7 +85,7 @@ if ($installes -notcontains $Modele) {
 }
 
 Dire "Essai du cerveau local d'Aira" "Cyan"
-Dire "Modèle : $Modele. Ollama $version. Contexte : $Contexte."
+Dire "Modèle : $Modele. Ollama $version. Contexte : $Contexte. Graine : $Graine."
 try { Dire ("Carte graphique : " + ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name + ", pilote " + $_.DriverVersion }) -join " ; ")) } catch { }
 Dire "`nChargement du modèle..."
 try {
@@ -109,7 +119,7 @@ try {
         @{ q = "Raconte-moi une blague courte."; outils = @(); ok = { $true } }
         @{ q = "Fais-moi un cube de 20 mm percé d'un trou de 5 mm de haut en bas, pour l'imprimer."; outils = @("pc_3d_create"); objet = $true; ok = {
             param($a) @($a.parts | Where-Object { $_.shape -eq "box" }).Count -ge 1 -and
-            @($a.parts | Where-Object { $_.shape -eq "cylinder" -and $_.op -eq "cut" -and $_.radius -eq 2.5 }).Count -ge 1 } }
+            @($a.parts | Where-Object { $_.shape -eq "cylinder" -and $_.op -eq "cut" -and $_.radius -eq 2.5 -and (Traverse $_ $a.parts) }).Count -ge 1 } }
     )
     foreach ($e in $essais) {
         $r = if ($e.objet) { Demander $e.q $CONSIGNES_3D $OUTILS_3D 2000 } else { Demander $e.q $CONSIGNES $OUTILS }

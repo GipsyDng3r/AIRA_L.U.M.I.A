@@ -12,3 +12,5 @@ Le résultat s'affiche et s'enregistre dans `resultat-cerveau-local.txt`, à cô
 Pour un modèle plus léger : `ollama pull qwen3.5:4b`, puis `.\essai-cerveau-local.ps1 -Modele qwen3.5:4b`.
 
 Les consignes et les outils viennent du vrai code d'Aira. Après un changement, `generer.py` les recopie.
+
+Pour savoir si une erreur se répète, change le tirage : `.\essai-cerveau-local.ps1 -Graine 8`.
