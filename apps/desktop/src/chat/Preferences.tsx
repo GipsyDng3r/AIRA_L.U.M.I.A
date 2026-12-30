@@ -57,7 +57,7 @@ export function Preferences({ state }: { state: State }) {
   const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen" | "files", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
-  if (changing) return <Server state={state} onCancel={() => setChanging(false)} />;
+  if (changing) return <Server state={state} onClose={() => setChanging(false)} />;
   return (
     <div className="page top">
       <h2>Voix</h2>

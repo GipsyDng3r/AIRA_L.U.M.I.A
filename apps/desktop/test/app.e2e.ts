@@ -777,6 +777,9 @@ it("change de serveur depuis les réglages, même hors ligne, et revient sans mo
   const other = await startServer();
   try {
     await move(other.url);
+    // Le même choix, fait cette fois depuis la page de connexion.
+    await chat.getByRole("button", { name: "Changer de serveur" }).click();
+    await chat.getByRole("button", { name: "Continuer" }).click();
     await login();
     expect(server.seen.some((r) => r.path === "/auth/logout")).toBe(false);
     const kept = JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).others[server.url]?.session;

@@ -82,12 +82,15 @@ export function useAction() {
   return { error, busy, run };
 }
 
-export function Server({ state, onCancel }: { state: State; onCancel?: () => void }) {
+export function Server({ state, onClose }: { state: State; onClose?: () => void }) {
   const [address, setAddress] = useState(state.server);
   const { error, busy, run } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => aira.call("connect", address));
+    void run(async () => {
+      await aira.call("connect", address);
+      onClose?.(); // sinon la page resterait devant la connexion
+    });
   };
   return (
     <form className="page" onSubmit={submit}>
@@ -98,7 +101,7 @@ export function Server({ state, onCancel }: { state: State; onCancel?: () => voi
       </label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="main" disabled={busy}>{busy ? "Recherche…" : "Continuer"}</button>
-      {onCancel && <button type="button" className="link" onClick={onCancel}>Annuler</button>}
+      {onClose && <button type="button" className="link" onClick={onClose}>Annuler</button>}
     </form>
   );
 }
@@ -108,7 +111,7 @@ function Login({ state }: { state: State }) {
   const [password, setPassword] = useState("");
   const [changing, setChanging] = useState(false);
   const { error, busy, run } = useAction();
-  if (changing) return <Server state={state} onCancel={() => setChanging(false)} />;
+  if (changing) return <Server state={state} onClose={() => setChanging(false)} />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(() => aira.call("login", email, password));
@@ -129,7 +132,7 @@ function Login({ state }: { state: State }) {
 function Offline({ state }: { state: State }) {
   const [changing, setChanging] = useState(false);
   const { busy, run } = useAction();
-  if (changing) return <Server state={state} onCancel={() => setChanging(false)} />;
+  if (changing) return <Server state={state} onClose={() => setChanging(false)} />;
   return (
     <div className="page">
       <h1>Je n'arrive pas à joindre ton serveur</h1>
