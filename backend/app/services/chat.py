@@ -40,7 +40,7 @@ from app.providers.base import ChatMessage, Image, TextDelta, Thinking, ToolCall
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
-from app.services import google, images, llm
+from app.services import google, images, llm, short
 from app.services.sse import SseEvent
 from app.services.web import urls_in
 from app.tools import home
@@ -659,6 +659,7 @@ async def _converse(
         return painted.data, painted.extension
 
     opening = messages[0].content
+    shorter = [(BASE_PROMPT, short.BASE), (WEB_PROMPT, short.WEB), (HOME_PROMPT, short.HOME), (DATA_PROMPT, short.DATA)]
     tool_ctx = ToolContext(ctx.user_id, ctx.privacy, "assistant", outbox=outbox, painter=painter, call=ctx, tables=tables)
     # `links` : pages trouvées plus tôt dans la conversation. Un lien écrit par le modèle n'en fait pas partie.
     tool_ctx.known_urls = set(links) | {u for m in messages if m.role == "user" for u in urls_in(m.content)}
@@ -754,7 +755,9 @@ async def _converse(
         names = ", ".join(wrap_name(f) for f in device.folders)
         hands = PC_HANDS if "pc_act" in on_pc else PC_NO_HANDS
         folders = f"Dossiers autorisés : {names}." if names else "Aucun dossier n'est encore autorisé."
-        messages[0].content += "\n\n" + PC_PROMPT.format(folders=folders, hands=hands)
+        messages[0].content += "\n\n" + (full := PC_PROMPT.format(folders=folders, hands=hands))
+        brief = short.HANDS if "pc_act" in on_pc else hands
+        shorter.append((full, short.PC.format(folders=folders, hands=brief)))
         if "pc_3d_create" in on_pc:
             messages[0].content += "\n\n" + OBJECT_PROMPT
             # Se représenter un objet dans l'espace dépasse les plus petits modèles.
@@ -820,6 +823,12 @@ async def _converse(
     if opening.startswith(fixed):
         added = messages[0].content[len(opening) :]
         messages[0].content = fixed + added + opening[len(fixed) :]
+        ctx.prefix = fixed + added
+        for long, brief in shorter:
+            ctx.prefix = ctx.prefix.replace(long, brief)
+        ctx.short = ctx.prefix + opening[len(fixed) :]
+        if tables:  # leur description vient d'un document : elle n'est pas gardée
+            ctx.prefix = ""
     reply.step("outils")
     reply.prepared_ms = reply.elapsed()
     lookups = 0

@@ -197,6 +197,7 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | Méthode | Chemin | Remarque |
 |---|---|---|
 | `POST` | `/api/v1/pc/link` |  |
+| `POST` | `/api/v1/pc/warm` | La personne ouvre Aira : le modèle du PC se prépare pendant qu'elle écrit. |
 | `POST` | `/api/v1/pc/link/{job}` |  |
 
 ### Projets

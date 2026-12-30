@@ -113,6 +113,7 @@ function ready(): void {
     heard: (reply) => {
       if (reply.type === "call") {
         hush();
+        companion.warm();
         toAvatar({ type: "hearing", text: "" });
         peek(12_000);
       } else if (reply.type === "words") toAvatar({ type: "hearing", text: reply.text });
@@ -292,6 +293,7 @@ function placeChat(): void {
 
 function openChat(view?: View): void {
   if (view) companion.update({ view });
+  companion.warm();
   placeChat();
   chat.show();
   chat.focus();

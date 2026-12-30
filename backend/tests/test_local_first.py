@@ -8,7 +8,7 @@ from app.providers import ollama
 from app.providers.base import ChatMessage, ChatRequest, ToolDefinition
 from app.providers.ollama import OllamaProvider
 from app.router.registry import refresh_registry
-from app.services import chat
+from app.services import chat, short
 from tests.conftest import event
 from tests.upstream import LOCAL, Reply
 
@@ -139,7 +139,7 @@ async def test_instructions_come_before_what_changes(pc, alice, upstream):
     c = await alice.conversation(context="Réponds en vers.")
     await alice.say(c["id"], "Bonjour")
     system = upstream.chats[-1][1]["messages"][0]["content"]
-    assert system.index(chat.WEB_PROMPT) < system.index("Réponds en vers.")
+    assert system.index(short.WEB) < system.index("Réponds en vers.")
 
 
 def test_context_is_kept_while_the_model_is_loaded():

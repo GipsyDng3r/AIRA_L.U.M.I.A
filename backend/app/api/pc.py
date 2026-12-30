@@ -13,6 +13,7 @@ from app.models import User
 from app.providers import ollama, pc_link
 from app.router.registry import refresh_registry
 from app.schemas.api import PcAnswerIn
+from app.services import warm
 from app.services.sse import SseResponse, sse_response
 
 # Hors du routeur commun : une réponse arrive en centaines de morceaux, que la limite par minute couperait.
@@ -39,9 +40,16 @@ async def link(user: LinkAdmin, db: Db) -> SseResponse:
             yield name, data
             if name == "ready":
                 ollama.forget(pc_link.URL)
+                await warm.cold()
                 spawn(_discover())
 
     return sse_response(events())
+
+
+@router.post("/warm", status_code=204)
+async def prepare(user: LinkAdmin) -> None:
+    """La personne ouvre Aira : le modèle du PC se prépare pendant qu'elle écrit."""
+    spawn(warm.warm(user.id))
 
 
 @router.post("/link/{job}", status_code=204)

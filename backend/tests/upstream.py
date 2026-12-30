@@ -98,6 +98,7 @@ class Upstream:
     def __init__(self):
         self.replies: deque[Reply] = deque()
         self.default = Reply()
+        self.running: list[dict] = []  # modèles qu'Ollama dit chargés
         self.requests: list[tuple[str, str, dict]] = []
         self.catalog = list(CATALOG)
         self.local = {"models": []}
@@ -237,11 +238,15 @@ class Upstream:
             return httpx.Response(200, json=self.local)
         if path == "/api/version":
             return httpx.Response(200, json={"version": "0.40.26"})
+        if path == "/api/ps":
+            return httpx.Response(200, json={"models": self.running})
         if path == "/api/show":
             info = {"general.parameter_count": 8e9, "llama.context_length": 128000}
             return httpx.Response(200, json={"capabilities": ["completion", "tools"], "model_info": info})
         if path == "/api/embed":
             return httpx.Response(200, json={"embeddings": [embed(t)[:4] for t in body["input"]]})
+        if not body["messages"]:  # simple chargement du modèle
+            return httpx.Response(200, json={"done": True, "done_reason": "load"})
         r = self.next()
         if r.status != 200:
             return httpx.Response(r.status, text=r.body or "{}")

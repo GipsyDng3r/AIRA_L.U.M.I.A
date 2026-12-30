@@ -27,6 +27,7 @@ from app.models import User
 from app.privacy.data import apply_retention
 from app.providers.registry import close_http_client
 from app.router.registry import refresh_registry, registry_age_minutes
+from app.services import warm
 from app.services.chat import summarize
 
 
@@ -47,6 +48,9 @@ async def handle(job: dict[str, Any]) -> None:
                 except NoModelAvailable as exc:
                     if exc.code != "pc_eteint":  # la mémoire attend le PC : la prochaine extraction relira ces messages
                         raise
+                else:
+                    if await get_redis().exists(warm.HOT):  # en pleine discussion
+                        await warm.warm(user.id, again=True)
     else:
         log.warning("tache_inconnue", kind=str(kind))
 

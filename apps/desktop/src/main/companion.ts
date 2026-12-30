@@ -75,6 +75,11 @@ function lend(): void {
   void keepLink({ stream: api.stream, tell: api.tell, fetch }, linked.signal);
 }
 
+/** Prépare le modèle du PC pendant que la personne écrit ou parle. Un serveur plus ancien l'ignore. */
+export function warm(): void {
+  if (state.phase === "ready") void api.tell("/pc/warm", {}).catch(() => {});
+}
+
 function forget(): void {
   controller?.abort();
   linked?.abort();

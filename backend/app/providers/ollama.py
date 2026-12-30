@@ -24,6 +24,7 @@ from app.providers.base import (
 # secondes, mesurées sur une RX 5700 XT.
 _loaded: dict[str, tuple[int, float]] = {}
 KEEP_ALIVE_SECONDS = 600
+SHORT_REPLY, SHORT_ROOM = 1500, 700
 SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5 9B
 
 # Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
@@ -42,14 +43,16 @@ def forget(url: str) -> None:
     _seen.pop(url, None)
 
 
-def _context(model: str, needed: int) -> int:
-    """Palier de contexte suffisant, sans revenir à un plus petit tant que le modèle reste chargé."""
+def _context(model: str, needed: int, running: int = 0) -> int:
+    """Palier de contexte suffisant, sans revenir à un plus petit tant que le modèle reste chargé.
+
+    `running` : contexte annoncé par Ollama, qu'un autre processus a pu choisir."""
     size = SMALLEST_CONTEXT
     while size < needed and size < 131072:
         size *= 2
     now = time.monotonic()
     before, until = _loaded.get(model, (0, 0.0))
-    size = max(size, before) if now < until else size
+    size = max(size, running, before if now < until else 0)
     _loaded[model] = (size, now + KEEP_ALIVE_SECONDS)
     return size
 
@@ -106,7 +109,23 @@ class OllamaProvider(Provider):
             )
         return out
 
-    def payload(self, req: ChatRequest) -> dict[str, Any]:
+    async def _running(self, model: str) -> int:
+        """Contexte du modèle déjà chargé, ou 0."""
+        try:
+            async with asyncio.timeout(LINK_TIMEOUT):
+                found = (await self._get("/api/ps")).get("models") or []
+        except (TimeoutError, ProviderError):  # compagnon 0.9.0
+            return 0
+        size = next((m.get("context_length") for m in found if model in (m.get("model"), m.get("name"))), 0)
+        return size if isinstance(size, int) and 0 < size <= 131072 else 0
+
+    async def load(self, model: str) -> None:
+        """Charge le modèle sans rien lui demander."""
+        size = _context(model, 0, await self._running(model))
+        body = {"model": model, "messages": [], "stream": False, "keep_alive": KEEP_ALIVE_SECONDS}
+        await self._post("/api/chat", body | {"options": {"num_ctx": size}})
+
+    def payload(self, req: ChatRequest, running: int = 0) -> dict[str, Any]:
         messages = []
         for m in req.messages:
             item: dict[str, Any] = {"role": m.role, "content": m.content}
@@ -123,14 +142,18 @@ class OllamaProvider(Provider):
         sent = sum(len(m.content) + 3600 * len(m.images) for m in req.messages)
         sent += sum(len(str(c.arguments)) for m in req.messages for c in m.tool_calls)
         sent += sum(len(t.name) + len(t.description) + len(json.dumps(t.parameters)) for t in req.tools)
+        read = sent // 3
+        # Une réponse courte se contente de la place qui reste : agrandir le contexte ferait tout recharger.
+        room = min(req.max_tokens, SHORT_ROOM) if req.max_tokens <= SHORT_REPLY else req.max_tokens
+        size = _context(req.model, read + room, running)
         body: dict[str, Any] = {
             "model": req.model,
             "messages": messages,
             "stream": True,
             "keep_alive": KEEP_ALIVE_SECONDS,
             "options": {
-                "num_predict": req.max_tokens,
-                "num_ctx": _context(req.model, sent // 3 + req.max_tokens),
+                "num_predict": min(req.max_tokens, max(size - read, room)),
+                "num_ctx": size,
                 "temperature": 0.3,  # réglage de l'essai du 30 décembre 2026
             },
         }
@@ -150,7 +173,7 @@ class OllamaProvider(Provider):
 
     async def stream_chat(self, req: ChatRequest) -> AsyncIterator[StreamEvent]:
         calls: list[ToolCall] = []
-        async for line in self._lines("/api/chat", self.payload(req)):
+        async for line in self._lines("/api/chat", self.payload(req, await self._running(req.model))):
             if not line.strip():
                 continue
             chunk = json.loads(line)

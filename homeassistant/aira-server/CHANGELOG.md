@@ -1,5 +1,9 @@
 # Versions
 
+## 2.0.0-beta.3
+
+- Avec le modèle du PC, la première réponse arrive plus vite : consignes plus courtes, contexte stable, et modèle préparé dès que tu ouvres Aira (compagnon 0.9.1).
+
 ## 2.0.0-beta.2
 
 - Le compagnon Windows 0.9.0 relie lui-même le modèle de ton PC : aucun port à ouvrir, aucune adresse à saisir.

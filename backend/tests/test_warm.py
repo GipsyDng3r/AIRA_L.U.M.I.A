@@ -1,0 +1,80 @@
+"""Le modèle du PC se prépare avant la question, avec des consignes courtes et une taille de contexte stable."""
+
+import json
+
+import pytest
+
+from app.core.redis import get_redis
+from app.providers import ollama
+from app.providers.base import ChatMessage, ChatRequest
+from app.providers.ollama import OllamaProvider
+from app.services import chat, short, warm
+from tests.conftest import event, wait_until
+from tests.test_local_first import DEVICE, pc, say  # noqa: F401
+
+CONTROL = DEVICE | {"features": ["control"]}
+
+
+def sizes(body):
+    return len(body["messages"][0]["content"]), len(json.dumps(body.get("tools"), ensure_ascii=False))
+
+
+async def test_the_pc_gets_short_instructions(pc, alice, upstream):  # noqa: F811
+    await say(alice, "Ouvre Spotify", device=CONTROL, from_pc=True)
+    body = upstream.chats[-1][1]
+    system, tools = sizes(body)
+    assert system < 4200 and tools < 8500
+    text = body["messages"][0]["content"]
+    assert short.BASE in text and "donnees_non_fiables" in text and "Documents" in text
+    assert not any(p in text for p in (chat.BASE_PROMPT, chat.WEB_PROMPT, chat.PC_HANDS))
+    assert "maxLength" not in json.dumps(body["tools"]) and "path" in json.dumps(body["tools"])
+    # En ligne, les consignes restent complètes.
+    await say(alice, "Avec OpenRouter, dis bonjour", from_pc=True)
+    assert chat.BASE_PROMPT in upstream.chats[-1][1]["messages"][0]["content"]
+
+
+async def test_warming_reads_what_the_question_will_use(pc, alice, upstream):  # noqa: F811
+    async def prepare():
+        upstream.requests.clear()
+        assert (await alice.post("/api/v1/pc/warm")).status_code == 204
+        await wait_until(lambda: _some(upstream))
+        return upstream.chats[-1][1]
+
+    assert (await prepare())["messages"] == []  # aucune question encore : le modèle est seulement chargé
+    c = await alice.conversation(context="Une consigne à moi")
+    await alice.say(c["id"], "Ouvre Spotify", device=CONTROL, from_pc=True)
+    asked = next(b for _, b in upstream.chats if b["messages"])
+    kept = await get_redis().get(warm._key(alice.user_id))
+    assert "Une consigne" not in kept and "Spotify" not in json.loads(kept)["system"]
+    upstream.requests.clear()
+    await warm.warm(alice.user_id)
+    assert not upstream.chats  # déjà prêt
+    await warm.cold()
+    ready = await prepare()
+    assert asked["messages"][0]["content"].startswith(ready["messages"][0]["content"])
+    assert ready["tools"] == asked["tools"] and ready["options"]["num_predict"] == 1
+    assert ready["options"]["num_ctx"] == asked["options"]["num_ctx"] == 8192
+
+
+async def _some(upstream):
+    return bool(upstream.chats)
+
+
+async def test_only_the_administrator_warms(pc, alice, bob):  # noqa: F811
+    assert (await bob.post("/api/v1/pc/warm")).status_code == 403
+
+
+@pytest.mark.parametrize(("chars", "limit", "context", "room"), [
+    (3_000, 1500, 8192, 1500), (21_000, 1500, 8192, 1192), (24_000, 1500, 16384, 1500), (18_000, 4500, 16384, 4500),
+])  # fmt: skip
+def test_a_short_reply_never_grows_the_context(chars, limit, context, room, monkeypatch):
+    monkeypatch.setattr(ollama, "_loaded", {})
+    provider = OllamaProvider("http://127.0.0.1:11434", None, None)  # type: ignore[arg-type]
+    options = provider.payload(ChatRequest("m", [ChatMessage("user", "a" * chars)], max_tokens=limit))["options"]
+    assert (options["num_ctx"], options["num_predict"]) == (context, room)
+
+
+async def test_the_running_context_is_kept(pc, alice, upstream):  # noqa: F811
+    upstream.running = [{"model": "llama-local:8b", "context_length": 16384}]
+    assert event(await say(alice, "Bonjour"), "done")
+    assert upstream.chats[-1][1]["options"]["num_ctx"] == 16384

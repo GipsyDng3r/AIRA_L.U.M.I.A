@@ -2,7 +2,7 @@
 import type { SseEvent } from "../shared/sse";
 
 const OLLAMA = "http://127.0.0.1:11434";
-const PATHS = new Set(["/api/version", "/api/tags", "/api/show", "/api/chat", "/api/embed"]);
+const PATHS = new Set(["/api/version", "/api/ps", "/api/tags", "/api/show", "/api/chat", "/api/embed"]);
 const SILENCE = 30_000; // le serveur se manifeste toutes les cinq secondes
 const PACE = 60;
 

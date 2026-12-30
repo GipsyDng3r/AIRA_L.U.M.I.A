@@ -51,6 +51,7 @@ from app.router.classifier import Analysis, estimate_tokens
 from app.router.escalation import MAX_ESCALATIONS, MAX_OUTAGES, assess, escalate, provider_wide, publisher
 from app.router.registry import load_models, refresh_registry
 from app.router.selector import Constraints, Decision, Strategy, rejection, select
+from app.services import short, warm
 
 MIN_OUTPUT = 256
 SIMPLE = 0.35  # complexité au plus : question courante, traduction, actualité, court texte
@@ -91,6 +92,8 @@ class CallContext:
     online: str = ""  # service en ligne demandé pour cette réponse : son identifiant, ou « any »
     agreed: bool = False  # accord donné en nommant ce service : souvenirs, documents et données du PC peuvent partir
     guarded: bool = False  # la règle s'applique, posé par le routeur
+    short: str = ""  # consignes raccourcies pour le modèle du PC, à la place des consignes complètes
+    prefix: str = ""  # leur début, commun à toutes les questions
 
 
 @dataclass(slots=True)
@@ -562,6 +565,12 @@ async def run(
             if model.is_local and constraints.local_first and "effort_none" in model.capabilities:
                 effort = "none"  # à 50 tokens par seconde, une longue réflexion prendrait des minutes
             outgoing = messages
+            if model.is_local and constraints.local_first:
+                usable = [replace(t, parameters=short.slim(t.parameters)) for t in usable]
+                if ctx.short and messages[0].role == "system":
+                    outgoing = [replace(messages[0], content=ctx.short), *messages[1:]]
+                    if ctx.prefix and not attempt:
+                        await warm.remember(ctx.user_id, model.model_id, ctx.prefix, usable)
             if ctx.guarded and ctx.memories and not model.is_local and not ctx.agreed:
                 # Les souvenirs restent à la maison tant que leur envoi n'est pas accepté.
                 outgoing = [replace(m, content=m.content.replace(ctx.memories, "")) if m.role == "system" else m
