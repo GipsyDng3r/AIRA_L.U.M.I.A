@@ -3,7 +3,7 @@ import { app, safeStorage } from "electron";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { adopt } from "./adopt";
-import { defaults, VOICES, type Folder, type JournalEntry, type MissionStatus, type Note, type Settings, type Side } from "../shared/types";
+import { defaults, VOICES, type Folder, type JournalEntry, type MissionStatus, type Note, type Settings, type Side, type Trust } from "../shared/types";
 import { learnable } from "../shared/wake";
 
 interface Saved {
@@ -17,6 +17,8 @@ interface Saved {
   /** 2 : Estelle a été proposée. Avant, tout le monde passe une fois à elle. */
   voices: number;
   folders: readonly Folder[];
+  /** Applications autorisées pour toujours. */
+  trusted: readonly Trust[];
   /** Ce qu'elle a ouvert ou changé sur le PC, du plus récent au plus ancien. */
   journal: readonly JournalEntry[];
   notes: readonly Note[];
@@ -33,7 +35,7 @@ const file = () => join(app.getPath("userData"), "aira.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {
-  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], journal: [], notes: [], settings: defaults, voices: 2, missions: null };
+  const empty: Saved = { server: "", session: "", conversation: "", position: null, dock: null, folders: [], trusted: [], journal: [], notes: [], settings: defaults, voices: 2, missions: null };
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
     const settings = clean({ ...defaults, ...saved.settings });
@@ -52,6 +54,7 @@ export function clean(s: Settings): Settings {
     shortcut: typeof s.shortcut === "string" && s.shortcut.length < 60 ? s.shortcut : defaults.shortcut,
     speaker: VOICES.some((v) => v.id === s.speaker) ? s.speaker : defaults.speaker,
     speed: Number.isFinite(s.speed) ? Math.min(1.4, Math.max(0.8, s.speed)) : defaults.speed,
+    volume: Number.isFinite(s.volume) ? Math.min(2, Math.max(0.2, s.volume)) : defaults.volume,
     voice: bool("voice"),
     readAll: bool("readAll"),
     notifications: bool("notifications"),

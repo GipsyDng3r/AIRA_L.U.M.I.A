@@ -2,6 +2,7 @@ import type { Bridge, Mood, Side } from "../shared/types";
 import { createMic } from "./mic";
 import { createMotion } from "./motion";
 import { type Mouth, mouthAt, mouthTrack } from "./mouth";
+import { createLoudness } from "./loud";
 import { createStage, type Look } from "./stage";
 
 declare global {
@@ -30,6 +31,7 @@ function setMood(next: Mood, ms?: number) {
 
 // --- Voix : les phrases s'enchaînent, la bouche suit le son -----------------
 const audio = new AudioContext();
+const loudness = createLoudness(audio);
 let playing: { source: AudioBufferSourceNode; start: number; end: number; track: Mouth[] }[] = [];
 
 function say(samples: Float32Array, rate: number, more = false) {
@@ -38,7 +40,7 @@ function say(samples: Float32Array, rate: number, more = false) {
   buffer.copyToChannel(new Float32Array(samples), 0);
   const source = audio.createBufferSource();
   source.buffer = buffer;
-  source.connect(audio.destination);
+  source.connect(loudness.input);
   const start = Math.max(audio.currentTime + 0.03, (playing.at(-1)?.end ?? 0) + (more ? 0 : 0.12));
   const item = { source, start, end: start + buffer.duration, track: mouthTrack(samples, rate) };
   source.onended = () => (playing = playing.filter((p) => p !== item));
@@ -89,6 +91,7 @@ function quip(text: string) {
 
 aira.onAvatar((e) => {
   if (e.type === "mood") setMood(e.mood, e.ms);
+  else if (e.type === "volume") loudness.set(e.value);
   else if (e.type === "speech") say(e.samples, e.rate, e.more);
   else if (e.type === "hush") quiet();
   else if (e.type === "look") Object.assign(target, { x: e.x, y: e.y });
@@ -114,6 +117,8 @@ aira.onAvatar((e) => {
 
 // --- Boucle d'animation : fluide quand elle bouge, à 30 images par seconde au repos pour ménager le PC ---
 let previous = 0;
+/** Temps minimal entre deux images, en ms. Sans carte graphique, moins d'images : les autres programmes gardent le processeur. */
+const pace = stage.software ? { lively: 60, calm: 120 } : { lively: 14, calm: 31 };
 /** Mouvements réduits dans Windows : elle garde la pose, seuls la bouche et les yeux bougent. */
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const ease = (from: number, to: number, seconds: number, dt: number) => from + (to - from) * (1 - Math.exp(-dt / seconds));
@@ -121,7 +126,7 @@ const ease = (from: number, to: number, seconds: number, dt: number) => from + (
 function frame(now: number) {
   requestAnimationFrame(frame);
   const passed = now - previous;
-  if (passed < (motion.lively ? 14 : 31)) return;
+  if (passed < (motion.lively ? pace.lively : pace.calm)) return;
   previous = now;
   // Le vrai temps écoulé : sur un PC lent, elle sort du bord et y rentre aussi vite, avec moins d'images.
   const real = passed / 1000;

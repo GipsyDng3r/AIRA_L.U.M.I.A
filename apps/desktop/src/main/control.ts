@@ -55,6 +55,40 @@ const EFFECT = /\b(supprim\w*|delete|remove|retirer|effac\w*|erase|clear|vider|f
 /** Boutons qui ne font que montrer autre chose. Le nom entier doit correspondre. */
 const SHOWS = /^(parametres?|reglages?|settings|options?|preferences?|configuration|suivant|next|precedent|previous|retour|back|avancee?s?|advanced|menu|plus|more|plus d options|more options|details?|afficher plus|show more|voir plus|annuler|cancel|affichage|view|aide|help|a propos|about|general|developper|expand|reduire|collapse|outils|tools|edition|edit|fichier|file|accueil|home)$/;
 
+/** Ce qui se rattrape mal. Demandé à chaque fois, même dans une application autorisée. */
+const HEAVY = /\b(supprim\w*|delete|remove|retir\w*|effac\w*|erase|clear|vide[rz]?|corbeille|trash|format(e[rz]?|age)?|reinitial\w*|reset|restaur\w*|restore|desinstall\w*|uninstall|env(oy|oi)\w*|send|publi\w*|post|partag\w*|share|repond\w*|reply|deconnect\w*|disconnect|sign out|log out|redemarr\w*|restart|etei(nd|n[st])\w*|shut down|imprim\w*|print|appel\w*|call|rejoin\w*|join|accept\w*|autoris\w*|allow|install\w*|(mettre|mets|met) a jour|update)\b/;
+/** Boutons qui ne disent pas ce qu'ils font : la question posée au-dessus compte autant que leur nom. */
+const VAGUE = /^(|ok|oui|yes|continuer|continue|confirm\w*|valider|d accord|proceed|terminer|finish|done|suivant|next)$/;
+
+/** Vrai si un accord durable ne suffit pas pour ce geste. */
+export function heavy(gesture: Gesture, item: Item | null, view: Pick<View, "items" | "window">, text: string, change: string): boolean {
+  const said = plain(change);
+  if (HEAVY.test(said) || PAYMENT.test(said) || SECRET.test(said)) return true;
+  if (gesture === "fill") return false;
+  if (!item) return !said; // un endroit sans nom, et rien pour dire à quoi il sert
+  const name = words(item);
+  if (HEAVY.test(name) || (gesture === "choose" && HEAVY.test(plain(text)))) return true;
+  if (!VAGUE.test(name)) return false;
+  return [view.window.title, ...view.items.filter((i) => ["Text", "Document", "Pane", "Window"].includes(i.type)).map((i) => i.name)].some((t) => HEAVY.test(plain(t)) || PAYMENT.test(plain(t)));
+}
+
+/** Programmes qui en hébergent d'autres : leur nom seul désignerait plusieurs applications. */
+const HOST = /^(applicationframehost|javaw?|electron|rundll32|dllhost|mshta|wwahost)$/i;
+
+/** Ce qu'un accord durable désigne. Null là où elle demande à chaque fois : navigateurs, et fenêtres où elle ne prend pas la main. */
+export function trustable(p: Pane): { key: string; name: string } | null {
+  try {
+    mayControl(p);
+  } catch {
+    return null;
+  }
+  if (!p.process || (HOST.test(p.process) && !plain(p.title))) return null;
+  return HOST.test(p.process) ? { key: `${p.process.toLowerCase()}:${plain(p.title)}`.slice(0, 400), name: p.title.slice(0, 80) } : { key: p.process.toLowerCase(), name: p.process };
+}
+
+/** Un achat, une clé ou un numéro de carte dans un texte à saisir. */
+export const delicate = (text: string) => PAYMENT.test(plain(text)) || SECRET.test(plain(text)) || /(?:\d[ -]?){13,19}/.test(text);
+
 const words = (i: Item) => plain(i.name);
 
 /** Null si le geste ne fait que naviguer. Sinon, ce qu'il faut montrer à l'utilisateur. Ce qui est interdit est refusé ici. */

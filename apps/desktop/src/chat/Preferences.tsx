@@ -63,6 +63,7 @@ export function Preferences({ state }: { state: State }) {
       <label className="line"><span>Voix d'Aira</span>
         <select value={s.speaker} onChange={(e) => set({ speaker: Number(e.target.value) })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
       </label>
+      <label className="line"><span>Volume de sa voix</span><input type="range" min={0.2} max={2} step={0.1} value={s.volume} aria-valuetext={`${Math.round(s.volume * 100)} %`} onChange={(e) => set({ volume: Number(e.target.value) })} /><small>{Math.round(s.volume * 100)} %</small></label>
       {s.speaker !== ESTELLE && <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>}
       {check("readAll", "Lire aussi les longues réponses en entier")}
       <button onClick={() => void aira.call("tryVoice")}>Écouter</button>
@@ -91,12 +92,15 @@ export function Preferences({ state }: { state: State }) {
       <h2>Accès au PC</h2>
       {check("files", "Laisser Aira agir sur ce PC")}
       {s.files && state.phase === "ready" && !state.deviceReady && <p>Ton serveur doit d'abord être mis à jour pour utiliser cette fonction.</p>}
-      <p>Aira n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier un fichier, de saisir un texte ou de changer un réglage. Dans une application, elle regarde et navigue seule, bords de l'écran allumés, et tu l'arrêtes d'un clic. Ouvrir un dossier, une application ou une page Web se fait sans clic, et reste noté plus bas. Ce qu'elle lit ne part sans ton accord que vers un fournisseur vérifié pour le RGPD, réglé sur ton serveur dans Modèles IA.</p>
+      <p>Aira n'ouvre que les dossiers de cette liste, jamais les mots de passe ni les clés. Elle demande ton accord avant de modifier un fichier, de saisir un texte ou de changer un réglage. Pour une application, tu peux l'accorder pour la session, jusqu'à la fermeture d'Aira, ou pour toujours. Dans une application, elle regarde et navigue seule, bords de l'écran allumés, et tu l'arrêtes d'un clic. Ouvrir un dossier, une application ou une page Web se fait sans clic, et reste noté plus bas. Ce qu'elle lit ne part sans ton accord que vers un fournisseur vérifié pour le RGPD, réglé sur ton serveur dans Modèles IA.</p>
       {state.folders.map((f) => (
         <div className="line" key={f.name}><span className="folder"><b>{f.name}</b><small>{f.path}</small></span><button onClick={() => void aira.call("removeFolder", f.name)} aria-label={`Retirer ${f.name}`}>Retirer</button></div>
       ))}
       <button disabled={!s.files || folder.busy} onClick={() => void folder.run(() => aira.call("addFolder"))}>Autoriser un dossier</button>
       {folder.error && <p className="error" role="alert">{folder.error}</p>}
+      {state.trusted.map((t) => (
+        <div className="line" key={t.key}><span className="folder"><b>{t.name}</b><small>{t.always ? "Clics et saisie toujours autorisés" : "Clics et saisie autorisés pour cette session"}</small></span><button onClick={() => void aira.call("distrust", t.key)} aria-label={`Ne plus autoriser ${t.name}`}>Retirer</button></div>
+      ))}
       {state.notes.length > 0 && (
         <details className="journal">
           <summary>Ce qu'Aira a appris de tes logiciels</summary>

@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { describe, judge, mayControl, type Item, type View } from "../src/main/control";
+import { delicate, describe, heavy, judge, mayControl, trustable, type Item, type View } from "../src/main/control";
 import type { Pane } from "../src/main/windows";
 
 const item = (type: string, name: string, more: Partial<Item> = {}): Item => ({ id: "1", type, name, value: "", state: "", x: 0, y: 0, w: 10, h: 10, password: false, enabled: true, ...more });
@@ -28,6 +28,29 @@ it("refuse mots de passe et paiements, même avec un accord", () => {
   expect(() => judge("fill", item("Edit", "Champ"), [], "4970 1012 3456 7890", "")).toThrow("paiements");
   expect(click(item("Button", "Affichage"))).toBeNull(); // « pay » et « display » ne se confondent pas
   expect(click(item("TabItem", "Display"))).toBeNull();
+});
+
+it("redemande ce qui se rattrape mal, même dans une application autorisée", () => {
+  const view = (items: Item[] = [], title = "Réglages") => ({ items, window: pane(title, "app") });
+  const risky = (i: Item | null, change = "", items: Item[] = [], title?: string) => heavy("click", i, view(items, title), "", change);
+  for (const i of [item("CheckBox", "Mode sombre", { state: "off" }), item("RadioButton", "PETG"), item("Button", "Enregistrer"), item("Button", "Appliquer"), item("Button", "OK"), item("Button", "Fermer")]) expect(risky(i), i.name).toBe(false);
+  for (const i of [item("Button", "Supprimer…"), item("Button", "Envoyer"), item("MenuItem", "Vider le cache"), item("Button", "Désinstaller"), item("Button", "Imprimer")]) expect(risky(i), i.name).toBe(true);
+  expect(risky(item("Button", "Oui"), "", [item("Text", "Supprimer ce projet ?")])).toBe(true);
+  expect(risky(item("Button", ""), "", [], "Effacer les données")).toBe(true);
+  expect(risky(item("Button", "Icône"), "Envoie le message")).toBe(true);
+  expect(risky(null)).toBe(true);
+  expect(risky(null, "Active le mode sombre")).toBe(false);
+  expect(heavy("choose", item("ComboBox", "Action"), view(), "Supprimer", "")).toBe(true);
+  expect(heavy("fill", item("Edit", "Largeur"), view(), "0,42", "")).toBe(false);
+  expect(delicate("4970 1012 3456 7890")).toBe(true);
+  expect(delicate("Bonjour, à demain")).toBe(false);
+});
+
+it("n'accorde durablement qu'une application précise", () => {
+  expect(trustable(pane("Projet A", "orca-slicer"))).toEqual({ key: "orca-slicer", name: "orca-slicer" });
+  // Ces programmes affichent plusieurs applications : le titre les distingue.
+  expect(trustable(pane("Paramètres", "ApplicationFrameHost"))!.key).not.toBe(trustable(pane("Courrier", "ApplicationFrameHost"))!.key);
+  for (const p of [pane("Ma banque", "chrome"), pane("x", "cmd"), pane("", "electron"), pane("x", "")]) expect(trustable(p), p.process).toBeNull();
 });
 
 it("ne prend pas la main sur un navigateur, un terminal, un coffre ou un programme en administrateur", () => {

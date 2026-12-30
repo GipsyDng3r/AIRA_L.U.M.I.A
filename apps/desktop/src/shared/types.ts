@@ -13,6 +13,8 @@ export interface Settings {
   /** Numéro de la voix dans le modèle : voir VOICES. */
   speaker: number;
   speed: number;
+  /** Volume propre à sa voix : 1 est le niveau normal, 2 le plus fort. */
+  volume: number;
   readAll: boolean;
   notifications: boolean;
   /** Rangée au bord de l'écran, elle en sort de temps en temps pour faire coucou. */
@@ -31,7 +33,7 @@ export interface Settings {
   files: boolean;
 }
 export const defaults: Settings = {
-  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 10, speed: 1.05, readAll: false,
+  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 10, speed: 1.05, volume: 1, readAll: false,
   notifications: true, hello: true, autostart: false, listen: false, mic: null, calls: [], outfit: "auto", city: "", files: true,
 };
 /** Estelle a son propre moteur, plus rapide, qui n'a pas de réglage de vitesse. */
@@ -101,6 +103,13 @@ export interface Note {
   app: string;
   text: string;
 }
+/** Application où Aira agit sans redemander. `always` : aussi après un redémarrage du compagnon. */
+export interface Trust {
+  key: string;
+  name: string;
+  always: boolean;
+}
+export type Scope = "once" | "session" | "always";
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
@@ -112,6 +121,8 @@ export interface Demand {
   /** Aperçu d'un objet 3D, en data:image/png. */
   picture?: string;
   detail: string;
+  /** Application pour laquelle l'accord peut durer. Absent, il ne vaut que pour cette fois. */
+  app?: string;
 }
 export interface Ear {
   status: "off" | "download" | "start" | "on" | "error";
@@ -153,6 +164,7 @@ export interface State {
   /** Micros branchés. */
   inputs: Input[];
   folders: Folder[];
+  trusted: Trust[];
   journal: JournalEntry[];
   /** Ce qu'elle a appris des logiciels du PC. */
   notes: Note[];
@@ -170,6 +182,7 @@ export type AvatarEvent =
   | { type: "mood"; mood: Mood; ms?: number }
   /** `more` : suite de la même phrase, à enchaîner sans pause. */
   | { type: "speech"; samples: Float32Array; rate: number; more?: boolean }
+  | { type: "volume"; value: number }
   | { type: "hush" }
   /** `text` : petite phrase affichée, sans être dite. */
   | { type: "wave"; text?: string }
@@ -202,7 +215,8 @@ export interface Calls {
   download: (file: Attachment) => void;
   picture: (id: string) => string;
   decide: (id: string, approve: boolean) => void;
-  settle: (id: string, accepted: boolean) => void;
+  settle: (id: string, accepted: boolean, scope?: Scope) => void;
+  distrust: (key: string) => void;
   addFolder: () => void;
   removeFolder: (name: string) => void;
   clearJournal: () => void;
