@@ -219,6 +219,40 @@ it("laisse passer les clics autour d'Aira et ouvre la bulle quand on la touche",
   }
 });
 
+it.runIf(process.platform === "win32")("revient au premier plan quand Windows l'en a retirée", async () => {
+  const handle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("avatar"))!.getNativeWindowHandle().readBigUInt64LE().toString());
+  // Une fenêtre ordinaire agrandie, Aira envoyée tout en bas, puis une fenêtre en plein écran.
+  const script = `
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Z {
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr w, uint c);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  public static bool Above(IntPtr a, IntPtr b) { for (var w = GetWindow(b, 3); w != IntPtr.Zero; w = GetWindow(w, 3)) if (w == a) return true; return false; }
+}
+"@
+$aira = [IntPtr]::new([long]${handle})
+function Wait($s) { $until = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $until) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 } }
+$f = New-Object Windows.Forms.Form
+$f.WindowState = "Maximized"; $f.Show(); [void][Z]::SetForegroundWindow($f.Handle); Wait 1
+[void][Z]::SetWindowPos($aira, [IntPtr]1, 0, 0, 0, 0, 0x13)
+"perdue=" + [Z]::Above($f.Handle, $aira)
+Wait 7
+"revenue=" + [Z]::Above($aira, $f.Handle)
+$f.WindowState = "Normal"; $f.FormBorderStyle = "None"; $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$f.Activate(); [void][Z]::SetForegroundWindow($f.Handle); Wait 8
+"plein-ecran-devant=" + [Z]::Above($f.Handle, $aira)
+$f.Close(); Wait 7
+"fini"`;
+  const seen = execFileSync("powershell", ["-NoProfile", "-STA", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")]).toString();
+  process.stderr.write(`[premier plan] ${seen.replace(/\s+/g, " ")}\n`);
+  expect(seen).toContain("perdue=True");
+  expect(seen).toContain("revenue=True");
+}, 90_000);
+
 it("règle la taille, la voix et le raccourci", async () => {
   await chat.evaluate(() => window.aira.call("view", "settings"));
   await chat.getByLabel("Taille d'Aira").selectOption("grande");

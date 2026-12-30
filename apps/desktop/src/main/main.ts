@@ -192,6 +192,13 @@ function ready(): void {
   screen.on("display-metrics-changed", place);
   screen.on("display-removed", place);
   setInterval(look, 120);
+  if (process.platform === "win32") setInterval(keepAbove, 3000);
+}
+
+/** Windows laisse parfois Aira sous des fenêtres ordinaires, alors même qu'il la dit au premier plan : on la replace.
+ *  Electron la range juste derrière la barre des tâches. Un jeu ou une vidéo en plein écran passe devant les deux. */
+function keepAbove(): void {
+  for (const w of [avatar, chat]) if (!w.isDestroyed() && w.isVisible()) w.setAlwaysOnTop(true);
 }
 
 const toAvatar = (event: AvatarEvent) => {
