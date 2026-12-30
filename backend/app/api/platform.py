@@ -32,7 +32,7 @@ from app.models import (
     ToolPermission,
 )  # fmt: skip
 from app.privacy.policy import PrivacyMode, ollama_is_private, rules
-from app.providers.registry import ALL_PROVIDERS, CLOUD, get_providers, stored_credentials
+from app.providers.registry import ALL_PROVIDERS, CLOUD, get_providers, pc_known, stored_credentials
 from app.router.classifier import classify
 from app.router.registry import load_models, refresh_registry, registry_age_minutes
 from app.router.selector import Constraints, Strategy
@@ -242,8 +242,8 @@ async def privacy_status(user: CurrentUser, db: Db) -> dict[str, Any]:
     local = [m for m in await load_models(db) if m.is_local]
     s = get_settings()
     reason = None
-    if not s.ollama_base_url:
-        reason = "Ollama n'est pas configuré sur le serveur."
+    if not await pc_known(db):
+        reason = "Aucun PC n'est relié. Ouvre le compagnon Windows avec le compte administrateur, Ollama lancé."
     elif not ollama_is_private():
         reason = "L'adresse Ollama n'est pas privée ou ne répond pas."
     elif not local:

@@ -113,6 +113,15 @@ class DeviceIn(In):
     features: list[Literal["control"]] = Field(default_factory=list, max_length=10)
 
 
+class PcAnswerIn(In):
+    """Morceau de la réponse du modèle du PC. `status` accompagne le premier."""
+
+    status: int | None = Field(None, ge=200, le=599)
+    text: str = Field("", max_length=8_000_000)
+    end: bool = False
+    error: bool = False
+
+
 class DeviceAnswerIn(In):
     """Réponse du compagnon à une demande : un texte, un fichier à lire, ou un refus."""
 

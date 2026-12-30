@@ -1,5 +1,5 @@
 name: AIRA 2.0 (essai)
-version: "2.0.0-beta.1"
+version: "2.0.0-beta.2"
 # Branche aira-2.0 seulement : une application séparée, avec ses propres données, à côté d'AIRA Server.
 # Avant de rejoindre main, remettre « AIRA Server », « oria_server » et « aira » : ils désignent les données installées.
 slug: aira_2_essai
@@ -22,5 +22,4 @@ options:
 schema:
   hostname: "match(^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$)"
   tailscale_auth_key: password?
-  ollama_url: str?
   extra_origins: str?

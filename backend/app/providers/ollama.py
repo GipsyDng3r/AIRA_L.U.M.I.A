@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+from app.providers import pc_link
 from app.providers.base import (
     ChatRequest,
     Completed,
@@ -28,11 +29,17 @@ SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5
 # Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
 _seen: dict[str, tuple[bool, float]] = {}
 UP_SECONDS, DOWN_SECONDS, PULSE_TIMEOUT = 30.0, 15.0, 0.8
+LINK_TIMEOUT = 2.5  # par le compagnon, qui peut avoir à renouveler sa session
 
 
 def lost(url: str, seconds: float = DOWN_SECONDS) -> None:
     """Le PC vient de ne pas répondre : les prochaines demandes ne l'attendent pas."""
     _seen[url.rstrip("/")] = (False, time.monotonic() + seconds)
+
+
+def forget(url: str) -> None:
+    """Le PC vient de se connecter : on lui redemande."""
+    _seen.pop(url, None)
 
 
 def _context(model: str, needed: int) -> int:
@@ -57,7 +64,7 @@ class OllamaProvider(Provider):
         if time.monotonic() < until:
             return up
         try:
-            async with asyncio.timeout(PULSE_TIMEOUT):
+            async with asyncio.timeout(LINK_TIMEOUT if self.base_url == pc_link.URL else PULSE_TIMEOUT):
                 await self._get("/api/version")
             up = True
         except (TimeoutError, ProviderError):

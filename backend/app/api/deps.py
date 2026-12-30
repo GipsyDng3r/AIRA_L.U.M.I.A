@@ -45,7 +45,7 @@ async def auth_limit(request: Request) -> None:
     await limit(f"auth:{client_ip(request)}", get_settings().auth_rate_limit_per_minute)
 
 
-async def current_user(
+async def _identify(
     request: Request, db: Db, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 ) -> User:
     if creds is None:
@@ -61,8 +61,12 @@ async def current_user(
     if row is None or not row[0].is_active:
         raise Unauthorized("Session révoquée ou compte désactivé.")
     request.state.session_id = session_id
-    await limit(f"user:{user_id}", get_settings().rate_limit_per_minute)
     return row[0]
+
+
+async def current_user(user: Annotated[User, Depends(_identify)]) -> User:
+    await limit(f"user:{user.id}", get_settings().rate_limit_per_minute)
+    return user
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
@@ -75,3 +79,8 @@ async def admin_user(user: CurrentUser) -> User:
 
 
 AdminUser = Annotated[User, Depends(admin_user)]
+
+
+async def link_admin(user: Annotated[User, Depends(_identify)]) -> User:
+    """Administrateur, sans limite par minute : le lien du PC envoie ses réponses par petits morceaux."""
+    return await admin_user(user)

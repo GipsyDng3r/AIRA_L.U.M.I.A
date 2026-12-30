@@ -33,7 +33,7 @@ from app.privacy.policy import (
     pc_ready,
     rules,
 )
-from app.providers import credit, ollama
+from app.providers import credit, ollama, pc_link
 from app.providers.base import (
     ChatMessage,
     ChatRequest,
@@ -46,7 +46,7 @@ from app.providers.base import (
     ToolDefinition,
     Usage,
 )
-from app.providers.registry import get_providers
+from app.providers.registry import get_providers, pc_known
 from app.router.classifier import Analysis, estimate_tokens
 from app.router.escalation import MAX_ESCALATIONS, MAX_OUTAGES, assess, escalate, provider_wide, publisher
 from app.router.registry import load_models, refresh_registry
@@ -221,9 +221,11 @@ def _simple(ctx: CallContext, analysis: Analysis) -> bool:
     )  # fmt: skip
 
 
-def _local_first(user: User | None) -> bool:
-    s = get_settings()
-    return bool(s.local_first and s.ollama_base_url and (user is None or user.settings.get("prefer_local", True)))
+async def _local_first(user: User | None) -> bool:
+    if not get_settings().local_first or not (user is None or user.settings.get("prefer_local", True)):
+        return False
+    async with session_maker()() as db:
+        return await pc_known(db)
 
 
 class NeedsOnline(AiraError):
@@ -279,7 +281,7 @@ async def _plan(
         models = await load_models(db)
         state = await billing.budget_state(db, ctx.user_id, ctx.conversation_id, ctx.mission_id)
         user = await db.get(User, ctx.user_id)
-    ctx.guarded = _local_first(user) and rules(ctx.privacy).external_models
+    ctx.guarded = rules(ctx.privacy).external_models and await _local_first(user)
     free = not (ctx.mission_id or ctx.forced_model or ctx.mail_data or ctx.mail_asked)
     if ctx.guarded and free and ctx.kind in LOCAL_KINDS:
         away = [m for m in models if not m.is_local]
@@ -419,7 +421,7 @@ async def compliant(ctx: CallContext, analysis: Analysis) -> ModelInfo | None:
         user = await db.get(User, ctx.user_id)
     if ctx.online:
         models = [m for m in models if not m.is_local]
-    elif _local_first(user):
+    elif await _local_first(user):
         models = await _awake(models)
     resting = _resting()
     ready = [m for m in _for_pc(models, _confirmed(user))[0] if m.provider not in resting]
@@ -603,7 +605,8 @@ async def run(
                 _refused[publisher(model.id)] = time.monotonic()
             elif provider_wide(exc) and not model.is_local:
                 _down[model.provider] = time.monotonic()
-            elif model.is_local and (url := get_settings().ollama_base_url):
+            elif model.is_local:
+                url = get_settings().ollama_base_url or pc_link.URL
                 ollama.lost(url, 120 if exc.kind == "slow" else ollama.DOWN_SECONDS)
         except (asyncio.CancelledError, GeneratorExit):
             # Interruption par l'utilisateur : la dépense déjà engagée est tout de même comptée.

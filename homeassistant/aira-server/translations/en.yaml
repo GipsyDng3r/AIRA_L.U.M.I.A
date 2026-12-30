@@ -5,9 +5,6 @@ configuration:
   tailscale_auth_key:
     name: Tailscale auth key
     description: Optional. Without it, a sign-in link is shown in the log on first start.
-  ollama_url:
-    name: Address of the model on your PC
-    description: Optional. Local address of the PC running Ollama, such as 192.168.1.20. It then answers first.
   extra_origins:
     name: Additional allowed sites
     description: Optional. Comma-separated site addresses, if you host the interface elsewhere.

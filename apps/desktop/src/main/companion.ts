@@ -8,6 +8,7 @@ import { outfitFor, type Weather } from "../shared/weather";
 import { wantsDance } from "../shared/wake";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
 import { handle, loadNotes, release } from "./device";
+import { keepLink } from "./link";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
 
@@ -40,6 +41,7 @@ const statusLabel: Record<MissionStatus, string> = {
 let host: Host;
 let user: User | null = null;
 let controller: AbortController | null = null;
+let linked: AbortController | null = null;
 let last: { text: string; accepted: boolean; attachments: Attachment[] } | null = null;
 let creating: Promise<string> | null = null;
 
@@ -66,8 +68,16 @@ const failure = (e: unknown) =>
     ...(typeof e.details.online === "string" && { online: { id: e.details.online, name: String(e.details.online_name ?? e.details.online) } }),
   } : { code: "erreur", message: "Une erreur inattendue est survenue." };
 
+/** Le modèle de ce PC sert à Aira, depuis le PC comme depuis Android, tant que le compagnon est ouvert. */
+function lend(): void {
+  linked?.abort();
+  linked = new AbortController();
+  void keepLink({ stream: api.stream, tell: api.tell, fetch }, linked.signal);
+}
+
 function forget(): void {
   controller?.abort();
+  linked?.abort();
   user = null;
   last = null;
   hush();
@@ -101,6 +111,7 @@ async function enter(found: User): Promise<void> {
   update({ phase: "ready", name: found.display_name, prefersIncognito: found.settings.default_privacy === "incognito", failure: null });
   host.avatar({ type: "wave" });
   void dress();
+  lend();
   void hasFeature("device").then((deviceReady) => update({ deviceReady }));
   await Promise.allSettled([reload(), watch(), loadNotes()]);
 }

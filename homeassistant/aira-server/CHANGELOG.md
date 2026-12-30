@@ -1,11 +1,14 @@
 # Versions
 
+## 2.0.0-beta.2
+
+- Le compagnon Windows 0.9.0 relie lui-même le modèle de ton PC : aucun port à ouvrir, aucune adresse à saisir.
+
 ## 2.0.0-beta.1
 
 - Version d'essai, séparée d'AIRA Server : elle a ses propres comptes, souvenirs et conversations.
 - Le modèle installé sur ton PC répond en premier. Depuis Android, 1minAI puis OpenRouter prennent le relais quand le PC est éteint.
 - Tes souvenirs, tes documents et ce qui vient de ton PC ne partent en ligne qu'après ton accord.
-- Nouveau réglage « Adresse du modèle sur ton PC ».
 
 ## 0.11.0
 

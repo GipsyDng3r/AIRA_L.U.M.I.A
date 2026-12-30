@@ -22,16 +22,10 @@ Dans Home Assistant, boutique d'applications, menu, Dépôts, ajoute `https://gi
 ## Relier le PC
 
 1. Installe [Ollama](https://ollama.com/download), puis `ollama pull qwen3.5:9b`.
-2. Dans la box, réserve une adresse fixe au PC.
-3. Ollama n'écoute que le PC lui-même. Pour qu'AIRA Server le joigne, dans PowerShell en administrateur, avec l'adresse de Home Assistant à la place de `192.168.1.10` :
+2. Installe le compagnon Windows 0.9.0 ou plus récent et connecte-toi avec le compte administrateur (le premier créé).
 
-   ```powershell
-   [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0", "User")
-   New-NetFirewallRule -DisplayName "Aira : Ollama" -Direction Inbound -Protocol TCP -LocalPort 11434 -RemoteAddress 192.168.1.10 -Action Allow
-   ```
+C'est tout. Tant que le compagnon est ouvert, il garde une connexion vers AIRA Server, y reçoit les demandes et les passe à Ollama. Il n'ouvre aucun port et n'accepte que cinq chemins d'Ollama : version, liste et description des modèles, conversation, vecteurs. Un second PC connecté au même serveur prend le relais du premier.
 
-   Ollama n'a pas de mot de passe : la règle ne laisse passer que Home Assistant. Si Windows a déjà créé une règle « ollama.exe » plus large, désactive-la.
-4. Quitte Ollama depuis la barre des tâches, puis relance-le.
-5. Dans Home Assistant, AIRA Server, Configuration : saisis l'adresse du PC dans « Adresse du modèle sur ton PC », puis redémarre l'application.
+Ollama éteint ou compagnon fermé, Aira le voit en deux secondes et demie au plus et applique le tableau ci-dessus.
 
-Une adresse Tailscale ne convient pas : AIRA Server doit joindre le PC par le réseau local.
+Avec Docker, `OLLAMA_BASE_URL` reste possible pour un Ollama installé à côté du serveur. Il passe alors avant le compagnon.

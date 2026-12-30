@@ -192,6 +192,13 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `PATCH` | `/api/v1/mcp-servers/{server_id}` |  |
 | `DELETE` | `/api/v1/mcp-servers/{server_id}` |  |
 
+### Pc
+
+| Méthode | Chemin | Remarque |
+|---|---|---|
+| `POST` | `/api/v1/pc/link` |  |
+| `POST` | `/api/v1/pc/link/{job}` |  |
+
 ### Projets
 
 | Méthode | Chemin | Remarque |
