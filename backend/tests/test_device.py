@@ -297,6 +297,17 @@ async def test_an_object_announced_but_not_built_is_admitted(registry, alice, up
     assert text.count("je n'ai rien fait") == 1 and "avec OpenRouter" in text
 
 
+async def test_a_scattered_object_is_retried_then_admitted(registry, alice, upstream):
+    part = {"shape": "sphere", "size": [5, 5, 5]}
+    draft = Reply("", tools=[("pc_3d_create", {"name": "Sonic", "parts": [part], "separate": True})])
+    upstream.queue(draft, "Laisse-moi recommencer :", draft, "Je recommence.", "Je n'y arrive pas.")
+    c = await alice.conversation()
+    _, asked = await replies(alice, c, "génère un modèle 3D de Sonic", *[{"error": "L'objet est en 9 morceaux."}] * 2)
+    assert len(asked) == 2 and not any("separate" in a["args"] for a in asked)
+    last = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
+    assert last.count("je n'ai rien fait") == 1
+
+
 async def test_music_is_offered_when_the_companion_can_play_it(registry, alice, upstream):
     assert "music" in (await alice.get("/health")).json()["features"]
     c = await alice.conversation()

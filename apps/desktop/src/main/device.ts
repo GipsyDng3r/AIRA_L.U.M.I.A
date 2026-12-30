@@ -381,12 +381,12 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
     }
     if (tool === "pc_3d_create") {
       const design = checkDesign(args);
-      const { report, picture } = await buildObject(design, signal);
+      const { report, picture } = await buildObject(design, args.separate === true, signal);
       open();
-      // Un morceau qui flotte est presque toujours une erreur de mesure : Aira la corrige avant de montrer l'objet.
+      // Un petit écart a déjà été comblé. Un morceau resté loin est presque toujours une erreur de mesure.
       if (report.pieces > 1 && args.separate !== true)
-        throw new Refused(`L'objet est en ${report.pieces} morceaux qui ne se touchent pas. Vérifie at et size de chaque forme pour qu'elles se chevauchent, puis renvoie tout. Si c'est voulu, ajoute separate: true.`);
-      const facts = `${measures(report)}, ${String(report.volume).replace(".", ",")} cm³.${report.pieces > 1 ? ` En ${report.pieces} morceaux séparés.` : ""}${report.closed ? "" : " Attention : la surface n'est pas fermée, l'impression peut échouer."}`;
+        throw new Refused(`L'objet est en ${report.pieces} morceaux qui ne se touchent pas. Calcule at pour que chaque forme en chevauche une autre : la distance entre deux centres doit être plus petite que la somme de leurs demi-tailles. Puis renvoie tout.`);
+      const facts = `${measures(report)}, ${String(report.volume).replace(".", ",")} cm³.${report.pieces > 1 ? ` En ${report.pieces} morceaux séparés.` : ""}${report.joined ? " J'ai rapproché des formes qui ne se touchaient pas." : ""}${report.closed ? "" : " Attention : la surface n'est pas fermée, l'impression peut échouer."}`;
       // Refuser l'enregistrement n'efface pas le brouillon : « plus grand » repart de lui.
       if (!(await ask({ kind: "object", path: design.name, picture, detail: `${facts} Les fichiers STL et Blender iront dans Documents, dossier ${OBJECTS}.` }, signal)))
         throw new Refused(`L'utilisateur a vu l'aperçu (${facts}) et n'a pas enregistré l'objet. Demande-lui ce qu'il faut changer.`);

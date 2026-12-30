@@ -494,7 +494,7 @@ it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son i
     await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
     expect(await act("pc_3d_create", { name: "Marteau", parts: [{ shape: "box" }] })).toContain("Forme 1 : size");
     const cube = { shape: "box", size: [10, 10, 10] };
-    expect(await act("pc_3d_create", { name: "Dés", parts: [cube, { ...cube, at: [20, 0, 0] }] })).toContain("2 morceaux");
+    expect(await act("pc_3d_create", { name: "Dés", parts: [cube, { ...cube, at: [200, 0, 0] }] })).toContain("2 morceaux");
     expect(await act("pc_3d_create", hammer, "Refuser")).toContain("n'a pas enregistré");
     expect(existsSync(join(documents, "Aira 3D"))).toBe(false);
     expect(await act("pc_3d_create", hammer, "Enregistrer", "objet.png")).toContain("80 × 45 × 127,5 mm");

@@ -25,6 +25,7 @@ from app.providers.base import (
 _loaded: dict[str, tuple[int, float]] = {}
 KEEP_ALIVE_SECONDS = 600
 SHORT_REPLY, SHORT_ROOM = 1500, 700
+LONG_ROOM = 4096
 SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5 9B
 
 # Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
@@ -144,7 +145,9 @@ class OllamaProvider(Provider):
         sent += sum(len(t.name) + len(t.description) + len(json.dumps(t.parameters)) for t in req.tools)
         read = sent // 3
         # Une réponse courte se contente de la place qui reste : agrandir le contexte ferait tout recharger.
-        room = min(req.max_tokens, SHORT_ROOM) if req.max_tokens <= SHORT_REPLY else req.max_tokens
+        # Au-delà, le modèle déborde de la carte graphique : il est rechargé, puis écrit deux fois moins vite.
+        longest = SHORT_ROOM if req.max_tokens <= SHORT_REPLY else LONG_ROOM if req.max_tokens <= 8192 else 8192
+        room = min(req.max_tokens, longest)
         size = _context(req.model, read + room, running)
         body: dict[str, Any] = {
             "model": req.model,

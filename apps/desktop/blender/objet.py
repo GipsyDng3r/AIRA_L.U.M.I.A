@@ -12,6 +12,7 @@ from pathlib import Path
 import bpy  # avant bmesh, qui en dépend
 import bmesh
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 SMOOTH = math.radians(30)
 MAX_FACES = 60_000
@@ -178,6 +179,67 @@ def remesh(obj, size):
     apply(obj, "REMESH", mode="VOXEL", voxel_size=size)
 
 
+def islands(obj):
+    """Un objet par morceau séparé, le plus volumineux d'abord. L'objet de départ disparaît."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    left, found = set(bm.verts), []
+    while left:
+        stack = [left.pop()]
+        group = set(stack)
+        while stack:
+            for edge in stack.pop().link_edges:
+                for v in edge.verts:
+                    if v in left:
+                        left.remove(v)
+                        group.add(v)
+                        stack.append(v)
+        part = bmesh.new()
+        known = {v: part.verts.new(v.co) for v in group}
+        for face in {f for v in group for f in v.link_faces}:
+            part.faces.new([known[v] for v in face.verts])
+        volume = abs(part.calc_volume())
+        found.append((volume, from_bmesh(part)))
+    bm.free()
+    bpy.data.objects.remove(obj)
+    return [o for _, o in sorted(found, key=lambda x: -x[0])]
+
+
+def gather(obj):
+    """Rapproche les morceaux qui flottent près de l'objet, jusqu'à ce qu'ils s'y accrochent. Rend l'objet et leur nombre."""
+    size = max(obj.dimensions)
+    whole, *rest = islands(obj)
+    moved = 0
+    while rest:
+        tree = BVHTree.FromObject(whole, bpy.context.evaluated_depsgraph_get())
+        best = None
+        for part in rest:
+            for v in part.data.vertices:
+                spot, _, _, gap = tree.find_nearest(v.co)
+                if spot is not None and (best is None or gap < best[0]):
+                    best = (gap, part, v.co.copy(), spot)
+        gap, part, start, spot = best
+        if gap > size * 0.2:  # trop loin : c'est une erreur de mesure, pas un petit jour entre deux formes
+            break
+        # Le morceau s'enfonce assez pour tenir une fois imprimé, sans disparaître dans l'objet.
+        inward = spot - start if gap > 1e-6 else whole_center(whole) - start
+        depth = min(max(1.0, size * 0.02), min(part.dimensions) * 0.4)
+        part.data.transform(Matrix.Translation(spot - start + inward.normalized() * depth))
+        part.data.update()
+        rest.remove(part)
+        combine(whole, part, "UNION")
+        bpy.data.objects.remove(part)
+        moved += 1
+    for part in rest:
+        combine(whole, part, "UNION")
+        bpy.data.objects.remove(part)
+    return whole, moved
+
+
+def whole_center(obj):
+    return sum((Vector(c) for c in obj.bound_box), Vector()) / 8
+
+
 def render(obj, path):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -226,6 +288,10 @@ def main(source, out):
     obj = assemble(asked["parts"])
     if not obj.data.polygons:
         raise SystemExit("Il ne reste rien de l'objet.")
+    joined = 0
+    if not asked.get("separate") and closed(obj)[2] > 1:
+        obj, joined = gather(obj)
+        bpy.context.view_layer.update()
     size = max(obj.dimensions)
     if asked["soften"] > 0:
         # Les formes se fondent l'une dans l'autre, comme de l'argile lissée.
@@ -255,7 +321,7 @@ def main(source, out):
     bpy.ops.wm.stl_export(filepath=str(out / "objet.stl"), export_selected_objects=True)
     render(obj, out / "apercu.png")
     bpy.ops.wm.save_as_mainfile(filepath=str(out / "objet.blend"), compress=True)
-    report = {"size": [round(x, 2) for x in obj.dimensions], "volume": round(abs(volume) / 1000, 2), "pieces": pieces, "closed": wrong == 0}
+    report = {"size": [round(x, 2) for x in obj.dimensions], "volume": round(abs(volume) / 1000, 2), "pieces": pieces, "closed": wrong == 0, "joined": joined}
     (out / "bilan.json").write_text(json.dumps(report), "utf-8")
 
 

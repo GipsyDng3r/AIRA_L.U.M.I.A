@@ -363,6 +363,7 @@ NOTHING_BUILT = (
     "\n\nEn réalité, je n'ai rien fait : l'objet n'est pas construit. Un personnage ou une forme détaillée dépasse souvent "
     "le modèle de ton PC. Décris-moi des formes simples, ou ajoute « avec OpenRouter » pour essayer en ligne."
 )
+SEPARATE = re.compile(r"\b(s[ée]par[ée]\w*|morceaux|plusieurs|pi[èe]ces|lots?|jeu de|paires?|deux|trois|quatre)\b", re.I)
 OBJECT_REMINDER = (
     "[Rappel du système] L'objet n'est pas construit : l'annoncer ne suffit pas. Appelle pc_3d_create maintenant, avec name "
     "et parts : quelques formes simples qui se chevauchent, chacune avec shape, at et size ou radius. N'écris rien d'autre. "
@@ -877,6 +878,7 @@ async def _converse(
     reminded: llm.Result | None = None  # réponse qui annonçait une image sans l'avoir créée
     tried = False
     pushed = not (acting or homing or in_home)  # rappel déjà donné, ou inutile
+    unbuilt = 0  # objet 3D refusé par le compagnon et pas encore refait ; compte aussi les rappels
     warned = False  # rappel donné sans qu'aucune action ait suivi
     rounds = CONTROL_ROUNDS if "pc_act" in on_pc else PC_ROUNDS if on_pc else MAX_ROUNDS
     for turn in range(rounds):
@@ -915,12 +917,15 @@ async def _converse(
         if not result.tool_calls and not turn and filming and "home_camera" in in_home:
             if wish := home.camera_wish(prompt):
                 result.tool_calls = [ToolCall("camera", "home_camera", wish)]
-        idle = acting and _idle(result.text)
+        if unbuilt and not result.tool_calls and turn < rounds - 1 and unbuilt < 3:
+            pushed = False  # l'objet a été refusé, et le modèle s'arrête là
+        idle = acting and (_idle(result.text) or bool(unbuilt))
         idle = idle or homing and bool(PC_DENIAL.search(result.text) or HOME_CLAIM.search(result.text))
         idle = idle or bool(in_home) and HOME_NOTE[:24] in result.text  # recopie la mention au lieu d'agir
         if not result.tool_calls and not pushed and turn < rounds - 1 and idle:
             pushed = warned = True
-            reminder = HOME_REMINDER if homing or not acting else OBJECT_REMINDER if building else PC_REMINDER
+            unbuilt += bool(unbuilt)
+            reminder = HOME_REMINDER if homing or not acting else OBJECT_REMINDER if building or unbuilt else PC_REMINDER
             messages += [ChatMessage("assistant", result.text), ChatMessage("user", reminder)]
             reply.text = before
             again = {"reason": "action possible", "from": "", "routing": result.decision.public(), "text": before}
@@ -937,8 +942,9 @@ async def _converse(
                 return
             # Dernier recours : le serveur dessine lui-même ce que la personne a demandé.
             result.tool_calls = [ToolCall("dessin", "image_create", {"prompt": request[:2000], "title": "Image"})]
-        if warned and not result.tool_calls and (PC_CLAIM if acting else HOME_CLAIM).search(result.text):
-            sorry = NOTHING_AT_HOME if homing else NOTHING_BUILT if building else NOTHING_DONE
+        claimed = warned and bool((PC_CLAIM if acting else HOME_CLAIM).search(result.text))
+        if not result.tool_calls and (claimed or unbuilt):
+            sorry = NOTHING_AT_HOME if homing else NOTHING_BUILT if building or unbuilt else NOTHING_DONE
             if sorry[:14] not in result.text:  # le modèle l'a parfois déjà recopié
                 reply.text += sorry
                 yield "delta", {"text": sorry}
@@ -971,6 +977,8 @@ async def _converse(
                     offered = {n: s for n, s in offered.items() if n in SAFE_WITH_MAIL}
                     output = await execute(tool_ctx, spec, call.arguments)
                 elif call.name in on_pc:
+                    if call.name == "pc_3d_create" and not SEPARATE.search(prompt):
+                        call.arguments.pop("separate", None)  # le modèle s'en sert pour passer outre un assemblage raté
                     # Le compagnon n'est sollicité que pour un appel que le serveur accepte.
                     if authorize(tool_ctx, spec, call.arguments, policies.get(call.name)).verdict == "allow":
                         output = ""
@@ -1031,6 +1039,11 @@ async def _converse(
             reply.tools_ms += int((time.monotonic() - called) * 1000)
             if call.name in PC_WINDOWS:
                 _forget_windows(messages)  # seule la dernière vue compte : les autres coûteraient à chaque geste
+            if call.name == "pc_3d_create":
+                # Un refus de l'utilisateur ou un Blender absent ne se corrige pas en recommençant.
+                wrong = re.search(r"^(ERREUR|ACTION REFUSÉE)", output, re.M)
+                final = re.search(r"utilisateur|install|annul|connect", output, re.I)
+                unbuilt = (unbuilt or 1) if wrong and not final else 0
             shots, tool_ctx.pictures = tool_ctx.pictures, []
             messages.append(ChatMessage("tool", output, shots, tool_call_id=call.id, tool_name=call.name))
             analysis.needs_vision = any(m.images for m in messages)

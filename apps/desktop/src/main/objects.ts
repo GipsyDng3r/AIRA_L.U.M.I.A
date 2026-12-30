@@ -38,6 +38,8 @@ export interface Report {
   volume: number;
   pieces: number;
   closed: boolean;
+  /** Morceaux rapprochés pour qu'ils tiennent. */
+  joined?: number;
 }
 
 const LIMIT = 1000; // mm
@@ -185,11 +187,11 @@ export function setupObjects(path: string, folder: string): void {
 }
 const kept = (name: string, kind: "json" | "stl" | "blend") => join(shelf, `${name.toLowerCase()}.${kind}`);
 
-export async function buildObject(design: Design, signal: AbortSignal): Promise<{ report: Report; picture: string }> {
+export async function buildObject(design: Design, separate: boolean, signal: AbortSignal): Promise<{ report: Report; picture: string }> {
   const blender = await findBlender();
   return await inScratch(async (folder) => {
     const source = join(folder, "description.json");
-    await writeFile(source, JSON.stringify(design), "utf8");
+    await writeFile(source, JSON.stringify({ ...design, separate }), "utf8");
     const { code, output } = await run(blender, ["--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "3", "--python", script, "--", source, folder], 240_000, signal);
     const text = await readFile(join(folder, "bilan.json"), "utf8").catch(() => "");
     if (code !== 0 || !text) {
