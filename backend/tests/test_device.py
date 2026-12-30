@@ -281,6 +281,17 @@ async def test_only_a_recent_companion_lends_its_hands(registry, alice, upstream
     assert "prendre la main" in upstream.chats[-1][1]["messages"][0]["content"]
 
 
+async def test_music_is_offered_when_the_companion_can_play_it(registry, alice, upstream):
+    assert "music" in (await alice.get("/health")).json()["features"]
+    c = await alice.conversation()
+    await alice.say(c["id"], "Mets du The Weeknd", **HANDS)
+    assert "pc_music" not in names(upstream.chats[-1][1])
+    assert "pc_music" not in upstream.chats[-1][1]["messages"][0]["content"]
+    await alice.say(c["id"], "Mets du The Weeknd", device={"folders": [], "features": ["control", "music"]})
+    assert "pc_music" in names(upstream.chats[-1][1])
+    assert "appelle pc_music" in upstream.chats[-1][1]["messages"][0]["content"]
+
+
 async def test_a_window_is_read_then_only_its_last_view_is_kept(europe, alice, upstream, monkeypatch):  # noqa: F811
     monkeypatch.setitem(READY["device"], "features", ["control"])
     await confirm(alice)

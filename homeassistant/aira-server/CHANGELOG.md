@@ -1,5 +1,10 @@
 # Versions
 
+## 2.0.0-beta.4
+
+- Avec le compagnon 0.9.2, Aira lance un artiste, un titre ou un album dans Amazon Music, met en pause et change de morceau.
+- Quand elle n'a rien pu faire, elle le dit au lieu de te demander de répéter.
+
 ## 2.0.0-beta.3
 
 - Avec le modèle du PC, la première réponse arrive plus vite : consignes plus courtes, contexte stable, et modèle préparé dès que tu ouvres Aira (compagnon 0.9.1).

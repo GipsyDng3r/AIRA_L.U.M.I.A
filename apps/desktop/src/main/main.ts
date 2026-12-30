@@ -84,7 +84,7 @@ function ready(): void {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
   });
   prepareVoice();
-  setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows", "pc.ps1"));
+  setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows"));
   setupObjects(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "blender", "objet.py"), join(app.getPath("userData"), "objets"));
   setupDevice({
     changed: (patch) => companion.update(patch),

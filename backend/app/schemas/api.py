@@ -110,7 +110,7 @@ class DeviceIn(In):
 
     folders: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=50)
     # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application.
-    features: list[Literal["control"]] = Field(default_factory=list, max_length=10)
+    features: list[Literal["control", "music"]] = Field(default_factory=list, max_length=10)
 
 
 class PcAnswerIn(In):

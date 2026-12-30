@@ -137,7 +137,7 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["système"])
     async def health() -> dict[str, Any]:
         # `features` : ce qu'une application peut utiliser sans comparer des numéros de version.
-        return {"status": "ok", "version": s.app_version, "features": ["device", "control", "link", "local"]}
+        return {"status": "ok", "version": s.app_version, "features": ["device", "control", "music", "link", "local"]}
 
     @app.get("/ready", tags=["système"])
     async def ready() -> JSONResponse:

@@ -22,7 +22,7 @@ Dans Home Assistant, boutique d'applications, menu, Dépôts, ajoute `https://gi
 ## Relier le PC
 
 1. Installe [Ollama](https://ollama.com/download), puis `ollama pull qwen3.5:9b`.
-2. Installe le compagnon Windows 0.9.1 ou plus récent et connecte-toi avec le compte administrateur (le premier créé).
+2. Installe le compagnon Windows 0.9.2 ou plus récent et connecte-toi avec le compte administrateur (le premier créé).
 
 C'est tout. Tant que le compagnon est ouvert, il garde une connexion vers AIRA Server, y reçoit les demandes et les passe à Ollama. Il n'ouvre aucun port et n'accepte que cinq chemins d'Ollama : version, liste et description des modèles, conversation, vecteurs. Un second PC connecté au même serveur prend le relais du premier.
 

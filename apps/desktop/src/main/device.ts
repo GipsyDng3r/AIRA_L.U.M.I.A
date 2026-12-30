@@ -7,6 +7,7 @@ import { api, ApiError } from "./api";
 import { act, delicate, describe, gestures, heavy, judge, lookAt, mayControl, trustable, type Box, type Gesture, type Item, type View } from "./control";
 import { store, stored } from "./store";
 import { buildObject, checkDesign, checkTuning, measures, namedPiece, prepare, PRINTABLE, recall, saveObject, showInSlicer, userPiece, type Piece } from "./objects";
+import { playMusic } from "./music";
 import { cleanText, findApp, findWindow, launchApp, listApps, matching, typeInto, webPage, type Pane } from "./windows";
 
 export interface DeviceAnswer {
@@ -264,7 +265,7 @@ const field = (args: Record<string, unknown>, name: string, max = 1000): string 
 };
 
 export async function handle(tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<DeviceAnswer> {
-  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_type: "Saisie", pc_browse: "Page Web", pc_look: "Regard", pc_act: "Geste", pc_share: "Envoi", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
+  const label = { pc_access: "Accès", pc_search: "Recherche", pc_list: "Liste", pc_read: "Lecture", pc_write: "Écriture", pc_move: "Déplacement", pc_delete: "Corbeille", pc_open: "Ouverture", pc_launch: "Lancement", pc_music: "Musique", pc_type: "Saisie", pc_browse: "Page Web", pc_look: "Regard", pc_act: "Geste", pc_share: "Envoi", pc_apps: "Logiciels", pc_learn: "Mémoire", pc_3d_create: "Objet 3D", pc_3d_read: "Objet 3D relu", pc_3d_print: "Impression 3D" }[tool];
   const subject = String(args.path ?? args.url ?? args.provider ?? args.query ?? args.folder ?? args.app ?? args.window ?? args.name ?? "").slice(0, 300);
   // Les dossiers sont relus à chaque étape : en retirer un pendant une demande prend effet tout de suite.
   const open = () => {
@@ -310,6 +311,12 @@ export async function handle(tool: string, args: Record<string, unknown>, signal
       await launchApp(found);
       log(label, found.name);
       return { text: `« ${found.name} » se lance.` };
+    }
+    if (tool === "pc_music") {
+      const text = await playMusic(field(args, "action", 20), typeof args.query === "string" ? args.query.slice(0, 120) : "", signal);
+      open();
+      log(label, subject || String(args.action));
+      return { text };
     }
     if (tool === "pc_browse") {
       const url = webPage(field(args, "url", 2000));

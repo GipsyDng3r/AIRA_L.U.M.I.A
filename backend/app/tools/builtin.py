@@ -558,6 +558,16 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
         ),
         pc_tool(
+            "pc_music", "PC : musique",
+            "Lance un artiste, un titre ou un album dans Amazon Music sur le PC, ou commande la musique en cours. Rend ce "
+            "qui joue vraiment.",
+            schema(["action"],
+                   action={"type": "string", "enum": ["play", "resume", "pause", "next", "previous", "now"], "description":
+                           "play : chercher query et le jouer. resume : reprendre. now : dire ce qui joue"},
+                   query=string("Pour play : artiste, titre ou album, bien écrit (The Weeknd, pas the weekend)", 120)),
+            "pc:musique", "Amazon Music passe devant pendant la recherche. Aira ne change ni ton compte ni tes playlists.",
+        ),
+        pc_tool(
             "pc_browse", "PC : ouverture d'une page Web", "Ouvre une page Web dans le navigateur du PC.",
             schema(["url"], url={**string("Adresse exacte, telle que web_search ou l'utilisateur l'a donnée", 2000),
                                  "pattern": "^https?://"}),
