@@ -142,8 +142,14 @@ export function Chat({ state }: { state: State }) {
             {state.prefersIncognito && <p>Le mode incognito n'existe pas encore dans le compagnon : cette conversation sera enregistrée sur ton serveur.</p>}
           </div>
         )}
+        {state.previous && (
+          <small className="note">
+            Nouveau sujet, nouvelle conversation.{" "}
+            <button className="link" disabled={busy} onClick={() => void aira.call("previousConversation")}>Revenir à « {state.previous.title || "la précédente"} »</button>
+          </small>
+        )}
         {messages.map((m) => <Message key={m.id} m={m} />)}
-        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}{(!live || state.searching !== null) && <span className="dots" aria-label="Aira réfléchit"><i /><i /><i /></span>}<Files files={state.made} mine={false} /></article>}
+        {busy && <article className="assistant">{live && <Markdown>{live}</Markdown>}{state.searching !== null && <small className="searching">{state.searching}…</small>}<span className="dots" aria-label="Aira réfléchit"><i /><i /><i /></span><Files files={state.made} mine={false} /></article>}
         {state.demand && <Permission key={state.demand.id} demand={state.demand} />}
         {failure && (
           <div className="failure" role="alert">

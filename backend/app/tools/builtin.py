@@ -705,9 +705,14 @@ HOME_TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             "home_camera", "Maison : caméras",
-            "Montre à l'utilisateur l'image actuelle d'une caméra de la maison. Toi, tu ne la vois pas.",
-            schema([], name=HOME_NAME, room=HOME_ROOM), ["maison:cameras"], "low", home_camera,
-            "Réservé à l'administrateur. L'image reste sur ton serveur : aucun fournisseur d'IA ne la reçoit.",
+            "Montre à l'utilisateur l'image actuelle d'une caméra de la maison, ou règle son mode confidentiel. Toi, tu ne "
+            "la vois pas.",
+            schema([], name=HOME_NAME, room=HOME_ROOM,
+                   privacy={"type": "string", "enum": ["on", "off"], "description":
+                            "Mode confidentiel : off pour l'enlever, on pour l'activer. À omettre pour voir l'image"}),
+            ["maison:cameras"], "low", home_camera,
+            "Réservé à l'administrateur. L'image reste sur ton serveur : aucun fournisseur d'IA ne la reçoit. Enlever le "
+            "mode confidentiel demande ton accord.",
             untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
         ),
     ]

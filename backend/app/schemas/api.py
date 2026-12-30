@@ -143,6 +143,7 @@ class MessageIn(In):
     online: OnlineService = ""  # service en ligne accepté pour cette réponse, quand le modèle du PC ne peut pas répondre
     from_pc: bool = False  # posée depuis le compagnon Windows
     device: DeviceIn | None = None
+    follow_topic: bool = False  # l'application sait suivre la réponse dans une nouvelle conversation si le sujet change
 
 
 class ImageIn(In):

@@ -37,7 +37,7 @@ export async function startServer() {
     seen.push({ method: req.method!, path, body });
     const json = (value: unknown, status = 200) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
     const session = () => json({ access_token: "acces", refresh_token: `r${++refresh}`, user });
-    if (path === "/health") return json({ status: "ok", features: ["device", "control", "link"] });
+    if (path === "/health") return json({ status: "ok", features: ["device", "control", "topics", "link"] });
     if (path === "/auth/link") return json({ code: "code-une-fois", expires_in: 60 });
     if (path === "/auth/login") return JSON.parse(body).password === "motdepasse1" ? session() : json({ error: { code: "identifiants_invalides", message: "Adresse ou mot de passe incorrect.", details: {} } }, 401);
     if (path === "/auth/refresh") return JSON.parse(body).refresh_token === `r${refresh}` ? session() : json({ error: { code: "x", message: "x" } }, 401);
@@ -69,6 +69,12 @@ export async function startServer() {
       device.answers.push(JSON.parse(body));
       answered();
       return void res.writeHead(204).end();
+    }
+    if (path === "/conversations/c2") return json({ id: "c2", title: "Un cube", messages: [{ id: "q0", role: "user", content: "Dessine un cube", status: "complete", attachments: [] }, { id: "a0", role: "assistant", content: "Voilà ton cube.", status: "complete", attachments: [] }] });
+    if (path === "/conversations/c1/messages" && JSON.parse(body).follow_topic && JSON.parse(body).content === "Dessine un cube") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      for (const [event, data] of [["message", { id: "q0", conversation_id: "c2", title: "Un cube" }], ["delta", { text: "Voilà ton cube." }], ["done", { id: "a0", meta: {}, budget: {} }]] as const) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      return res.end();
     }
     if (path === "/conversations/c1/messages") {
       const { content, document_ids = [], retry } = JSON.parse(body);

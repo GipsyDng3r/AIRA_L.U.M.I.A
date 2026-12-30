@@ -166,6 +166,17 @@ it("propose de continuer quand le budget est atteint", async () => {
   await chat.getByRole("button", { name: "Envoyer" }).waitFor();
 }, 30_000);
 
+it("suit la réponse dans une nouvelle conversation, et revient à la précédente", async () => {
+  await chat.getByLabel("Message").fill("Dessine un cube");
+  await chat.getByRole("button", { name: "Envoyer" }).click();
+  await chat.getByText("Voilà ton cube.").waitFor();
+  await expect.poll(() => chat.locator(".title").textContent()).toBe("Un cube");
+  await expect.poll(() => chat.locator(".messages article").count()).toBe(2);
+  await chat.getByRole("button", { name: /^Revenir à/ }).click();
+  await expect.poll(() => chat.locator(".title").textContent()).toBe("Idées pour ce soir");
+  expect(await chat.getByText("Nouveau sujet").count()).toBe(0);
+}, 30_000);
+
 it("prévient quand une mission se termine", async () => {
   await app.evaluate(({ Notification }) => {
     const g = globalThis as unknown as { shown: string[] };

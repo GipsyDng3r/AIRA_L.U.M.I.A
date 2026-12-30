@@ -487,6 +487,7 @@ const calls: Calls = {
   retry: (confirm, online) => companion.retry(confirm === true, online ? text(online, 40) : ""),
   stop: () => companion.stop(),
   newConversation: () => companion.newConversation(),
+  previousConversation: () => companion.previousConversation(),
   attach: (name, data) => {
     openChat("chat");
     return companion.attach(text(name, 255), data);

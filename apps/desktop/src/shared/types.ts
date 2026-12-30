@@ -148,6 +148,8 @@ export interface State {
   prefersIncognito: boolean;
   title: string;
   messages: ChatMessage[];
+  /** Conversation quittée parce que le sujet a changé, où l'on peut revenir. */
+  previous: { id: string; title: string } | null;
   /** Réponse en cours d'écriture, ou null. */
   live: string | null;
   /** Ce qu'elle cherche sur Internet en ce moment, ou null. */
@@ -212,6 +214,7 @@ export interface Calls {
   retry: (confirmOverBudget: boolean, online?: string) => void;
   stop: () => void;
   newConversation: () => void;
+  previousConversation: () => Promise<void>;
   attach: (name: string, data: ArrayBuffer) => void;
   detach: (id: string) => void;
   download: (file: Attachment) => void;

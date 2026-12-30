@@ -335,8 +335,8 @@ PC_DENIAL = re.compile(
 # Action annoncée sans appel d'outil, dans une réponse courte.
 PC_CLAIM = re.compile(
     r"\bje m.en (occupe|charge)\b|\bc.est (fait|r[ée]gl[ée]|parti|lanc[ée]|ouvert|not[ée])\b|"
-    r"\b(je |j.)(viens de |vais )?(l.|le |la |les |te |t.)?"
-    r"(ouvr|lanc|r[èée]gl|chang|modifi|activ|d[ée]sactiv|appliqu|mont|baiss|coup|"
+    r"\b(je |j.)(viens de |vais )?(essayer (de |d.))?(l.|le |la |les |te |t.)?"
+    r"(constru|cr[ée]|mod[ée]lis|fabriqu|g[ée]n[èeé]r|pr[ée]par|ouvr|lanc|r[èée]gl|chang|modifi|activ|d[ée]sactiv|appliqu|mont|baiss|coup|"
     r"ferm|configur|v[ée]rifi|regard)\w*",
     re.I,
 )
@@ -354,6 +354,19 @@ ONLINE_REQUEST = re.compile(
 NOTHING_DONE = (
     "\n\nEn réalité, je n'ai rien fait. Soit je ne sais pas encore faire ça, soit j'ai mal compris : dis-moi l'action et "
     "l'application, par exemple « ouvre Amazon Music »."
+)
+NOTHING_AT_HOME = (
+    "\n\nEn réalité, je n'ai rien fait dans la maison. Redis-moi l'action et l'appareil, par exemple « allume la lampe du "
+    "salon »."
+)
+NOTHING_BUILT = (
+    "\n\nEn réalité, je n'ai rien fait : l'objet n'est pas construit. Un personnage ou une forme détaillée dépasse souvent "
+    "le modèle de ton PC. Décris-moi des formes simples, ou ajoute « avec OpenRouter » pour essayer en ligne."
+)
+OBJECT_REMINDER = (
+    "[Rappel du système] L'objet n'est pas construit : l'annoncer ne suffit pas. Appelle pc_3d_create maintenant, avec name "
+    "et parts : quelques formes simples qui se chevauchent, chacune avec shape, at et size ou radius. N'écris rien d'autre. "
+    "Si la demande n'était pas de construire un objet, redonne simplement ta réponse."
 )
 HOME_PROMPT = (
     "Tu pilotes la maison de l'utilisateur, reliée à Home Assistant, avec home_act, home_status et home_camera. Dès "
@@ -373,7 +386,7 @@ HOME_HINT = re.compile(
     r"\b(maison|domotique|home assistant|lumi[èe]res?|lampes?|[ée]clairages?|plafonniers?|ampoules?|volets?|stores?|"
     r"rideaux?|chauffages?|radiateurs?|thermostats?|clim\w*|prises?|ventilateurs?|enceintes?|t[ée]l[ée](vision)?s?|"
     r"aspirateurs?|serrures?|verrouill\w*|d[ée]verrouill\w*|alarmes?|portails?|garages?|"
-    r"cam[ée]ras?|surveillance|fen[êe]tres?|portes?|sc[èe]nes?|"
+    r"cam[ée]ras?|cams?|webcams?|surveillance|fen[êe]tres?|portes?|sc[èe]nes?|"
     r"allum\w*|[ée]tein\w*|tamis\w*|salons?|cuisine|chambres?|salle de bains?|couloir|entr[ée]e|jardin|terrasse|"
     r"me coucher|au lit|bonne nuit|je (pars|rentre|sors)|il fait (sombre|noir|trop chaud|trop froid))\b",
     re.I,
@@ -528,6 +541,7 @@ class Reply:
     proposal: dict[str, Any] | None = None  # mission proposée, en attente d'un accord
     home_said: list[str] = field(default_factory=list)  # écrit par le serveur : ne repart jamais vers un modèle
     home_pending: dict[str, Any] | None = None  # ordres qui attendent un accord
+    home_asked: dict[str, Any] | None = None  # question posée, et l'ordre qu'elle complète
     pc_data: bool = False  # la réponse contient des données du PC : la suite de la conversation suit la même règle
     pc_allowed: frozenset[str] = frozenset()  # fournisseurs acceptés pour elles
     mail_data: bool = False  # même règle pour les mails et l'agenda, réservés à Gemini
@@ -543,14 +557,17 @@ class Reply:
         pc = {"pc_data": True, "pc_allowed": sorted(self.pc_allowed)} if self.pc_data else {}
         return pc | ({"mail_data": True} if self.mail_data else {})
 
+    def at_home(self) -> dict[str, Any]:
+        kept = {"home": self.home_said, "home_pending": self.home_pending, "home_asked": self.home_asked}
+        return {k: v for k, v in kept.items() if v}
+
     def info(self, last: llm.Result) -> dict[str, Any]:
         return {
             **self.privacy(),
             "routing": last.decision.public(), **(self.cost or last.cost).public(), "attempts": self.attempts,
             "finish_reason": last.finish_reason, "suggestion": last.suggestion,
             "web_sources": self.sources, **({"proposal": self.proposal} if self.proposal else {}),
-            **({"home": self.home_said} if self.home_said else {}),
-            **({"home_pending": self.home_pending} if self.home_pending else {}),
+            **self.at_home(),
             "timing": {"prepare_ms": self.prepared_ms, "first_ms": self.first_ms, "tools_ms": self.tools_ms,
                        "total_ms": self.elapsed()},
         }  # fmt: skip
@@ -576,17 +593,23 @@ async def _at_home(
         yield "delta", {"text": say(await home.perform(plan.calls), " ")}
     for text in plan.said:
         yield "delta", {"text": say(text)}
-    for camera in plan.cameras:
-        picture = await home.snapshot(camera)
-        stem = clean_name(re.sub(r"[./]", " ", camera.name) + ".jpg")[:-4]
+    for streams in plan.cameras:
+        camera, picture = streams[0], None
+        for stream in streams:  # un flux muet laisse la place au suivant
+            if picture := await home.snapshot(stream):
+                break
+        label = home.camera_label(camera)
+        stem = clean_name(re.sub(r"[./]", " ", label) + ".jpg")[:-4]
         name = next((n for n in (f"{stem}.jpg", f"{stem}.png") if picture and _image_mime(n, picture)), None)
         if picture is None or name is None:
-            yield "delta", {"text": say(f"{camera.name} : la caméra ne donne pas d'image.")}
+            yield "delta", {"text": say(f"{label} : la caméra ne donne pas d'image.")}
             continue
         shown = await keep(name, picture, "", private=True)
         reply.files.append({k: v for k, v in shown.items() if k != "data_b64"})
         yield "file", shown
-        yield "delta", {"text": say(f"{camera.name}, à l'instant.")}
+        yield "delta", {"text": say(f"{label}, à l'instant.")}
+    if len(plan.asked) == 1:  # une réponse courte pourra le compléter
+        reply.home_asked = {**plan.asked[0], "at": int(time.time())}
     if plan.pending:
         # Une seconde demande s'ajoute à la première : un seul « oui » vaut pour ce qui est affiché.
         waiting = (reply.home_pending or {}).get("calls", []) + plan.pending
@@ -743,6 +766,11 @@ async def _converse(
     # Un mail résumé plus haut a pu souffler un geste : il faut alors que ce message-ci en demande un.
     if device and ctx.mail_data and (about_mail or not (PC_HINT.search(prompt) or ORDER.search(prompt))):
         device, acting = None, False
+    # « La caméra du bureau » est dans la maison, pas sur le PC.
+    filming = at_home and not re.search(r"\b(pc|ordi\w*|applis?|applications?|logiciels?)\b", prompt, re.I)
+    filming = filming and bool(home.CAMERA.search(prompt))
+    if device and filming:
+        device, acting = None, False
     if device:
         # Toujours proposés : aucun choix de mots ne doit faire croire à Aira qu'elle n'a pas la main.
         sample: dict[str, Any] = dict.fromkeys(
@@ -773,13 +801,14 @@ async def _converse(
             # Se représenter un objet dans l'espace dépasse les plus petits modèles.
             analysis.complexity = max(analysis.complexity, 0.65)
             analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
-    elif not device and not (ctx.mail_data or HOME_HINT.search(prompt)) and (
+    elif not device and not (filming or ctx.mail_data or HOME_HINT.search(prompt)) and (
         any(PC_HINT.search(x) or OBJECT_HINT.search(x) for x in recent)
     ):
         messages[0].content += "\n\n" + PC_ABSENT
     acting = acting and bool(on_pc)
 
-    homely = any(HOME_HINT.search(x) for x in (recent[-2:] if len(prompt) < 60 else [prompt]))
+    follows = len(prompt) < 60 and not OBJECT_HINT.search(prompt)  # « et au salon ? » garde le sujet précédent
+    homely = filming or any(HOME_HINT.search(x) for x in (recent[-2:] if follows else [prompt]))
     in_home: list[str] = []
     if at_home:
         tool_ctx.home = home.Plan()
@@ -807,8 +836,10 @@ async def _converse(
     file_plausible = app or any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
     wanted = file_plausible and offer("file_create", {"name": "a.txt"}, FILE_PROMPT)
     wanted = wanted and (app or bool(FILE_REQUEST.search(prompt)))
+    # « Dessine un cube en 3D » : un objet à construire, sauf si une image est demandée.
+    solid = "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt)) and not re.search(r"\b(image|photo)", prompt, re.I)
     drawing = (
-        rules(ctx.privacy).external_models
+        not solid and rules(ctx.privacy).external_models
         and any(IMAGE_HINT.search(x) for x in recent)
         and offer("image_create", {"prompt": "a", "title": "a"}, IMAGE_PROMPT)
         and bool(IMAGE_REQUEST.search(prompt))
@@ -839,6 +870,7 @@ async def _converse(
         ctx.short = ctx.prefix + opening[len(fixed) :]
         if tables:  # leur description vient d'un document : elle n'est pas gardée
             ctx.prefix = ""
+    building = acting and "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt))
     reply.step("outils")
     reply.prepared_ms = reply.elapsed()
     lookups = 0
@@ -880,12 +912,15 @@ async def _converse(
         reply.cost, reply.attempts = result.cost.plus(reply.cost), reply.attempts + result.attempts
         if any(call.name in on_pc or call.name in in_home for call in result.tool_calls):
             pushed, warned = True, False
+        if not result.tool_calls and not turn and filming and "home_camera" in in_home:
+            if wish := home.camera_wish(prompt):
+                result.tool_calls = [ToolCall("camera", "home_camera", wish)]
         idle = acting and _idle(result.text)
         idle = idle or homing and bool(PC_DENIAL.search(result.text) or HOME_CLAIM.search(result.text))
         idle = idle or bool(in_home) and HOME_NOTE[:24] in result.text  # recopie la mention au lieu d'agir
         if not result.tool_calls and not pushed and turn < rounds - 1 and idle:
             pushed = warned = True
-            reminder = HOME_REMINDER if homing or not acting else PC_REMINDER
+            reminder = HOME_REMINDER if homing or not acting else OBJECT_REMINDER if building else PC_REMINDER
             messages += [ChatMessage("assistant", result.text), ChatMessage("user", reminder)]
             reply.text = before
             again = {"reason": "action possible", "from": "", "routing": result.decision.public(), "text": before}
@@ -903,8 +938,10 @@ async def _converse(
             # Dernier recours : le serveur dessine lui-même ce que la personne a demandé.
             result.tool_calls = [ToolCall("dessin", "image_create", {"prompt": request[:2000], "title": "Image"})]
         if warned and not result.tool_calls and (PC_CLAIM if acting else HOME_CLAIM).search(result.text):
-            reply.text += NOTHING_DONE
-            yield "delta", {"text": NOTHING_DONE}
+            sorry = NOTHING_AT_HOME if homing else NOTHING_BUILT if building else NOTHING_DONE
+            if sorry[:14] not in result.text:  # le modèle l'a parfois déjà recopié
+                reply.text += sorry
+                yield "delta", {"text": sorry}
         if not result.tool_calls or turn == rounds - 1:
             yield result
             return
@@ -1023,8 +1060,18 @@ async def _converse(
 async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn) -> AsyncIterator[SseEvent]:
     """Conversation persistante (modes Mémoire et 100 % local)."""
     reply = Reply()
+    async def keep(name: str, data: bytes, source: str, private: bool = False) -> dict[str, Any]:
+        """`private` : jamais relu pour un modèle extérieur."""
+        private = private or conv.privacy_mode == "local"
+        async with session_maker()() as db:
+            doc = await store_generated(db, user.id, conv.id, name, data, source, local_only=private)
+            await db.commit()
+        return {"id": str(doc.id), "name": doc.name, "kind": doc.kind, "size": doc.size, "stored": True}
+
     async with session_maker()() as db:
         conv = await db.get_one(Conversation, conversation_id)
+        if body.follow_topic and not (body.retry or body.document_ids):
+            conv = await _own_conversation(db, conv, body.content)
         docs = await _attach(db, user.id, conv, body.document_ids)
         first = not (await db.execute(select(func.count()).where(Message.conversation_id == conv.id))).scalar_one()
         question = await _last_question(db, conv.id) if body.retry else None
@@ -1049,8 +1096,9 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         mail_data = await llm.conversation_mail(db, conv.id)
         previous = await _previous_reply(db, conv.id, question)
         agreed = len(body.content) < 80 and MISSION_ACCEPT.fullmatch(body.content)
-        calls = home.pending_calls(previous.meta) if previous and agreed and user.role == "admin" else None
-        if previous and calls and home.home_unavailable() is None:
+        owner = previous if user.role == "admin" and home.home_unavailable() is None and not docs else None
+        calls = (home.pending_calls if agreed else partial(home.narrowed, text=body.content))(owner.meta) if owner else None
+        if previous and calls:
             # Un accord ne sert qu'une fois, même si l'exécution est interrompue.
             previous.meta = {**previous.meta, "home_pending": {**previous.meta["home_pending"], "used": True}}
             await db.commit()
@@ -1060,6 +1108,18 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             yield "delta", {"text": f" {result}"}
             info: dict[str, Any] = {"home": [text, result]}
             saved = await asyncio.shield(spawn(_save(conv.id, f"{text} {result}", "complete", info)))
+            yield "done", {"id": str(saved), "meta": info, "budget": await _budget(user.id, conv.id)}
+            return
+
+        try:
+            plan = await home.answered(owner.meta, body.content) if owner else None
+        except AiraError:
+            plan = None  # la réponse ordinaire dira ce qui ne va pas
+        if plan:
+            async for shown in _at_home(ToolContext(user.id, conv.privacy_mode, "assistant", home=plan), reply, keep):
+                yield shown
+            info = {**reply.at_home(), "routing": reply.routing}
+            saved = await asyncio.shield(spawn(_save(conv.id, reply.text, "complete", info, reply.files)))
             yield "done", {"id": str(saved), "meta": info, "budget": await _budget(user.id, conv.id)}
             return
 
@@ -1111,14 +1171,6 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         mail_data=mail_data, on_pc=body.from_pc or body.device is not None, documents=documents, memories=remembered,
         online=body.online or online_service(body.content), agreed=bool(body.online),
     )  # fmt: skip
-
-    async def keep(name: str, data: bytes, source: str, private: bool = False) -> dict[str, Any]:
-        """`private` : jamais relu pour un modèle extérieur."""
-        private = private or conv.privacy_mode == "local"
-        async with session_maker()() as db:
-            doc = await store_generated(db, user.id, conv.id, name, data, source, local_only=private)
-            await db.commit()
-        return {"id": str(doc.id), "name": doc.name, "kind": doc.kind, "size": doc.size, "stored": True}
 
     async def last_image() -> Image | None:
         q = select(Document).where(
@@ -1213,13 +1265,75 @@ async def _objective(db: AsyncSession, conv: Conversation, content: str) -> str:
     rows = await db.execute(
         select(Message).where(Message.conversation_id == conv.id).order_by(Message.created_at.desc()).offset(1).limit(4)
     )
-    previous = [f"{m.role} : {without_home(m.content, m.meta)[:1500]}" for m in reversed(list(rows.scalars()))]
+    earlier = _without_failures(list(rows.scalars())[::-1])
+    previous = [f"{m.role} : {without_home(m.content, m.meta)[:1500]}" for m in earlier]
     parts = [content]
     if conv.context:
         parts.append(f"Contexte de la conversation :\n{conv.context}")
     if previous:
         parts.append("Échanges précédents :\n" + "\n".join(previous))
     return "\n\n".join(parts)
+
+
+# Sujets reconnus à leurs mots, sans modèle. Dans le doute, la conversation continue.
+TOPICS: dict[str, re.Pattern[str]] = {
+    "maison": HOME_HINT, "objet": OBJECT_HINT, "mails": MAIL_HINT, "image": IMAGE_REQUEST,
+    "musique": re.compile(r"\b(musiques?|chansons?|playlists?|amazon music|spotify|[ée]coute[rz]?)\b", re.I),
+    "meteo": re.compile(r"\b(m[ée]t[ée]o|quel temps|pleu(t|voir)|temps (qu'il )?fait)\b", re.I),
+    "fichiers": re.compile(r"\b(fichiers?|dossiers?|t[ée]l[ée]chargements|corbeille|pdf|excel|word)\b", re.I),
+}  # fmt: skip
+OPENING = re.compile(r"\b(ouvre|lance|d[ée]marre)\b", re.I)
+# « Et au salon ? », « mets-la en bleu », « refais-le » : la suite de ce qui précède.
+FOLLOWS = re.compile(
+    r"^\W*(et|mais|ou|donc|alors|sinon|oui|non|ok|merci|plut[ôo]t|finalement|en fait|pourquoi|comment [çc]a)\b|"
+    r"\w-(le|la|les|lui|en|y)\b|\b([çc]a|cela|celui|celles?|ceux|pareil|aussi|encore|m[êe]mes?|l'autre|la suite|"
+    r"tout [àa] l'heure|refais|recommence|continue|corrige|pr[ée]c[ée]dente?|derni[èe]re?)\b",
+    re.I,
+)
+
+
+def _topics(text: str) -> set[str]:
+    found = {name for name, hint in TOPICS.items() if hint.search(text)}
+    if "objet" in found:
+        found.discard("image")
+    return found or ({"logiciel"} if OPENING.search(text) else set())
+
+
+def subject_changed(prompt: str, before: list[str]) -> bool:
+    """`before` : les dernières questions. Vrai seulement si les deux sujets sont connus et sans rapport."""
+    now, known = _topics(prompt), set().union(*(_topics(x) for x in before)) if before else set()
+    return bool(now and known and not now & known and not FOLLOWS.search(prompt))
+
+
+async def _own_conversation(db: AsyncSession, conv: Conversation, prompt: str) -> Conversation:
+    """Un message sans rapport avec la conversation en ouvre une autre, avec les mêmes réglages."""
+    q = select(Message.content).where(Message.conversation_id == conv.id, Message.role == "user")
+    before = list((await db.execute(q.order_by(Message.created_at.desc()).limit(2))).scalars())
+    if conv.operating_mode != "auto" or not subject_changed(prompt, before):
+        return conv
+    fresh = Conversation(
+        id=uuid.uuid4(), user_id=conv.user_id, project_id=conv.project_id, privacy_mode=conv.privacy_mode,
+        operating_mode=conv.operating_mode, strategy=conv.strategy, forced_model=conv.forced_model, context=conv.context,
+        title="Nouvelle conversation",
+    )  # fmt: skip
+    db.add(fresh)
+    await db.flush()
+    return fresh
+
+
+FAILED = re.compile(r"\bEn réalité, (?:rien n'a été fait|je n'ai rien fait)")
+
+
+def _without_failures(rows: list[Message]) -> list[Message]:
+    """Échanges, du plus ancien au plus récent, sans ceux où rien n'a été fait : le modèle recopie ses réponses ratées."""
+    kept: list[Message] = []
+    for m in rows:
+        if m.role == "assistant" and FAILED.search(m.content):
+            if kept and kept[-1].role == "user":
+                kept.pop()
+            continue
+        kept.append(m)
+    return kept
 
 
 async def _load_image(doc: Document) -> Image:
@@ -1235,7 +1349,7 @@ async def _context(
     rows = list((await db.execute(q.order_by(Message.created_at.desc()).limit(HISTORY_MESSAGES))).scalars())
     history = [
         ChatMessage("user" if m.role == "user" else "assistant", without_home(m.content, m.meta))
-        for m in reversed(rows)
+        for m in _without_failures(rows[::-1])
         if m.role == "user" or m.status != "error"
     ]
     pictures = [await _load_image(d) for d in docs if d.kind == "image"]
@@ -1337,7 +1451,7 @@ async def summarize(conversation_id: uuid.UUID) -> bool:
     if not rows:
         return False
     names = {"user": "Utilisateur", "assistant": "Aira"}
-    lines = [f"{names.get(m.role, m.role)} : {without_home(m.content, m.meta)}" for m in rows]
+    lines = [f"{names.get(m.role, m.role)} : {without_home(m.content, m.meta)}" for m in _without_failures(rows)]
     transcript = "\n\n".join(lines)[-SUMMARY_PART * SUMMARY_PARTS :]
     async with session_maker()() as db:
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)

@@ -1,5 +1,15 @@
 # Versions
 
+## 2.0.0-beta.5
+
+- Une réponse courte à une question d'Aira (« la chambre », « uniquement Home Cinéma », « 40 % ») complète la demande en cours.
+- Une caméra qui a plusieurs flux n'est plus proposée plusieurs fois. Aira sait régler le mode confidentiel des caméras Tapo, et demande ton accord avant de l'enlever.
+- « Allume la prise » ne vise plus les réglages de la prise, comme sa LED ou son arrêt automatique.
+- Les réponses où rien n'a été fait ne sont plus relues par le modèle, qui les recopiait.
+- Avec le compagnon 0.9.2, un message sans rapport avec le sujet en cours ouvre une nouvelle conversation. Un bouton ramène à la précédente.
+- Une construction 3D annoncée mais jamais lancée est réessayée, puis avouée.
+- « Dessine un cube en 3D » construit l'objet dans Blender au lieu de chercher à créer une image.
+
 ## 2.0.0-beta.4
 
 - Avec le compagnon 0.9.2, Aira lance un artiste, un titre ou un album dans Amazon Music, met en pause et change de morceau.

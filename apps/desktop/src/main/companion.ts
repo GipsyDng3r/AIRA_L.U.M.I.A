@@ -46,7 +46,7 @@ let last: { text: string; accepted: boolean; attachments: Attachment[] } | null 
 let creating: Promise<string> | null = null;
 
 export const state: State = {
-  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, made: [], failure: null,
+  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], previous: null, live: null, searching: null, made: [], failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", ear: { status: "off", progress: 0, message: "", using: "", learning: 0 }, inputs: [],
   folders: [...stored().folders], trusted: [...stored().trusted], journal: [...stored().journal], notes: [...stored().notes], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
@@ -86,7 +86,7 @@ function forget(): void {
   user = null;
   last = null;
   hush();
-  update({ name: "", title: "", messages: [], live: null, failure: null, pending: [], missions: [], approvals: [], view: "chat" });
+  update({ name: "", title: "", messages: [], previous: null, live: null, failure: null, pending: [], missions: [], approvals: [], view: "chat" });
 }
 
 export async function begin(h?: Host): Promise<void> {
@@ -169,12 +169,27 @@ function ensureConversation(): Promise<string> {
   return creating;
 }
 
+/** L'utilisateur est revenu lui-même dans cette conversation. */
+let stay = false;
+
 export function newConversation(): void {
   controller?.abort();
   hush();
   last = null;
   store({ conversation: "" });
-  update({ title: "", messages: [], live: null, failure: null, pending: [], view: "chat" });
+  update({ title: "", messages: [], previous: null, live: null, failure: null, pending: [], view: "chat" });
+}
+
+/** Revient à la conversation quittée. Le message suivant y reste, même si son sujet diffère. */
+export async function previousConversation(): Promise<void> {
+  const { previous } = state;
+  if (!previous || state.live !== null) return;
+  hush();
+  last = null;
+  stay = true;
+  store({ conversation: previous.id });
+  update({ title: previous.title, messages: [], previous: null, failure: null, view: "chat" });
+  await reload();
 }
 
 export async function attach(name: string, data: ArrayBuffer): Promise<void> {
@@ -272,14 +287,22 @@ async function answer(body: Record<string, unknown>): Promise<void> {
     const hands = process.platform === "win32" && state.settings.files;
     const skills = Promise.all((["control", "music"] as const).map(async (name) => (hands && (await hasFeature(name)) ? [name] : [])));
     const fromPc = hasFeature("local");
+    const topics = hasFeature("topics");
     // Le serveur a pu être mis à jour depuis le lancement.
     if (state.settings.files && !state.deviceReady) update({ deviceReady: await hasFeature("device") });
     if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name), ...((await skills).flat().length && { features: (await skills).flat() }) } };
     if (await fromPc) body = { ...body, from_pc: true };
+    if (!stay && (await topics)) body = { ...body, follow_topic: true };
+    stay = false;
     let finished = false;
     for await (const { event, data } of api.stream(`/conversations/${id}/messages`, body, mine.signal)) {
       if (event === "message") {
         if (last) last.accepted = true;
+        const { conversation_id: now, title } = data as { conversation_id?: string; title?: string | null };
+        if (now && now !== id && stored().conversation === id) {
+          store({ conversation: now });
+          update({ previous: { id, title: state.title }, title: title ?? "", messages: state.messages.slice(-1) });
+        }
       } else if (event === "delta") {
         if (!text || state.searching !== null) {
           host.avatar({ type: "mood", mood: "calme" });

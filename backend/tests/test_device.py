@@ -281,6 +281,22 @@ async def test_only_a_recent_companion_lends_its_hands(registry, alice, upstream
     assert "prendre la main" in upstream.chats[-1][1]["messages"][0]["content"]
 
 
+async def test_a_3d_drawing_is_an_object_not_an_image(registry, alice, upstream):
+    c = await alice.conversation()
+    await alice.say(c["id"], "dessine un cube en 3d", **READY)
+    assert "pc_3d_create" in names(upstream.chats[-1][1]) and "image_create" not in names(upstream.chats[-1][1])
+
+
+async def test_an_object_announced_but_not_built_is_admitted(registry, alice, upstream):
+    c = await alice.conversation()
+    said = ["Je vais essayer de créer un petit Sonic.", "Je vais construire un petit Sonic stylisé."]
+    upstream.queue(*(Reply(x) for x in said))
+    events = await alice.say(c["id"], "génère un modèle 3D de Sonic", **READY)
+    assert "Appelle pc_3d_create maintenant" in str(upstream.chats[-1][1]["messages"][-1])
+    text = "".join(d["text"] for e, d in events if e == "delta")
+    assert text.count("je n'ai rien fait") == 1 and "avec OpenRouter" in text
+
+
 async def test_music_is_offered_when_the_companion_can_play_it(registry, alice, upstream):
     assert "music" in (await alice.get("/health")).json()["features"]
     c = await alice.conversation()
