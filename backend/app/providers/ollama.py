@@ -29,8 +29,11 @@ KEEP_ALIVE_SECONDS = 600
 # Caractères par token, relevés sur les vraies réponses : une estimation trop haute agrandirait le contexte, et le modèle
 # serait rechargé en débordant de la carte graphique.
 _density: dict[str, float] = {}
+DENSITY = 3.4  # avant la première mesure : 3,5 à 3,7 relevés avec Qwen3.5 en français
 SHORT_REPLY, SHORT_ROOM = 1500, 700
-LONG_ROOM = 4096
+# Un objet 3D tient en un millier de tokens. En réserver 4 096 doublait le contexte : le modèle débordait de la carte, et
+# la question du 31 décembre 2026 a attendu 51 secondes.
+LONG_ROOM = 2000
 SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5 9B
 
 # Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
@@ -139,6 +142,11 @@ class OllamaProvider(Provider):
         body = {"model": model, "messages": [], "stream": False, "keep_alive": KEEP_ALIVE_SECONDS}
         await self._post("/api/chat", body | {"options": {"num_ctx": size}})
 
+    def fits(self, req: ChatRequest) -> bool:
+        """Vrai si la demande tient dans le contexte de départ, et ne fera donc pas recharger le modèle."""
+        room = SHORT_ROOM if req.max_tokens <= SHORT_REPLY else LONG_ROOM if req.max_tokens <= 8192 else 8192
+        return _sent(req) / _density.get(req.model, DENSITY) + min(req.max_tokens, room) <= SMALLEST_CONTEXT
+
     def payload(self, req: ChatRequest, running: int = 0) -> dict[str, Any]:
         messages = []
         for m in req.messages:
@@ -153,7 +161,7 @@ class OllamaProvider(Provider):
                 item["tool_name"] = m.tool_name
             messages.append(item)
         sent = _sent(req)
-        read = int(sent / _density.get(req.model, 3.0))
+        read = int(sent / _density.get(req.model, DENSITY))
         # Une réponse courte se contente de la place qui reste : agrandir le contexte ferait tout recharger.
         # Au-delà, le modèle déborde de la carte graphique : il est rechargé, puis écrit deux fois moins vite.
         longest = SHORT_ROOM if req.max_tokens <= SHORT_REPLY else LONG_ROOM if req.max_tokens <= 8192 else 8192

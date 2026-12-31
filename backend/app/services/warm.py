@@ -25,7 +25,7 @@ HOT = "aira:pc:hot"  # le modèle est chargé et connaît déjà les consignes :
 HOT_SECONDS = KEEP_ALIVE_SECONDS - 30
 SETTLED = 120  # secondes sans question depuis l'autre appareil avant de lui reprendre la place
 KEPT_SECONDS = 7 * 86400
-READ_SECONDS = 60
+READ_SECONDS = 45
 # Le modèle du PC ne sait revenir en arrière qu'à 1 000 tokens de la fin, environ. Si ce qui change à chaque question est
 # plus long, il doit avoir lu les consignes communes à part, sinon la question suivante lui fait tout relire.
 LONG_REST = 3000  # caractères

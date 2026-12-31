@@ -197,7 +197,7 @@ def test_context_is_kept_while_the_model_is_loaded():
     tool = ToolDefinition("t", "d" * 7600, {})
     assert body(11_400, "none", [tool])["options"]["num_ctx"] == 8192
     assert body(11_400, "none", [tool])["think"] is False
-    assert body(30_000)["options"]["num_ctx"] == 16384
+    assert body(34_000)["options"]["num_ctx"] == 16384
     assert body(100)["options"]["num_ctx"] == 16384
 
 
@@ -277,11 +277,11 @@ def test_the_context_follows_the_real_token_count():
     from app.providers.base import ChatMessage, ChatRequest
 
     pc = ollama.OllamaProvider("http://127.0.0.1:11434", None, None)  # type: ignore[arg-type]
-    ask = ChatRequest("mesure:9b", [ChatMessage("user", "a" * 23_800)], [], 700)
+    ask = ChatRequest("mesure:9b", [ChatMessage("user", "a" * 27_000)], [], 700)
     try:
         assert pc.payload(ask)["options"]["num_ctx"] == 16384
         ollama._loaded.pop("mesure:9b")
-        pc._learn(ask, {"options": {"num_ctx": 16384}}, {"prompt_eval_count": 6800})
+        pc._learn(ask, {"options": {"num_ctx": 16384}}, {"prompt_eval_count": 7100})
         assert pc.payload(ask)["options"]["num_ctx"] == 8192
     finally:
         ollama._loaded.pop("mesure:9b", None)

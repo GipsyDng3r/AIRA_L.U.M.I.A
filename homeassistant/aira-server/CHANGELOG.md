@@ -1,5 +1,9 @@
 # Versions
 
+## 2.0.0-beta.17
+
+- Créer un objet 3D ou poser une longue question n'agrandit plus la mémoire du modèle du PC au point de déborder de la carte graphique : une réponse avait attendu 51 secondes.
+
 ## 2.0.0-beta.16
 
 - Une question sur l'impression 3D reçoit une réponse, et rien d'autre : Aira n'efface plus un bon conseil et n'ouvre plus la fenêtre de choix d'une pièce sans que tu l'aies demandé.

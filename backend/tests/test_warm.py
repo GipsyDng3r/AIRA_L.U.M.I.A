@@ -65,7 +65,8 @@ async def test_only_the_administrator_warms(pc, alice, bob):  # noqa: F811
 
 
 @pytest.mark.parametrize(("chars", "limit", "context", "room"), [
-    (3_000, 1500, 8192, 1500), (21_000, 1500, 8192, 1192), (24_000, 1500, 16384, 1500), (18_000, 4500, 16384, 4500),
+    (3_000, 1500, 8192, 1500), (23_800, 1500, 8192, 1192), (27_200, 1500, 16384, 1500),
+    (20_400, 4500, 8192, 2192), (23_800, 4500, 16384, 4500),
 ])  # fmt: skip
 def test_a_short_reply_never_grows_the_context(chars, limit, context, room, monkeypatch):
     monkeypatch.setattr(ollama, "_loaded", {})

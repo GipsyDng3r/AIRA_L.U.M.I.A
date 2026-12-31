@@ -619,7 +619,7 @@ async def run(
         text, usage, done = "", None, None
         error: ProviderError | None = None
         started, first_token, heard, first_text = time.monotonic(), None, False, None
-        settled = False
+        settled = unread = False
         try:
             if provider is None:
                 raise ProviderError(model.provider, "auth")
@@ -635,16 +635,18 @@ async def run(
                 if ctx.short and messages[0].role == "system":
                     outgoing = [replace(messages[0], content=ctx.short), *messages[1:]]
                     if ctx.prefix and not attempt:
-                        new = await warm.remember(ctx.user_id, model.model_id, ctx.prefix, usable, warm.place(ctx.on_pc))
-                        rest = len(ctx.short) - len(ctx.prefix) + sum(len(m.content) for m in messages[1:])
-                        if new and rest > warm.LONG_REST:
-                            await warm.read(provider, model.model_id, ctx.prefix, usable)
-                            started = time.monotonic()
+                        unread = await warm.remember(
+                            ctx.user_id, model.model_id, ctx.prefix, usable, warm.place(ctx.on_pc)
+                        )
             if ctx.guarded and ctx.memories and not model.is_local and not ctx.agreed:
                 # Les souvenirs restent à la maison tant que leur envoi n'est pas accepté.
                 outgoing = [replace(m, content=m.content.replace(ctx.memories, "")) if m.role == "system" else m
                             for m in messages]  # fmt: skip
             request = ChatRequest(model.model_id, outgoing, usable, allowed, json_mode, policy.no_retention, effort)
+            rest = len(ctx.short) - len(ctx.prefix) + sum(len(m.content) for m in messages[1:])
+            if unread and rest > warm.LONG_REST and isinstance(provider, ollama.OllamaProvider) and provider.fits(request):
+                await warm.read(provider, model.model_id, ctx.prefix, usable)
+                started = time.monotonic()
             patience = _patience(ctx, model, analysis, attempt, max_tokens, effort is not None)
             async with aclosing(provider.stream_chat(request)) as stream:  # type: ignore[type-var]
                 while True:
