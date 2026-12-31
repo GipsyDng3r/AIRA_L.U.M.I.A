@@ -479,11 +479,12 @@ def _slides(markdown: str) -> Iterator[tuple[Block | None, list[Block]]]:
 
 
 def _pptx(markdown: str) -> bytes:
-    from pptx import Presentation
     from pptx.dml.color import RGBColor
     from pptx.enum.shapes import MSO_SHAPE
     from pptx.enum.text import MSO_ANCHOR
     from pptx.util import Cm, Pt
+
+    from app.documents.slides import Presentation  # avant tout autre import de pptx
 
     deck: Any = Presentation()
     deck.slide_width, deck.slide_height = Cm(33.867), Cm(19.05)

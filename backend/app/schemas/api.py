@@ -10,7 +10,9 @@ Privacy = Literal["memory", "local"]
 AnyPrivacy = Literal["memory", "incognito", "local"]
 Mode = Literal["chat", "auto", "agent", "mission"]
 StrategyName = Literal["economy", "balanced", "quality"]
-Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences", "logiciels"]
+Category = Literal[
+    "personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences", "logiciels", "competences"
+]
 Sensitivity = Literal["normal", "sensitive"]
 Usd = Annotated[Decimal, Field(ge=0, le=100000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]

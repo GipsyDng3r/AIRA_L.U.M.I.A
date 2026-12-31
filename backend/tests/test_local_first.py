@@ -182,8 +182,8 @@ async def test_a_failure_offers_a_named_service_and_waits(pc, alice, upstream):
     assert routing(await alice.say(c["id"], "oui", device=DEVICE))["provider"] == "onemin"
     sent = upstream.chats[-1][1]["messages"]
     assert sent[-1]["content"] == SONIC and "petit Sonic" not in str(sent)
-    # Un second « oui » ne renvoie rien en ligne, et la suite garde la vraie question.
-    assert routing(await alice.say(c["id"], "oui", device=DEVICE))["is_local"]
+    # La suite revient sur le PC et garde la vraie question. Le « oui » suivant porte sur la leçon (test_learn.py).
+    assert routing(await alice.say(c["id"], "non merci", device=DEVICE))["is_local"]
     assert SONIC in str(upstream.chats[-1][1]["messages"])
 
 

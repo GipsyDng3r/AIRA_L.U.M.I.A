@@ -6,6 +6,7 @@ Le modèle installé sur le PC répond à tout tant qu'il est joignable. La mém
 | --- | --- |
 | Question depuis le PC | Le modèle du PC. En ligne sur demande (« avec OpenRouter », « réponds en ligne », ou un modèle choisi à la main) |
 | Le modèle du PC n'y arrive pas (action annoncée mais pas faite, erreur répétée, objet 3D raté) | Aira propose un service en ligne, en le nommant. Il ne sert que si tu réponds « oui » |
+| Aira s'est trompée, ou tu lui demandes d'apprendre | Elle propose d'écrire une compétence avec 1minAI, ou sur le PC si tu réponds « oui, sur mon PC ». Sans « oui », rien ne part et rien n'est retenu |
 | Question depuis Android, PC joignable | Le modèle du PC |
 | Question depuis Android, PC éteint | 1minAI, puis OpenRouter |
 | Document, image ou données du PC, PC éteint | Aira demande avant d'envoyer, en nommant le service |

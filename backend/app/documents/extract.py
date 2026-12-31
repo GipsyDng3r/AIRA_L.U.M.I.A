@@ -102,7 +102,7 @@ def _docx(data: bytes) -> list[Section]:
 
 
 def _pptx(data: bytes) -> list[Section]:
-    from pptx import Presentation
+    from app.documents.slides import Presentation
 
     _check_zip(data)
     out = []

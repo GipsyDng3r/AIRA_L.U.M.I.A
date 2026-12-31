@@ -24,6 +24,7 @@ class Category(StrEnum):
     AGENT = "agentique"
     PREFERENCE = "preferences"
     SOFTWARE = "logiciels"
+    SKILL = "competences"  # apprises par Aira, voir app/services/learn.py
 
 
 async def index_memory(db: AsyncSession, m: Memory) -> None:
@@ -99,6 +100,7 @@ async def search_memories(
     privacy: str = "local",
     include_sensitive: bool = True,
     project_id: uuid.UUID | None = None,
+    skills: bool = True,
 ) -> list[Memory]:
     """`privacy` est le mode de la conversation destinataire ; il décide de ce qui peut sortir."""
     filters = [Memory.status == "active"]
@@ -107,6 +109,8 @@ async def search_memories(
         filters.append(Memory.local_only.is_(False))
         if not include_sensitive:
             filters.append(Memory.sensitivity == "normal")
+    if not skills:
+        filters.append(Memory.category != Category.SKILL.value)
     if project_id:
         filters.append((Memory.project_id.is_(None)) | (Memory.project_id == project_id))
     hits = await hybrid_search(
@@ -123,7 +127,7 @@ async def context_memories(
         return []
     sensitive = bool(user.settings.get("share_sensitive_memories", False))
     found = await search_memories(
-        db, user.id, prompt, limit=6, privacy=privacy, include_sensitive=sensitive, project_id=project_id
+        db, user.id, prompt, limit=6, privacy=privacy, include_sensitive=sensitive, project_id=project_id, skills=False
     )
     # Les préférences s'appliquent même sans mot commun avec la demande.
     q = select(Memory).where(
@@ -203,7 +207,7 @@ async def extract_memories(db: AsyncSession, conversation_id: uuid.UUID, consent
             continue
         await create_memory(
             db, conv.user_id, content=content,
-            category=category if category in set(Category) else Category.CONVERSATION.value,
+            category=category if category in set(Category) - {Category.SKILL} else Category.CONVERSATION.value,
             source=f"conversation:{conv.id}", sensitivity="sensitive" if item.get("sensible") else "normal",
             status="active" if consent == "auto" else "proposed",
             local_only=conv.privacy_mode == "local", project_id=conv.project_id,

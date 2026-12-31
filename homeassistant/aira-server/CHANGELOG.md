@@ -1,5 +1,12 @@
 # Versions
 
+## 2.0.0-beta.13
+
+- Aira apprend de ses erreurs. Quand tu lui dis que sa réponse ne va pas, quand un service en ligne réussit là où le PC a échoué, ou quand tu lui demandes d'apprendre, elle propose d'écrire une compétence. Rien n'est envoyé ni enregistré sans ton « oui ».
+- 1minAI rédige la compétence. « Oui, sur mon PC » la fait rédiger par le modèle du PC, sans rien envoyer.
+- Aira te montre ce qu'elle a retenu et s'en ressert quand la situation revient. « Oublie ça » l'annule, et tout se corrige dans « Mémoire », catégorie « Compétences d'Aira ».
+- Sécurité : Pillow, une bibliothèque d'images dont Aira ne se servait pas et qui a une faille sans correctif, n'est plus installée.
+
 ## 2.0.0-beta.12
 
 - Impression 3D : Aira ne confond plus régler une pièce et construire un objet. Elle ne réclame plus le chemin d'un fichier déjà ouvert, ne conseille plus de couches impossibles, et prépare vraiment OrcaSlicer quand tu le demandes, après ton accord sur le PC.

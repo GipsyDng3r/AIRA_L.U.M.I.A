@@ -6,6 +6,8 @@ Souvenirs, conversations, documents, fichiers créés, missions et réglages son
 
 Le compagnon Windows garde sur le PC ses réglages, les dossiers autorisés et le journal de ses actions. Ce qu'Aira apprend sur les logiciels rejoint les souvenirs du serveur, catégorie « Logiciels du PC », à partir de la version 0.7.0 du compagnon.
 
+Les compétences qu'Aira apprend de ses erreurs sont des souvenirs, catégorie « Compétences d'Aira ». Avec ton accord, les derniers messages de la conversation partent au service qu'elle nomme pour rédiger la consigne. Les chemins de fichiers et les adresses mail en sont retirés avant l'enregistrement, mais pas avant l'envoi. Une conversation qui contient des mails ne donne jamais de compétence, et une conversation « 100 % local » la fait rédiger sur le PC.
+
 ## Ce qui sort
 
 - **Questions** : le fournisseur choisi reçoit la question, les messages précédents utiles, des extraits de documents et quelques souvenirs. Les souvenirs « 100 % local » n'y vont jamais, les sensibles seulement si tu l'autorises.
