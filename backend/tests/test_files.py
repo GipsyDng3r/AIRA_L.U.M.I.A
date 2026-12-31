@@ -1,6 +1,7 @@
 """Fichiers créés par Aira : fabrication, envoi dans la conversation, téléchargement et effacement."""
 
 import base64
+import importlib.util
 import io
 import json
 import zipfile
@@ -8,14 +9,14 @@ import zipfile
 import pytest
 from docx import Document as Word
 from openpyxl import load_workbook
-from pptx import Presentation
 
 from app.documents.extract import extract
 from app.documents.render import RenderError, clean_name, render
+from app.documents.slides import Presentation
 from app.services.chat import MAX_ROUNDS
 from tests.conftest import event
 from tests.test_chat_privacy import SECRET, everything_stored
-from tests.upstream import Reply
+from tests.upstream import PNG, Reply
 
 MARKDOWN = """# Rapport d'été
 
@@ -54,6 +55,22 @@ def test_word_and_slides_keep_their_structure():
     assert [p.style.name for p in word.paragraphs if p.style.name.startswith("Heading")] == ["Heading 1", "Heading 2"]
     slides = Presentation(io.BytesIO(render("r.pptx", MARKDOWN))).slides
     assert [s.shapes.title.text_frame.text for s in slides] == ["Rapport d'été", "Rapport d'été (suite)", "Suite"]
+
+
+def test_slides_and_pdf_work_without_pillow():
+    """Pillow n'est pas installé : une présentation illustrée doit rester lisible."""
+    from pptx.opc.constants import RELATIONSHIP_TYPE
+    from pptx.opc.packuri import PackURI
+    from pptx.parts.image import ImagePart
+
+    assert importlib.util.find_spec("PIL") is None
+    deck = Presentation(io.BytesIO(render("r.pptx", MARKDOWN)))
+    slide = deck.slides[0]
+    picture = ImagePart(PackURI("/ppt/media/image1.png"), "image/png", slide.part.package, PNG)
+    slide.shapes._spTree.add_pic(99, "photo", "", slide.part.relate_to(picture, RELATIONSHIP_TYPE.IMAGE), 0, 0, 9, 9)
+    deck.save(out := io.BytesIO())
+    assert "image1.png" in str(zipfile.ZipFile(out).namelist())
+    assert "Rapport d'été" in text_of("r.pptx", out.getvalue())
 
 
 def test_spreadsheet_types_formulas_and_sheets():
