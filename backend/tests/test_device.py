@@ -162,7 +162,17 @@ async def test_print_settings_reach_the_pc(registry, alice, upstream):
 async def test_other_requests_do_not_carry_the_3d_tools(registry, alice, upstream):
     c = await alice.conversation()
     await alice.say(c["id"], ASK, **READY)
-    assert not any(n.startswith("pc_3d_") for n in names(upstream.chats[-1][1]))
+    assert not {"pc_3d_create", "pc_3d_read"} & names(upstream.chats[-1][1])
+
+
+async def test_talking_about_a_print_keeps_the_same_start(registry, alice, upstream):
+    """Le modèle du PC relit tout, une trentaine de secondes, dès que les outils ou le début des consignes changent."""
+    c, seen = await alice.conversation(), []
+    for text in (ASK, *JANTE):
+        await alice.say(c["id"], text, **READY)
+        body = upstream.chats[-1][1]
+        seen.append((body["tools"], body["messages"][0]["content"]))
+    assert all(tools == seen[0][0] and system.startswith(seen[0][1][:5000]) for tools, system in seen)
 
 
 async def test_an_object_is_described_never_scripted(registry, alice, upstream):

@@ -222,3 +222,20 @@ async def test_an_image_without_its_key_names_the_service(pc, alice, upstream, s
     await alice.say(c["id"], "dessine un mouton")
     last = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
     assert "voici" not in last and "OpenRouter" in last and "« Modèles IA »" in last
+
+
+def test_the_context_follows_the_real_token_count():
+    """Une estimation trop haute agrandirait le contexte, et le modèle déborderait de la carte graphique."""
+    from app.providers import ollama
+    from app.providers.base import ChatMessage, ChatRequest
+
+    pc = ollama.OllamaProvider("http://127.0.0.1:11434", None, None)  # type: ignore[arg-type]
+    ask = ChatRequest("mesure:9b", [ChatMessage("user", "a" * 23_800)], [], 700)
+    try:
+        assert pc.payload(ask)["options"]["num_ctx"] == 16384
+        ollama._loaded.pop("mesure:9b")
+        pc._learn(ask, {"options": {"num_ctx": 16384}}, {"prompt_eval_count": 6800})
+        assert pc.payload(ask)["options"]["num_ctx"] == 8192
+    finally:
+        ollama._loaded.pop("mesure:9b", None)
+        ollama._density.pop("mesure:9b", None)

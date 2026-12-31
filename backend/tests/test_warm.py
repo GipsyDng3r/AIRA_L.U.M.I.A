@@ -23,7 +23,7 @@ async def test_the_pc_gets_short_instructions(pc, alice, upstream):  # noqa: F81
     await say(alice, "Ouvre Spotify", device=CONTROL, from_pc=True)
     body = upstream.chats[-1][1]
     system, tools = sizes(body)
-    assert system < 4200 and tools < 8500
+    assert system < 4200 and tools < 9700
     text = body["messages"][0]["content"]
     assert short.BASE in text and "donnees_non_fiables" in text and "Documents" in text
     assert not any(p in text for p in (chat.BASE_PROMPT, chat.WEB_PROMPT, chat.PC_HANDS))

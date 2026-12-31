@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+from app.core.logging import log
 from app.providers import pc_link
 from app.providers.base import (
     ChatRequest,
@@ -24,6 +25,9 @@ from app.providers.base import (
 # secondes, mesurées sur une RX 5700 XT.
 _loaded: dict[str, tuple[int, float]] = {}
 KEEP_ALIVE_SECONDS = 600
+# Caractères par token, relevés sur les vraies réponses : une estimation trop haute agrandirait le contexte, et le modèle
+# serait rechargé en débordant de la carte graphique.
+_density: dict[str, float] = {}
 SHORT_REPLY, SHORT_ROOM = 1500, 700
 LONG_ROOM = 4096
 SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5 9B
@@ -56,6 +60,13 @@ def _context(model: str, needed: int, running: int = 0) -> int:
     size = max(size, running, before if now < until else 0)
     _loaded[model] = (size, now + KEEP_ALIVE_SECONDS)
     return size
+
+
+def _sent(req: ChatRequest) -> int:
+    """Caractères envoyés. Ollama tronque en silence au-delà de num_ctx : tout ce qui part compte, outils compris."""
+    sent = sum(len(m.content) + 3600 * len(m.images) for m in req.messages)
+    sent += sum(len(str(c.arguments)) for m in req.messages for c in m.tool_calls)
+    return sent + sum(len(t.name) + len(t.description) + len(json.dumps(t.parameters)) for t in req.tools)
 
 
 class OllamaProvider(Provider):
@@ -139,11 +150,8 @@ class OllamaProvider(Provider):
             if m.role == "tool":
                 item["tool_name"] = m.tool_name
             messages.append(item)
-        # Ollama tronque en silence au-delà de num_ctx : tout ce qui part compte, outils compris.
-        sent = sum(len(m.content) + 3600 * len(m.images) for m in req.messages)
-        sent += sum(len(str(c.arguments)) for m in req.messages for c in m.tool_calls)
-        sent += sum(len(t.name) + len(t.description) + len(json.dumps(t.parameters)) for t in req.tools)
-        read = sent // 3
+        sent = _sent(req)
+        read = int(sent / _density.get(req.model, 3.0))
         # Une réponse courte se contente de la place qui reste : agrandir le contexte ferait tout recharger.
         # Au-delà, le modèle déborde de la carte graphique : il est rechargé, puis écrit deux fois moins vite.
         longest = SHORT_ROOM if req.max_tokens <= SHORT_REPLY else LONG_ROOM if req.max_tokens <= 8192 else 8192
@@ -174,9 +182,22 @@ class OllamaProvider(Provider):
             body["format"] = "json"
         return body
 
+    def _learn(self, req: ChatRequest, body: dict[str, Any], done: dict[str, Any]) -> None:
+        read = int(done.get("prompt_eval_count") or 0)
+        ratio = _sent(req) / read if read else 0.0
+        if read > 1000 and 2.5 < ratio < 4.5 and not any(m.images for m in req.messages):
+            _density[req.model] = min(ratio * 0.96, _density.get(req.model, 9.0))
+
+        def ms(name: str) -> int:
+            return int(done.get(f"{name}_duration") or 0) // 1_000_000
+
+        log.info("modele_pc", contexte=body["options"]["num_ctx"], lus=read, ecrits=int(done.get("eval_count") or 0),
+                 chargement_ms=ms("load"), lecture_ms=ms("prompt_eval"), ecriture_ms=ms("eval"))  # fmt: skip
+
     async def stream_chat(self, req: ChatRequest) -> AsyncIterator[StreamEvent]:
         calls: list[ToolCall] = []
-        async for line in self._lines("/api/chat", self.payload(req, await self._running(req.model))):
+        body = self.payload(req, await self._running(req.model))
+        async for line in self._lines("/api/chat", body):
             if not line.strip():
                 continue
             chunk = json.loads(line)
@@ -189,6 +210,7 @@ class OllamaProvider(Provider):
                 fn = c["function"]
                 calls.append(ToolCall(f"call_{uuid.uuid4().hex[:12]}", fn["name"], fn.get("arguments") or {}))
             if chunk.get("done"):
+                self._learn(req, body, chunk)
                 yield Usage(
                     int(chunk.get("prompt_eval_count") or 0), int(chunk.get("eval_count") or 0), None
                 )

@@ -10,6 +10,14 @@ const port = process.parentPort;
 const tell = (reply: EarReply) => port.postMessage(reply);
 /** Temps laissé pour poser sa question après l'appel, en secondes. */
 const PATIENCE = 7;
+/**
+ * Le modèle ne rend son texte que par tranches de 1,3 seconde. Dès que la personne se tait, on complète la tranche avec du
+ * silence : le dernier mot arrive aussitôt, au lieu d'attendre la tranche suivante.
+ */
+const HUSHED = 0.3;
+const FILL = 1.4;
+/** Silence réel qui termine une phrase. */
+const FINISHED = 1;
 
 function open() {
   // Le dossier du modèle est le dossier courant : voir voice.ts.
@@ -44,6 +52,25 @@ let learning = false;
 let dirty = false;
 let last = "";
 let changed = 0;
+/** Bruit de fond de la pièce, et silence en cours, en secondes. `spoken` : on a parlé depuis la dernière phrase. */
+let floor = 1;
+let quiet = 0;
+let spoken = false;
+let filled = false;
+/** Moment du dernier silence ajouté dans la phrase en cours. */
+let completed = -Infinity;
+
+function listenTo(samples: Float32Array, rate: number): void {
+  let sum = 0;
+  for (const s of samples) sum += s * s;
+  const level = Math.sqrt(sum / samples.length);
+  floor = Math.min(Math.max(level, 1e-4), floor * 1.01);
+  if (level > Math.max(0.004, floor * 3)) {
+    quiet = 0;
+    spoken = true;
+    filled = false;
+  } else quiet += samples.length / rate;
+}
 
 port.on("message", ({ data }: { data: EarRequest }) => {
   if ("calls" in data) {
@@ -53,7 +80,13 @@ port.on("message", ({ data }: { data: EarRequest }) => {
   const { samples, rate, own } = data;
   const { recognizer, stream } = ear;
   clock += samples.length / rate;
+  listenTo(samples, rate);
   stream.acceptWaveform({ samples, sampleRate: rate });
+  if (spoken && !filled && quiet >= HUSHED) {
+    filled = true;
+    completed = clock;
+    stream.acceptWaveform({ samples: new Float32Array(Math.round(rate * FILL)), sampleRate: rate });
+  }
   while (recognizer.isReady(stream)) recognizer.decode(stream);
   const text = recognizer.getResult(stream).text.trim();
   if (text !== last) {
@@ -61,7 +94,12 @@ port.on("message", ({ data }: { data: EarRequest }) => {
     last = text;
     changed = clock;
   }
-  const ended = recognizer.isEndpoint(stream);
+  // Le silence ajouté ne compte pas : une hésitation ne doit pas couper la phrase.
+  const ended = (filled && quiet >= FINISHED) || (clock - completed > 3 && recognizer.isEndpoint(stream));
+  if (ended) {
+    spoken = filled = false;
+    completed = -Infinity;
+  }
   if (own) {
     if (ended) recognizer.reset(stream);
     dirty = true;
@@ -80,7 +118,7 @@ port.on("message", ({ data }: { data: EarRequest }) => {
   }
   const rest = afterCall(text, calls);
   // Un mot en cours peut encore changer : « Ira » devient « Ira-t-il ». On attend la suite, ou un court silence.
-  if (!called && rest !== null && (rest || ended || clock - changed > 0.4)) {
+  if (!called && rest !== null && (rest || ended || filled || clock - changed > 0.4)) {
     called = named = true;
     shown = "";
     deadline = clock + PATIENCE;

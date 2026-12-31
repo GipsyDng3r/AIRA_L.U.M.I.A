@@ -653,15 +653,15 @@ PC_TOOLS: dict[str, ToolSpec] = {
         ),
         pc_tool(
             "pc_3d_print", "PC : préparation d'une impression 3D",
-            "Règle une pièce dans OrcaSlicer, avec les profils de l'utilisateur et les réglages donnés ici, annonce la "
-            "durée et le filament, puis ouvre OrcaSlicer. Sert aux objets d'Aira et aux pièces de l'utilisateur (STL, 3MF, "
-            "OBJ) : sans name ni path, il choisit lui-même son fichier. L'utilisateur lance lui-même l'impression.",
+            "Règle une pièce dans OrcaSlicer avec les réglages donnés, annonce la durée et le filament, puis ouvre "
+            "OrcaSlicer. Sans name ni path, l'utilisateur choisit son fichier (STL, 3MF, OBJ). Il lance lui-même "
+            "l'impression.",
             schema([], name={"type": "string", "maxLength": 60, "description": "Objet d'Aira, ou pièce déjà préparée"},
                    path={"type": "string", "maxLength": 1000,
-                         "description": "Fichier de l'utilisateur, seulement si pc_list ou pc_search a donné son chemin"},
+                         "description": "Seulement un chemin donné par pc_list ou pc_search"},
                    filament={"type": "string", "maxLength": 120, "description": "Matière ou profil : PLA, PETG, TPU…"},
-                   quality={"type": "string", "maxLength": 120, "description": "Profil de qualité, s'il est précisé"},
-                   printer={"type": "string", "maxLength": 120, "description": "Profil d'imprimante, si plusieurs"},
+                   quality={"type": "string", "maxLength": 120},
+                   printer={"type": "string", "maxLength": 120},
                    infill={"type": "integer", "minimum": 0, "maximum": 100, "description": "Remplissage, en %"},
                    pattern={"type": "string", "description": "Motif du remplissage",
                             "enum": ["cubic", "adaptivecubic", "gyroid", "grid", "honeycomb", "3dhoneycomb", "triangles",

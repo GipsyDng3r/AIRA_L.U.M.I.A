@@ -786,6 +786,7 @@ async def _converse(
     lookup = bool(online) and any(WEB_HINT.search(x) for x in (recent[-2:] if len(prompt) < 60 else [prompt]))
 
     on_pc: list[str] = []
+    late = ""  # consignes propres à cette demande : après celles que le modèle du PC garde en mémoire
     # « ok fais le réglage » porte sur ce qu'Aira vient de dire : sa dernière réponse compte aussi.
     said = next((m.content for m in reversed(messages) if m.role == "assistant"), "")
     modelling = any(OBJECT_HINT.search(x) for x in [*recent, said])
@@ -809,11 +810,14 @@ async def _converse(
         tool_ctx.known_urls.add("https://a.fr")
         sample |= {"gesture": "click", "action": "now", "url": "https://a.fr", "content": "", "parts": [{"shape": "box"}]}
         for name, tool in PC_TOOLS.items():
-            if name.startswith("pc_3d_") and not modelling or name in PC_WINDOWS and "control" not in device.features:
+            # pc_3d_print est toujours là : parler d'impression ne fait donc pas tout relire au modèle du PC.
+            if name in ("pc_3d_create", "pc_3d_read") and not modelling:
+                continue
+            if name in PC_WINDOWS and "control" not in device.features:
                 continue
             if name == "pc_music" and "music" not in device.features:
                 continue
-            if preparing and name in ("pc_3d_create", "pc_character"):
+            if preparing and name in ("pc_3d_create", "pc_3d_read", "pc_character"):
                 continue
             if name == "pc_character" and not (modelling and "character" in device.features):
                 continue
@@ -831,11 +835,11 @@ async def _converse(
         messages[0].content += "\n\n" + (full := PC_PROMPT.format(folders=folders, hands=hands))
         shorter.append((full, short.PC.format(folders=folders, hands=brief)))
         if preparing and "pc_3d_print" in on_pc:
-            messages[0].content += "\n\n" + printing.PROMPT
+            late = "\n\n" + printing.PROMPT
             analysis.complexity = max(analysis.complexity, 0.65)
         elif "pc_3d_create" in on_pc:
             sculpting = "pc_character" in on_pc
-            messages[0].content += "\n\n" + (f"{OBJECT_PLAIN} {CHARACTER_PROMPT}" if sculpting else OBJECT_PROMPT)
+            late = "\n\n" + (f"{OBJECT_PLAIN} {CHARACTER_PROMPT}" if sculpting else OBJECT_PROMPT)
             # Se représenter un objet dans l'espace dépasse les plus petits modèles.
             analysis.complexity = max(analysis.complexity, 0.65)
             analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
@@ -914,6 +918,13 @@ async def _converse(
         ctx.short = ctx.prefix + opening[len(fixed) :]
         if tables:  # leur description vient d'un document : elle n'est pas gardée
             ctx.prefix = ""
+        messages[0].content += late
+        ctx.short += late
+    else:
+        messages[0].content += late
+    for name in ("pc_3d_read", "pc_3d_create", "pc_character"):  # en dernier, pour la même raison
+        if name in offered:
+            offered[name] = offered.pop(name)
     where = warm.place(ctx.on_pc)
     greeting = bool(ctx.short and GREETING.fullmatch(prompt)) and not await warm.ready(where)
     if greeting:
