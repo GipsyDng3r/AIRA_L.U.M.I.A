@@ -278,8 +278,9 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   update({ live: "", searching: null, made: [], failure: null });
   let text = "";
   let finished = false;
+  let atHome = false; // le texte qui suit ne doit pas être lu par une voix en ligne
   const read = (final: boolean) => {
-    if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
+    if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence, { conversation: stored().conversation, atHome });
   };
   const device = async (request: { id: string; tool: string; args: Record<string, unknown> }) => {
     const answer = await handle(request.tool, request.args, mine.signal);
@@ -306,7 +307,8 @@ async function answer(body: Record<string, unknown>): Promise<void> {
           store({ conversation: now });
           update({ previous: { id, title: state.title }, title: title ?? "", messages: state.messages.slice(-1) });
         }
-      } else if (event === "delta") {
+      } else if (event === "private") atHome = true;
+      else if (event === "delta") {
         if (!text || state.searching !== null) {
           host.avatar({ type: "mood", mood: "calme" });
           host.avatar({ type: "spin", on: false });
@@ -380,7 +382,7 @@ export function tell(title: string, text: string, ok: boolean): void {
   host.avatar(ok ? { type: "wave" } : { type: "mood", mood: "desolee", ms: 6000 });
   if (state.settings.notifications) host.notify(title, text);
   host.news();
-  if (state.settings.voice) speak(text);
+  if (state.settings.voice) speak(text, { atHome: true });
 }
 
 // --- Tenue ------------------------------------------------------------------
@@ -439,11 +441,12 @@ function announce(news: Mission[]): void {
   host.avatar(sad ? { type: "mood", mood: "desolee", ms: 6000 } : { type: "wave" });
   if (!state.settings.voice) return;
   if (news.length > 1) return speak(`J'ai du nouveau sur ${news.length} missions. Viens voir !`);
+  const atHome = m.privacy_mode === "local";
   const title = m.title.length > 70 ? "" : `, « ${m.title} »`;
-  if (m.status === "completed") speak(`Ta mission${title} est terminée !`);
-  else if (sad) speak(`Mince, ta mission${title} a échoué.`);
-  else if (m.status === "paused") speak(`Ta mission${title} est en pause.`);
-  else speak(`J'ai besoin de ton accord pour continuer ta mission${title}.`);
+  if (m.status === "completed") speak(`Ta mission${title} est terminée !`, { atHome });
+  else if (sad) speak(`Mince, ta mission${title} a échoué.`, { atHome });
+  else if (m.status === "paused") speak(`Ta mission${title} est en pause.`, { atHome });
+  else speak(`J'ai besoin de ton accord pour continuer ta mission${title}.`, { atHome });
 }
 
 export async function decide(id: string, approve: boolean): Promise<void> {

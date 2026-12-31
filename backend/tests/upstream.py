@@ -107,6 +107,7 @@ class Upstream:
         self.mistral_eu: list[dict] = []
         self.bad_key = False
         self.images: deque[httpx.Response] = deque()
+        self.voices: deque[httpx.Response] = deque()
         self.image_price = 0.02
         self.searches: deque = deque()
         self.google = None  # boîte et agenda simulés (tests/test_google.py)
@@ -150,6 +151,9 @@ class Upstream:
         if path == "/api/v1/images":
             data = {"data": [{"b64_json": base64.b64encode(PNG).decode()}], "usage": {"cost": 0.021}}
             return self.images.popleft() if self.images else httpx.Response(200, json=data)
+        if path == "/api/v1/audio/speech":
+            sound = httpx.Response(200, content=b"\x01\x00" * 8, headers={"content-type": "audio/pcm"})
+            return self.voices.popleft() if self.voices else sound
         if host == "api.1min.ai" and path == "/openai/v1/models":
             ids = ("polyvalent", "claude-opus-9-1", "inconnu")
             return httpx.Response(200, json={"data": [{"id": i, "owned_by": "x"} for i in ids]})

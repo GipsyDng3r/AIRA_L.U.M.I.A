@@ -162,6 +162,11 @@ export const api = {
     const r = await authorized(path);
     return { type: r.headers.get("content-type") ?? "", data: Buffer.from(await r.arrayBuffer()) };
   },
+  /** Son brut d'une phrase : un canal, 16 bits. */
+  voice: async (text: string, conversation_id: string | undefined, signal: AbortSignal) => {
+    const r = await authorized("/voice", { ...json("POST", { text, ...(conversation_id && { conversation_id }) }), signal });
+    return { rate: Number(r.headers.get("x-sample-rate")), data: Buffer.from(await r.arrayBuffer()) };
+  },
   upload: async <T>(path: string, name: string, data: ArrayBuffer) =>
     (await (await authorized(path, { method: "POST", body: data, headers: { "X-File-Name": encodeURIComponent(name) } })).json()) as T,
   stream: async function* (path: string, body: unknown, signal: AbortSignal): AsyncGenerator<SseEvent> {

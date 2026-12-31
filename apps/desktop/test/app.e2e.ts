@@ -141,11 +141,15 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
   await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
   const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { rate: number; seconds: number; peak: number }[] }).spoken);
-  await expect.poll(async () => (await spoken()).length, { timeout: 100_000 }).toBeGreaterThanOrEqual(5);
+  await expect.poll(async () => (await spoken()).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
   const all = await spoken();
   expect(all.every((s) => s.peak > 0.05 && s.seconds > 0.3)).toBe(true);
-  // 24 kHz : c'est bien Estelle qui parle, pas la voix de secours.
-  expect(all.every((s) => s.rate === 24_000)).toBe(true);
+  // 44,1 kHz : c'est bien la voix du serveur. Les phrases qui attendent partent ensemble.
+  expect(all.every((s) => s.rate === 44_100)).toBe(true);
+  const asked = () => server.seen.filter((r) => r.path === "/voice").map((r) => JSON.parse(r.body) as { text: string; conversation_id: string });
+  await expect.poll(() => asked().map((a) => a.text).join(" "), { timeout: 20_000 }).toContain("Laquelle te tente ?");
+  expect(asked().length).toBeLessThan(5);
+  expect(asked()[0]).toMatchObject({ text: "Bien sûr !", conversation_id: "c1" });
   await avatar.screenshot({ path: join(shots, "avatar-parle.png"), omitBackground: true });
   // Le bureau entier, tel qu'on le voit : fenêtres transparentes comprises.
   if (process.platform === "win32") {
@@ -155,6 +159,19 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   const sent = server.seen.find((r) => r.path === "/conversations/c1/messages")!;
   expect(JSON.parse(sent.body)).toMatchObject({ content: "Une idée pour ce soir ?", document_ids: ["d1"] });
 }, 180_000);
+
+it("dit que la clé manque, et parle avec Estelle", async () => {
+  server.voice.keyless = true;
+  await avatar.evaluate(() => void ((window as unknown as { spoken: unknown[] }).spoken = []));
+  const before = server.seen.filter((r) => r.path === "/voice").length;
+  await chat.evaluate(() => window.aira.call("tryVoice"));
+  await chat.getByText("Il manque la clé OpenRouter sur le serveur d'Aira.").first().waitFor();
+  const rates = () => avatar.evaluate(() => (window as unknown as { spoken: { rate: number }[] }).spoken.map((s) => s.rate));
+  // L'explication, puis la phrase, sans redemander au serveur.
+  await expect.poll(rates, { timeout: 100_000 }).toEqual([24_000, 24_000]);
+  expect(server.seen.filter((r) => r.path === "/voice").length).toBe(before + 1);
+  server.voice.keyless = false;
+}, 120_000);
 
 it("propose de continuer quand le budget est atteint", async () => {
   server.fail.next = "confirmation_budget";

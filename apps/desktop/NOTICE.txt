@@ -1,5 +1,6 @@
 Compagnon Aira - composants tiers
 
+Voix Sabrina : HeyGen Voice 1 Turbo, service en ligne de HeyGen, utilisé par OpenRouter.
 Voix Estelle : modèle français de Pocket TTS, (c) Kyutai, licence CC BY 4.0, https://huggingface.co/kyutai/pocket-tts
   Programme sous licence MIT, https://github.com/kyutai-labs/pocket-tts
   Enregistrement d'origine : Kyutai, CC0, https://huggingface.co/kyutai/tts-voices
