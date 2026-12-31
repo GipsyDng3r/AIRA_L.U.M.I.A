@@ -37,7 +37,7 @@ export class Reader {
       limit = this.read;
       for (const m of text.slice(0, open).matchAll(END)) {
         const end = m.index + m[0].length;
-        if (end > limit && !/(^|\s)\d+\.$/.test(text.slice(0, end))) limit = end;
+        if (end > limit && !/(^|\s)(\d+|M|Dr|env|p|ex)\.$/.test(text.slice(0, end))) limit = end;
       }
     }
     const ready = speakable(text.slice(this.read, limit));
