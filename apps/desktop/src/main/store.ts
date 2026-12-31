@@ -37,12 +37,12 @@ const file = () => join(app.getPath("userData"), "aira.json");
 let volatileToken: string | null = null;
 
 function read(): Saved {
-  const empty: Saved = { server: "", session: "", conversation: "", others: {}, position: null, dock: null, folders: [], trusted: [], journal: [], notes: [], settings: defaults, voices: 2, missions: null };
+  const empty: Saved = { server: "", session: "", conversation: "", others: {}, position: null, dock: null, folders: [], trusted: [], journal: [], notes: [], settings: defaults, voices: 3, missions: null };
   try {
     const saved = JSON.parse(readFileSync(file(), "utf8")) as Partial<Saved>;
     const settings = clean({ ...defaults, ...saved.settings });
-    if (saved.voices !== 2) settings.speaker = defaults.speaker;
-    return { ...empty, ...saved, voices: 2, settings };
+    if (saved.voices !== 3) settings.speaker = defaults.speaker;
+    return { ...empty, ...saved, voices: 3, settings };
   } catch {
     return empty;
   }

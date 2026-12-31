@@ -171,6 +171,11 @@ class IncognitoIn(In):
     online: OnlineService = ""
 
 
+class VoiceIn(In):
+    text: str = Field(min_length=1, max_length=2000)
+    conversation_id: uuid.UUID | None = None
+
+
 class RouteIn(In):
     prompt: Prompt
     strategy: StrategyName = "balanced"

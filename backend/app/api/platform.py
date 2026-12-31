@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -49,13 +49,23 @@ from app.schemas.api import (
     PermissionIn,
     RouteIn,
     SoftwareNoteIn,
+    VoiceIn,
 )  # fmt: skip
-from app.services import images, llm
+from app.services import images, llm, voice
 from app.tools import weather
 from app.tools.base import DEFAULT_POLICY, user_policies
 from app.tools.mcp import all_tools, discover
 
 router = APIRouter()
+
+# --- Voix ---------------------------------------------------------------------------------------------
+
+
+@router.post("/voice", tags=["voix"])
+async def say(body: VoiceIn, user: CurrentUser, db: Db) -> Response:
+    sound = await voice.say(db, user, body.text, body.conversation_id)
+    return Response(sound, media_type="audio/pcm", headers={"X-Sample-Rate": str(voice.RATE)})
+
 
 # --- Mémoire -----------------------------------------------------------------------------------------
 

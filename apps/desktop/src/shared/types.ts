@@ -33,13 +33,16 @@ export interface Settings {
   files: boolean;
 }
 export const defaults: Settings = {
-  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 10, speed: 1.05, volume: 1, readAll: false,
+  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 11, speed: 1.05, volume: 1, readAll: false,
   notifications: true, hello: true, autostart: false, listen: false, mic: null, calls: [], outfit: "auto", city: "", files: true,
 };
 /** Estelle a son propre moteur, plus rapide, qui n'a pas de réglage de vitesse. */
 export const ESTELLE = 10;
+/** Sabrina est produite en ligne, par le serveur d'Aira. Estelle la remplace quand ce n'est pas possible. */
+export const SABRINA = 11;
 export const VOICES = [
-  { id: ESTELLE, label: "Estelle" },
+  { id: SABRINA, label: "Sabrina (en ligne)" },
+  { id: ESTELLE, label: "Estelle (sur ce PC)" },
   { id: 1, label: "Vive et enjouée" },
   { id: 3, label: "Assurée" },
   { id: 0, label: "Posée" },
@@ -70,6 +73,7 @@ export interface Mission {
   id: string;
   title: string;
   status: MissionStatus;
+  privacy_mode?: string;
   report: string;
   error: string;
   created_at: string;

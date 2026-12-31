@@ -216,4 +216,10 @@ Le corps de `POST /documents` et de `POST /incognito/extract` est le fichier lui
 | `GET` | `/health` |  |
 | `GET` | `/ready` |  |
 
+### Voix
+
+| Méthode | Chemin | Remarque |
+|---|---|---|
+| `POST` | `/api/v1/voice` |  |
+
 <!-- routes:fin -->
