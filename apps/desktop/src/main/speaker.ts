@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { saying, silent } from "./listener";
 import { ESTELLE, type AvatarEvent, type Settings } from "../shared/types";
+import { spell } from "../shared/spell";
 import { estelleFiles, RATE, read, warm } from "./estelle";
 import type { VoiceReply } from "./voice";
 
@@ -50,7 +51,8 @@ function start(): UtilityProcess | null {
   return made;
 }
 
-export function speak(text: string): void {
+export function speak(written: string): void {
+  const text = spell(written);
   const { speaker, speed } = settings();
   if (speaker !== ESTELLE || broken) return other(text, speaker, speed);
   const [mine, { signal }] = [turn, stop];
