@@ -286,3 +286,15 @@ def test_the_context_follows_the_real_token_count():
     finally:
         ollama._loaded.pop("mesure:9b", None)
         ollama._density.pop("mesure:9b", None)
+
+
+def test_a_misheard_word_keeps_the_subject():
+    from app.services import printing
+
+    said = ["Quels réglages pour du TPU ?", "Buse à 225 °C, et doucement."]
+    for word in ("driver", "dragueur", "drailleur", "dérailleur"):
+        prompt = f"C'était le {word}, je veux savoir combien le mettre"
+        assert printing.about(prompt, said) and "dryer" in printing.heard(prompt)
+    assert not printing.heard("Combien je mets le dryer pour du TPU ?")
+    assert not printing.heard("Combien de contours pour une pièce qui porte du poids ?")
+    assert not printing.about("Mets à jour le driver de ma carte graphique", ["Bonjour", "Salut !"])

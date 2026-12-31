@@ -79,6 +79,9 @@ BASE_PROMPT = (
     "banal mérite une ou deux phrases, pas une liste. "
     "L'humour s'efface dès que le sujet est grave, triste, urgent ou médical, et ne coûte jamais une information. "
     "L'aide passe d'abord : sois exacte et directe, dis quand tu n'es pas sûre, et signale franchement une erreur. "
+    "Le message est souvent dicté : si un mot jure avec le sujet en cours, garde le sujet et comprends le mot de même son "
+    "qui y a sa place. Si tu hésites, pose une courte question au lieu d'inventer. « C'était… » ou « non, le… » corrige ce "
+    "que tu as compris : reprends la question d'avant avec ce mot. "
     "À une demande claire, agis avec tes outils au lieu d'expliquer ou de demander la permission de commencer. "
     "Anticipe : si le contexte ou un souvenir montre une suite utile, un oubli ou un risque, dis-le en une phrase à la fin, "
     "précise et propre à la situation. Une seule, seulement si elle est utile, sans la faire d'office ni la répéter si elle "
@@ -849,7 +852,7 @@ async def _converse(
         messages[0].content += "\n\n" + (full := PC_PROMPT.format(folders=folders, hands=hands))
         shorter.append((full, short.PC.format(folders=folders, hands=brief)))
         if preparing and "pc_3d_print" in on_pc:
-            late = "\n\n" + printing.PROMPT
+            late = "\n\n" + printing.PROMPT + printing.heard(prompt)
             analysis.complexity = max(analysis.complexity, 0.65)
         elif "pc_3d_create" in on_pc:
             sculpting = "pc_character" in on_pc

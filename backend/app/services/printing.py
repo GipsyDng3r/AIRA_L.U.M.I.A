@@ -8,6 +8,7 @@ from app.tools.base import wrap_untrusted
 # Parle d'imprimer ou de trancher une pièce.
 TOPIC = re.compile(
     r"\b(orca|orca ?slicer|slicers?|trancheur|remplissage|infill|filament|petg|pla|tpu|asa|buse|g-?code)\b|\bimprim\w*|"
+    r"\b(bobines?|dryer|s[ée]cheur)\b|"
     r"\bimpressions?\b|\.(stl|3mf|obj)\b",
     re.I,
 )
@@ -34,6 +35,11 @@ PATTERNS = {
 }  # fmt: skip
 THICKEST = 0.3  # mm : au-delà, une buse courante de 0,4 mm n'imprime plus proprement
 
+# « Dryer » (sécheur de filament) mal entendu par la dictée.
+MISHEARD = re.compile(
+    r"\b(drivers?|dragu?eurs?|d[ée]?r[ae]ill?eurs?|dr[ae]yeurs?|drayers?|driers?|drill(?:er|é|eur)?s?|draille?)\b", re.I
+)
+
 PROMPT = (
     "L'utilisateur parle d'imprimer une pièce déjà faite : ne construis aucun objet. pc_3d_print règle OrcaSlicer "
     "pour cette pièce : matière, remplissage, motif, contours, couches, supports, bordure. Pour une pièce du dossier "
@@ -49,7 +55,10 @@ PROMPT = (
     "Couche la pièce pour que l'effort ne sépare pas les "
     "couches. Dans une fenêtre lue, le nombre entre crochets est le numéro de l'élément, jamais un réglage, et « "
     "laiton » ou « acier » est la matière de la buse, pas celle du filament. Ces réglages ne valent que pour cette "
-    "pièce. Annonce seulement ceux que la réponse de l'outil dit appliqués."
+    "pièce. Annonce seulement ceux que la réponse de l'outil dit appliqués. Le dryer, ou sécheur, est la boîte qui "
+    "chauffe la bobine pour ôter l'humidité, et sa température n'est pas celle de la buse. Repères : PLA 45 °C 6 h, "
+    "PETG 55 °C 6 h, TPU 60 °C 4 à 6 h, ASA 80 °C 4 h ; ce que dit la bobine passe avant. La bobine peut y rester "
+    "pendant l'impression."
 )
 REMINDER = (
     "[Rappel du système] Rien n'est réglé dans OrcaSlicer : l'annoncer ne suffit pas. Si l'utilisateur veut "
@@ -94,6 +103,17 @@ def about(prompt: str, before: list[str]) -> bool:
     if TOPIC.search(prompt):
         return True
     return any(TOPIC.search(x) for x in before) and not any(BUILD.search(x) for x in before)
+
+
+def heard(prompt: str) -> str:
+    """Rend son sens à un mot que la dictée a déformé, sans toucher au message de l'utilisateur."""
+    word = MISHEARD.search(prompt)
+    if not word:
+        return ""
+    return (
+        f"\nMessage dicté : « {word[0]} » est très probablement « dryer », le sécheur de filament. Réponds sur le "
+        "dryer, avec la matière déjà citée, sans parler de vélo, de cheveux ni de pilote."
+    )
 
 
 def _number(text: str, *patterns: str) -> float | None:

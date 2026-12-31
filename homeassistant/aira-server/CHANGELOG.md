@@ -1,5 +1,11 @@
 # Versions
 
+## 2.0.0-beta.15
+
+- Mot mal entendu par la dictée : Aira garde le sujet en cours, cherche le mot qui y ressemble, et pose une courte question si elle hésite. « Dragueur » ou « driver », quand on parle d'impression 3D, veut dire « dryer ».
+- Une correction comme « C'était le dryer » reprend la question précédente.
+- Aira connaît le séchage du filament : températures et durées pour le PLA, le PETG, le TPU et l'ASA.
+
 ## 2.0.0-beta.14
 
 - Relais automatique. Quand le PC est éteint ou n'y arrive pas, 1minAI reprend la demande, puis un modèle gratuit d'OpenRouter. Aira choisit toujours le modèle et l'effort selon la demande.
