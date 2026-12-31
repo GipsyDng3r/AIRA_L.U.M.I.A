@@ -145,7 +145,7 @@ async def test_without_the_companion_she_says_where_to_ask(registry, alice, upst
     assert "compagnon Windows" in upstream.chats[-1][1]["messages"][0]["content"]
 
 
-@pytest.mark.parametrize("text", ["Fais-moi un marteau en 3D", "Modélise un porte-clés", "Imprime-le en PETG"])
+@pytest.mark.parametrize("text", ["Fais-moi un marteau en 3D", "Modélise un porte-clés", "Fais-moi un crochet en PETG"])
 async def test_objects_offer_the_3d_tools(registry, alice, upstream, text):
     c = await alice.conversation()
     await alice.say(c["id"], text, **READY)
@@ -156,7 +156,7 @@ async def test_objects_offer_the_3d_tools(registry, alice, upstream, text):
 async def test_print_settings_reach_the_pc(registry, alice, upstream):
     call = ("pc_3d_print", {"filament": "PLA", "infill": 80, "pattern": "cubic", "walls": 6})
     assert "6 contours" in await exchange(alice, upstream, call, {"text": "Réglé : 6 contours"}, ask="Règle OrcaSlicer")
-    assert "Tu règles OrcaSlicer toi-même" in upstream.chats[-1][1]["messages"][0]["content"]
+    assert "pc_3d_print règle OrcaSlicer" in upstream.chats[-1][1]["messages"][0]["content"]
 
 
 async def test_other_requests_do_not_carry_the_3d_tools(registry, alice, upstream):
@@ -383,3 +383,65 @@ async def test_an_original_character_can_be_proposed_without_being_built(registr
     events = await alice.say(c["id"], "génère une figurine 3D du hérisson d'un jeu vidéo", **SCULPTOR)
     text = "".join(d["text"] for e, d in events if e == "delta")
     assert text == said and len(upstream.chats) == 1
+
+
+JANTE = [
+    "check les réglages dans orca slicer pour l'impression de ma roue de chariot en PETG stp",
+    "je l'ai ouvert dans orca deja",
+    "propose des réglages il y aura 2 roues sur le chariot il faudra pouvoir supporter 2 cartons de vins",
+    "attention la jante est deja dans orca, on imprime que celle ci",
+]
+ADVICE = "Couches de 0,2 mm\n* Remplissage : 45% motif cubic\n* 5 contours\n* Pas de supports\n* Bordure : 10 mm"
+
+
+async def test_print_settings_are_not_a_construction(registry, alice, upstream):
+    c = await alice.conversation()
+    for text in JANTE:
+        upstream.queue(ADVICE)
+        await alice.say(c["id"], text, **READY)
+        offered, system = names(upstream.chats[-1][1]), upstream.chats[-1][1]["messages"][0]["content"]
+        assert "pc_3d_print" in offered and "pc_3d_create" not in offered and "ne construis aucun objet" in system
+    # Deux promesses sans geste : le serveur prépare lui-même la bonne pièce, avec les réglages conseillés.
+    upstream.queue(ADVICE + "\nJe lance la préparation !", "Je lance la préparation dans OrcaSlicer !", "C'est prêt.")
+    path = "C:\\Users\\zoe\\Documents\\Aira 3D\\jante_chariot.stl"
+    events, asked = await replies(alice, c, path, {"text": "Accepté"}, {"text": "OrcaSlicer s'ouvre"})
+    assert asked[-1]["tool"] == "pc_3d_print" and asked[-1]["args"] == {
+        "name": "jante_chariot", "filament": "PETG", "infill": 45, "pattern": "cubic", "walls": 5, "brim": 10.0,
+        "supports": False, "layer_height": 0.2,
+    }  # fmt: skip
+    assert "rien fait" not in "".join(d["text"] for e, d in events if e == "delta")
+
+
+@pytest.mark.parametrize(("text", "before", "expected"), [
+    ("Fais-moi un crochet à imprimer en PETG", [], False), ("rends-le plus haut", ["imprime-le en PLA"], False),
+    ("Imprime-le en PETG", ["Fais-moi un crochet"], True), ("non", ["Fais-moi un crochet en PETG"], False),
+    ("fais-moi une figurine de petit dragon", ["imprime la jante"], False),
+    ("imprime la jante en 3D", [], True), ("des couches plus fines", ["règle orca"], True),
+    ("prépare l'impression du dragon", ["fais-moi une figurine de petit dragon"], True),
+    ("mets ça", ["ok fait le réglage dans orca"], True), ("Bonjour", [], False),
+])  # fmt: skip
+def test_printing_or_building(text, before, expected):
+    from app.services import printing
+
+    assert printing.about(text, before) is expected
+
+
+def test_a_thick_layer_is_kept_when_the_user_asks_for_it():
+    from app.services import printing
+
+    assert printing.checked({"layer_height": 0.6}, ["couche de 0,6 mm"])["layer_height"] == 0.6
+    assert "layer_height" not in printing.checked({"layer_height": 0.6}, ["réglages PETG"])
+    assert printing.checked({"path": "C:/x/a.stl"}, ["ouvre C:/x/a.stl"]) == {"path": "C:/x/a.stl"}
+
+
+@pytest.mark.parametrize(("bad", "why"), [
+    ("Couches de 0,6 mm, plus précis pour une pièce porteuse.", "0,3 mm sont impossibles"),
+    ("Peux-tu me donner le nom complet du fichier ?", "Ne demande ni nom de fichier ni chemin"),
+])  # fmt: skip
+async def test_bad_print_advice_is_taken_back(registry, alice, upstream, bad, why):
+    upstream.queue(bad, "Couches de 0,2 mm et 5 contours.")
+    c = await alice.conversation()
+    await alice.say(c["id"], JANTE[0], **READY)
+    assert why in upstream.chats[-1][1]["messages"][-1]["content"]
+    saved = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
+    assert saved == "Couches de 0,2 mm et 5 contours."

@@ -40,7 +40,7 @@ from app.providers.base import ChatMessage, Image, TextDelta, Thinking, ToolCall
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
-from app.services import google, images, llm, short, warm
+from app.services import google, images, llm, printing, short, warm
 from app.services.sse import SseEvent
 from app.services.web import urls_in
 from app.tools import home
@@ -176,14 +176,13 @@ _ASSENT = (
     r"je veux bien|tu peux(?: y aller| la lancer)?|"
     r"c.est parti|je valide|volontiers|carr[ée]ment|👍)"
 )
-MISSION_ACCEPT = re.compile(
-    rf"[\s,.!]*(?:{_FILLER}[\s,.!]+)*{_ASSENT}(?:[\s,.!]+(?:{_FILLER}|{_ASSENT}))*[\s,.!]*", re.I
-)
+MISSION_ACCEPT = re.compile(rf"[\s,.!]*(?:{_FILLER}[\s,.!]+)*{_ASSENT}(?:[\s,.!]+(?:{_FILLER}|{_ASSENT}))*[\s,.!]*", re.I)
 # « Je t'y autorise » : accord donné après un refus ou une question.
 ALLOWED = re.compile(
     r"\W*((oui|ok|si)\W+)?"
     r"((mais )?je (te |t.)(l.|le |y )?(autorise|permets)|tu (en )?as (le droit|l.autorisation|mon accord))"
-    r"( [àa] le faire)?\W*", re.I,
+    r"( [àa] le faire)?\W*",
+    re.I,
 )
 DATA_PROMPT = (
     "Pour tout chiffre tiré de données ou d'hypothèses, calcule avec data_query : ne fais jamais une somme, une moyenne, un "
@@ -734,7 +733,8 @@ async def _converse(
     async with session_maker()() as db:
         policies = await user_policies(db, ctx.user_id)
     # Une conversation n'a pas de carte de validation : l'outil n'est proposé que s'il est autorisé d'avance.
-    recent = [m.content for m in messages if m.role == "user"][-3:]
+    told = [m.content for m in messages if m.role == "user"][-10:]
+    recent = told[-3:]
     offered: dict[str, ToolSpec] = {}
     # La demande d'image en cours, même si le dernier message est seulement « où est l'image ? ».
     request = next((x for x in reversed(recent) if IMAGE_REQUEST.search(x)), "")
@@ -789,6 +789,9 @@ async def _converse(
     # « ok fais le réglage » porte sur ce qu'Aira vient de dire : sa dernière réponse compte aussi.
     said = next((m.content for m in reversed(messages) if m.role == "assistant"), "")
     modelling = any(OBJECT_HINT.search(x) for x in [*recent, said])
+    # Régler une impression n'est pas construire un objet : l'outil de construction n'est alors pas proposé.
+    preparing = printing.about(prompt, [*recent[:-1], said])
+    modelling = modelling or preparing
     acting = modelling or any(PC_HINT.search(x) for x in recent) or bool(ORDER.search(prompt))
     # Un mail résumé plus haut a pu souffler un geste : il faut alors que ce message-ci en demande un.
     if device and ctx.mail_data and (about_mail or not (PC_HINT.search(prompt) or ORDER.search(prompt))):
@@ -810,6 +813,8 @@ async def _converse(
                 continue
             if name == "pc_music" and "music" not in device.features:
                 continue
+            if preparing and name in ("pc_3d_create", "pc_character"):
+                continue
             if name == "pc_character" and not (modelling and "character" in device.features):
                 continue
             if offer(name, {k: v for k, v in sample.items() if k in tool.parameters["required"]}, ""):
@@ -825,14 +830,19 @@ async def _converse(
             hands, brief = f"{hands} {PC_MUSIC}", f"{brief} {PC_MUSIC}"
         messages[0].content += "\n\n" + (full := PC_PROMPT.format(folders=folders, hands=hands))
         shorter.append((full, short.PC.format(folders=folders, hands=brief)))
-        if "pc_3d_create" in on_pc:
+        if preparing and "pc_3d_print" in on_pc:
+            messages[0].content += "\n\n" + printing.PROMPT
+            analysis.complexity = max(analysis.complexity, 0.65)
+        elif "pc_3d_create" in on_pc:
             sculpting = "pc_character" in on_pc
             messages[0].content += "\n\n" + (f"{OBJECT_PLAIN} {CHARACTER_PROMPT}" if sculpting else OBJECT_PROMPT)
             # Se représenter un objet dans l'espace dépasse les plus petits modèles.
             analysis.complexity = max(analysis.complexity, 0.65)
             analysis.expected_output_tokens = max(analysis.expected_output_tokens, 3000)
-    elif not device and not (filming or ctx.mail_data or HOME_HINT.search(prompt)) and (
-        any(PC_HINT.search(x) or OBJECT_HINT.search(x) for x in recent)
+    elif (
+        not device
+        and not (filming or ctx.mail_data or HOME_HINT.search(prompt))
+        and (any(PC_HINT.search(x) or OBJECT_HINT.search(x) for x in recent))
     ):
         messages[0].content += "\n\n" + PC_ABSENT
     acting = acting and bool(on_pc)
@@ -869,15 +879,19 @@ async def _converse(
     # « Dessine un cube en 3D » : un objet à construire, sauf si une image est demandée.
     solid = "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt)) and not re.search(r"\b(image|photo)", prompt, re.I)
     drawing = (
-        not solid and rules(ctx.privacy).external_models
+        not solid
+        and rules(ctx.privacy).external_models
         and any(IMAGE_HINT.search(x) for x in recent)
         and offer("image_create", {"prompt": "a", "title": "a"}, IMAGE_PROMPT)
         and bool(IMAGE_REQUEST.search(prompt))
     )
     asked = bool(MISSION_REQUEST.search(prompt) or MISSION_HINT.search(prompt))
     big = asked or analysis.complexity >= 0.7 or len(prompt) > 600
-    team = may_propose and big and not (app or drawing or acting) and offer(
-        "mission_propose", {"title": "a", "objective": "a", "steps": ["a", "b"]}, MISSION_PROMPT
+    team = (
+        may_propose
+        and big
+        and not (app or drawing or acting)
+        and offer("mission_propose", {"title": "a", "objective": "a", "steps": ["a", "b"]}, MISSION_PROMPT)
     )
     if drawing and ctx.forced_model and not await llm.can_use_tools(ctx.forced_model):
         ctx = replace(ctx, forced_model=None)  # ce modèle ne peut pas dessiner : un autre s'en charge, pour cette réponse
@@ -907,6 +921,7 @@ async def _converse(
         ctx.short = opening.replace(BASE_PROMPT, short.BASE)
         ctx.prefix = ""
         offered.clear()
+    preparing = preparing and "pc_3d_print" in on_pc
     building = acting and "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt))
     # Proposer un personnage original à la place d'un personnage connu est une bonne réponse, pas un objet oublié.
     building = building and not ("pc_character" in on_pc and FIGURE.search(prompt))
@@ -956,18 +971,25 @@ async def _converse(
         if not result.tool_calls and not turn and filming and "home_camera" in in_home:
             if wish := home.camera_wish(prompt):
                 result.tool_calls = [ToolCall("camera", "home_camera", wish)]
+        if warned and preparing and not result.tool_calls and _idle(result.text) and printing.ORDER.search(prompt):
+            # Deux annonces sans appel : le serveur prépare l'impression avec les réglages conseillés. Le PC demande.
+            result.tool_calls = [ToolCall("impression", "pc_3d_print", printing.advised(f"{result.text}\n{said}"))]
+            warned = False
         if unbuilt and not result.tool_calls and turn < rounds - 1 and unbuilt < 3:
             pushed = False  # l'objet a été refusé, et le modèle s'arrête là
         idle = acting and (_idle(result.text) or bool(unbuilt))
+        doubt = printing.doubt(result.text, told) if preparing and not homing else None
         idle = idle or homing and bool(PC_DENIAL.search(result.text) or HOME_CLAIM.search(result.text))
         if idle and prompt.rstrip().endswith("?") and re.search(r"\bj.ai ", result.text, re.I):
             # « Tu as fermé le volet ? » appelle un récit, pas un geste.
             idle = bool(unbuilt or PC_DENIAL.search(result.text))
         idle = idle or bool(in_home) and HOME_NOTE[:24] in result.text  # recopie la mention au lieu d'agir
+        idle = idle or bool(doubt)
         if not result.tool_calls and not pushed and turn < rounds - 1 and idle:
             pushed = warned = True
             unbuilt += bool(unbuilt)
             reminder = HOME_REMINDER if homing or not acting else OBJECT_REMINDER if building or unbuilt else PC_REMINDER
+            reminder = doubt or printing.REMINDER if preparing and not homing else reminder
             messages += [ChatMessage("assistant", result.text), ChatMessage("user", reminder)]
             reply.text = before
             again = {"reason": "action possible", "from": "", "routing": result.decision.public(), "text": before}
@@ -987,6 +1009,7 @@ async def _converse(
         claimed = warned and bool((PC_CLAIM if acting else HOME_CLAIM).search(result.text))
         if not result.tool_calls and (claimed or unbuilt):
             sorry = NOTHING_AT_HOME if homing else NOTHING_BUILT if building or unbuilt else NOTHING_DONE
+            sorry = printing.NOTHING if preparing and not homing else sorry
             if sorry[:14] not in result.text:  # le modèle l'a parfois déjà recopié
                 reply.text += sorry
                 yield "delta", {"text": sorry}
@@ -1031,6 +1054,8 @@ async def _converse(
                 elif call.name in on_pc:
                     if call.name == "pc_3d_create" and not SEPARATE.search(prompt):
                         call.arguments.pop("separate", None)  # le modèle s'en sert pour passer outre un assemblage raté
+                    if call.name == "pc_3d_print":
+                        call.arguments = printing.checked(call.arguments, told)
                     # Le compagnon n'est sollicité que pour un appel que le serveur accepte.
                     if authorize(tool_ctx, spec, call.arguments, policies.get(call.name)).verdict == "allow":
                         output = ""
@@ -1136,6 +1161,7 @@ async def _converse(
 async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn) -> AsyncIterator[SseEvent]:
     """Conversation persistante (modes Mémoire et 100 % local)."""
     reply = Reply()
+
     async def keep(name: str, data: bytes, source: str, private: bool = False) -> dict[str, Any]:
         """`private` : jamais relu pour un modèle extérieur."""
         private = private or conv.privacy_mode == "local"
@@ -1188,8 +1214,10 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
 
         pc_data, pc_allowed = await llm.conversation_pc(db, conv.id)
         mail_data = await llm.conversation_mail(db, conv.id)
-        agreed = not again and len(body.content) < 80 and (
-            MISSION_ACCEPT.fullmatch(body.content) or ALLOWED.fullmatch(body.content)
+        agreed = (
+            not again
+            and len(body.content) < 80
+            and (MISSION_ACCEPT.fullmatch(body.content) or ALLOWED.fullmatch(body.content))
         )
         owner = previous if not again and user.role == "admin" and home.home_unavailable() is None and not docs else None
         calls = (home.pending_calls if agreed else partial(home.narrowed, text=body.content))(owner.meta) if owner else None
