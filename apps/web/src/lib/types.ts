@@ -11,6 +11,7 @@ export interface UserSettings {
   share_sensitive_memories: boolean;
   retention_days: number;
   notifications: boolean;
+  prefer_local: boolean;
   prefer_onemin: boolean;
   simple_provider: "auto" | "mistral" | "openai" | "none";
   /** Fournisseur européen réglé pour les données du PC. */

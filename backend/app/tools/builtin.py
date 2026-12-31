@@ -558,6 +558,18 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:lancer", "Applications du menu Démarrer seulement, sans commande. Aira dit ce qu'elle ouvre.",
         ),
         pc_tool(
+            "pc_music", "PC : musique",
+            "Lance un artiste, un titre ou un album dans Amazon Music sur le PC, ou commande la musique en cours. Rend ce "
+            "qui joue vraiment.",
+            schema(["action"],
+                   action={"type": "string", "enum": ["play", "resume", "pause", "next", "previous", "now"], "description":
+                           "play : chercher artist, title ou album et le jouer. resume : reprendre. now : dire ce qui joue"},
+                   artist=string("Pour play : nom de l'artiste, bien écrit (The Weeknd, pas the weekend)", 80),
+                   title=string("Pour play : titre du morceau, seulement s'il est demandé", 80),
+                   album=string("Pour play : nom de l'album, seulement si un album est demandé", 80)),
+            "pc:musique", "Amazon Music passe devant pendant la recherche. Aira ne change ni ton compte ni tes playlists.",
+        ),
+        pc_tool(
             "pc_browse", "PC : ouverture d'une page Web", "Ouvre une page Web dans le navigateur du PC.",
             schema(["url"], url={**string("Adresse exacte, telle que web_search ou l'utilisateur l'a donnée", 2000),
                                  "pattern": "^https?://"}),
@@ -622,21 +634,34 @@ PC_TOOLS: dict[str, ToolSpec] = {
             "pc:objets", "Blender n'exécute aucun code écrit par le modèle. Rien n'est enregistré sans ton accord.",
         ),
         pc_tool(
+            "pc_character", "PC : personnage 3D avec ComfyUI",
+            "Crée une figurine imprimable d'un personnage, d'un animal ou d'une créature que tu inventes : ComfyUI la "
+            "dessine sur le PC, l'utilisateur choisit l'image, puis elle est sculptée en 3D. Le travail commence après ta "
+            "réponse et dure plusieurs minutes. Jamais un personnage connu (jeu, film, dessin animé, marque).",
+            schema(["name"], name=string("Nom court et original de la figurine", 60),
+                   look=string("En anglais, par petits groupes de mots : espèce, forme du corps, couleurs, visage, tenue. "
+                               "Aucun nom de personnage, de série, de marque ni d'artiste. À omettre avec own_picture", 600),
+                   own_picture={"type": "boolean", "description":
+                                "true si l'utilisateur veut partir de son propre dessin : il choisira le fichier sur le PC"},
+                   height={"type": "number", "minimum": 20, "maximum": 250, "description": "Hauteur en mm, sinon 80"}),
+            "pc:objets", "Tout se fait sur ton PC. Rien n'est sculpté ni enregistré sans ton accord.",
+        ),
+        pc_tool(
             "pc_3d_read", "PC : objets 3D déjà faits",
             "Relit la description d'un objet déjà fait, pour le modifier avec pc_3d_create. Sans nom, liste les objets.",
             schema([], name={"type": "string", "maxLength": 60}), "pc:objets", "Seulement les objets faits par Aira.",
         ),
         pc_tool(
             "pc_3d_print", "PC : préparation d'une impression 3D",
-            "Règle une pièce dans OrcaSlicer, avec les profils de l'utilisateur et les réglages donnés ici, annonce la "
-            "durée et le filament, puis ouvre OrcaSlicer. Sert aux objets d'Aira et aux pièces de l'utilisateur (STL, 3MF, "
-            "OBJ) : sans name ni path, il choisit lui-même son fichier. L'utilisateur lance lui-même l'impression.",
+            "Règle une pièce dans OrcaSlicer avec les réglages donnés, annonce la durée et le filament, puis ouvre "
+            "OrcaSlicer. Sans name ni path, l'utilisateur choisit son fichier (STL, 3MF, OBJ). Il lance lui-même "
+            "l'impression.",
             schema([], name={"type": "string", "maxLength": 60, "description": "Objet d'Aira, ou pièce déjà préparée"},
                    path={"type": "string", "maxLength": 1000,
-                         "description": "Fichier de l'utilisateur, seulement si pc_list ou pc_search a donné son chemin"},
+                         "description": "Seulement un chemin donné par pc_list ou pc_search"},
                    filament={"type": "string", "maxLength": 120, "description": "Matière ou profil : PLA, PETG, TPU…"},
-                   quality={"type": "string", "maxLength": 120, "description": "Profil de qualité, s'il est précisé"},
-                   printer={"type": "string", "maxLength": 120, "description": "Profil d'imprimante, si plusieurs"},
+                   quality={"type": "string", "maxLength": 120},
+                   printer={"type": "string", "maxLength": 120},
                    infill={"type": "integer", "minimum": 0, "maximum": 100, "description": "Remplissage, en %"},
                    pattern={"type": "string", "description": "Motif du remplissage",
                             "enum": ["cubic", "adaptivecubic", "gyroid", "grid", "honeycomb", "3dhoneycomb", "triangles",
@@ -693,9 +718,14 @@ HOME_TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             "home_camera", "Maison : caméras",
-            "Montre à l'utilisateur l'image actuelle d'une caméra de la maison. Toi, tu ne la vois pas.",
-            schema([], name=HOME_NAME, room=HOME_ROOM), ["maison:cameras"], "low", home_camera,
-            "Réservé à l'administrateur. L'image reste sur ton serveur : aucun fournisseur d'IA ne la reçoit.",
+            "Montre à l'utilisateur l'image actuelle d'une caméra de la maison, ou règle son mode confidentiel. Toi, tu ne "
+            "la vois pas.",
+            schema([], name=HOME_NAME, room=HOME_ROOM,
+                   privacy={"type": "string", "enum": ["on", "off"], "description":
+                            "Mode confidentiel : off pour l'enlever, on pour l'activer. À omettre pour voir l'image"}),
+            ["maison:cameras"], "low", home_camera,
+            "Réservé à l'administrateur. L'image reste sur ton serveur : aucun fournisseur d'IA ne la reçoit. Enlever le "
+            "mode confidentiel demande ton accord.",
             untrusted_output=False, agents=frozenset({"assistant"}), unavailable=home_unavailable,
         ),
     ]

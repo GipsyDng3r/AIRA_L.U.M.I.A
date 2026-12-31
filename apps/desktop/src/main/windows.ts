@@ -77,14 +77,14 @@ export function webPage(address: string): string {
 // --- Windows -----------------------------------------------------------------
 
 const system = () => process.env.SystemRoot ?? "C:\\Windows";
-let script = "";
-export const setupWindows = (path: string) => void (script = path);
+let folder = "";
+export const setupWindows = (path: string) => void (folder = path);
 
-export async function run<T>(request: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+export async function run<T>(request: Record<string, unknown>, signal?: AbortSignal, script = "pc.ps1"): Promise<T> {
   if (process.platform !== "win32") throw new Refused("Cette action n'existe que sous Windows.");
   const out = await new Promise<string>((done, fail) => {
     const shell = join(system(), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const child = spawn(shell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], { windowsHide: true, timeout: 60_000, signal });
+    const child = spawn(shell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", join(folder, script)], { windowsHide: true, timeout: 90_000, signal });
     let text = "";
     let trouble = "";
     child.stdout.setEncoding("utf8").on("data", (d: string) => (text += d));

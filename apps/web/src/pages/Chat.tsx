@@ -265,7 +265,8 @@ export function Chat() {
             <Face mood="desolee" className="hidden sm:block" />
             <Notice tone="danger" className="min-w-0 flex-1" action={
               <>
-                {failure.code === "confirmation_budget" && <Button size="sm" onClick={() => void chat.retry(key, true)}>{t("Continuer malgré le budget")}</Button>}
+                {failure.code === "confirmation_budget" && <Button size="sm" onClick={() => void chat.retry(key, { confirm_over_budget: true })}>{t("Continuer malgré le budget")}</Button>}
+                {failure.online && <Button size="sm" onClick={() => void chat.retry(key, { online: failure.online })}>{t("Envoyer à {name}", { name: failure.onlineName ?? "" })}</Button>}
                 {failure.code === "budget_atteint" && <Button size="sm" variant="outline" asChild><Link to="/couts">{t("Voir le budget")}</Link></Button>}
                 {failure.code === "aucun_modele_local" && <Button size="sm" variant="outline" asChild><Link to="/modeles">{t("Voir les modèles")}</Link></Button>}
                 {failure.alternative && <Button size="sm" onClick={() => void retryWith(failure.alternative!.id).catch(toastError)}>{t("Essayer {name}", { name: failure.alternative.name })}</Button>}

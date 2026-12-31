@@ -82,12 +82,15 @@ export function useAction() {
   return { error, busy, run };
 }
 
-export function Server({ state }: { state: State }) {
+export function Server({ state, onClose }: { state: State; onClose?: () => void }) {
   const [address, setAddress] = useState(state.server);
   const { error, busy, run } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => aira.call("connect", address));
+    void run(async () => {
+      await aira.call("connect", address);
+      onClose?.(); // sinon la page resterait devant la connexion
+    });
   };
   return (
     <form className="page" onSubmit={submit}>
@@ -98,6 +101,7 @@ export function Server({ state }: { state: State }) {
       </label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="main" disabled={busy}>{busy ? "Recherche…" : "Continuer"}</button>
+      {onClose && <button type="button" className="link" onClick={onClose}>Annuler</button>}
     </form>
   );
 }
@@ -107,7 +111,7 @@ function Login({ state }: { state: State }) {
   const [password, setPassword] = useState("");
   const [changing, setChanging] = useState(false);
   const { error, busy, run } = useAction();
-  if (changing) return <Server state={state} />;
+  if (changing) return <Server state={state} onClose={() => setChanging(false)} />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(() => aira.call("login", email, password));
@@ -115,12 +119,13 @@ function Login({ state }: { state: State }) {
   return (
     <form className="page" onSubmit={submit}>
       <h1>Connecte-toi</h1>
-      <p>Utilise ton compte Aira habituel : je retrouverai ta mémoire et tes missions.</p>
+      <p>Utilise ton compte sur ce serveur : {state.server}</p>
       <label>Adresse e-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
       <label>Mot de passe<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="main" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
-      <button type="button" className="link" onClick={() => setChanging(true)}>Changer de serveur ({state.server})</button>
+      <button type="button" className="link" onClick={() => void aira.call("openSite", "")}>Nouveau serveur ? Crée d'abord ton compte sur le site</button>
+      <button type="button" className="link" onClick={() => setChanging(true)}>Changer de serveur</button>
     </form>
   );
 }
@@ -128,7 +133,7 @@ function Login({ state }: { state: State }) {
 function Offline({ state }: { state: State }) {
   const [changing, setChanging] = useState(false);
   const { busy, run } = useAction();
-  if (changing) return <Server state={state} />;
+  if (changing) return <Server state={state} onClose={() => setChanging(false)} />;
   return (
     <div className="page">
       <h1>Je n'arrive pas à joindre ton serveur</h1>

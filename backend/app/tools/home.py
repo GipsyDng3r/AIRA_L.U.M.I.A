@@ -98,7 +98,7 @@ SHUTTER = re.compile(r"\b(volets?|stores?|rideaux?)\b")
 GUARDED_NAME = re.compile(
     r"\b(portails?|portillons?|garages?|portes?|serrures?|verrous?|gaches?|alarmes?|sirenes?|gate|lock|"
     r"congelateurs?|congelo|frigos?|refrigerateurs?|serveurs?|nas|box|routeurs?|internet|wifi|chaudieres?|"
-    r"disjoncteurs?|home assistant|gaz|four|plaques?|cameras?|surveillance)\b"
+    r"disjoncteurs?|home assistant|gaz|four|plaques?|cameras?|cams?|webcams?|privacy|surveillance)\b"
 )
 MAX_PLUGS = 3
 
@@ -112,7 +112,7 @@ TEMPLATE = """
 (d not in ['sensor', 'binary_sensor'] or s.attributes.get('device_class') in __CLASSES__) -%}
 {%- set a = s.attributes -%}
 {%- set ns.out = ns.out + [{'id': s.entity_id, 'name': s.name, 'state': s.state,
-'area': area_name(s.entity_id),
+'area': area_name(s.entity_id), 'device': device_id(s.entity_id),
 'class': a.get('device_class'), 'unit': a.get('unit_of_measurement'), 'now': a.get('current_temperature'),
 'target': a.get('temperature'), 'position': a.get('current_position'),
 'members': a.get('entity_id') if d == 'scene' else none}] -%}
@@ -133,6 +133,8 @@ class Device:
     target: float | None = None
     position: int | None = None
     members: list[str] = field(default_factory=list)
+    device: str = ""
+    setting: bool = False  # réglage d'un appareil, comme la LED d'une prise
 
     @property
     def domain(self) -> str:
@@ -154,7 +156,8 @@ class Plan:
     said: list[str] = field(default_factory=list)
     calls: list[dict[str, Any]] = field(default_factory=list)
     pending: list[dict[str, Any]] = field(default_factory=list)
-    cameras: list[Device] = field(default_factory=list)  # images à montrer, jamais à analyser
+    asked: list[dict[str, Any]] = field(default_factory=list)  # questions posées, avec l'ordre à reprendre
+    cameras: list[list[Device]] = field(default_factory=list)  # flux de chaque caméra ; images à montrer, jamais à analyser
 
 
 def home_unavailable() -> str | None:
@@ -184,14 +187,33 @@ async def devices() -> list[Device]:
         raise AiraError("Home Assistant refuse l'accès à Aira.")
     try:
         r.raise_for_status()
-        return [
+        return _settings([
             Device(x["id"], _clean(x["name"] or x["id"]), str(x["state"]), _clean(x["area"] or ""), x["class"] or "",
-                   x["unit"] or "", x["now"], x["target"], x["position"], x["members"] or [])
+                   x["unit"] or "", x["now"], x["target"], x["position"], x["members"] or [], x.get("device") or "")
             for x in json.loads(r.text)
-        ]  # fmt: skip
+        ])  # fmt: skip
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         log.warning("maison_illisible", status=r.status_code, **error_info(exc))
         raise AiraError("La réponse de Home Assistant est illisible.") from exc
+
+
+def _settings(found: list[Device]) -> list[Device]:
+    """Repère les interrupteurs qui ne font que régler un appareil : LED d'une prise, alarme d'une caméra."""
+    cameras = {d.device for d in found if d.domain == "camera" and d.device}
+    names: dict[str, list[list[str]]] = {}
+    for d in found:
+        if d.kind == "plug" and d.device:
+            names.setdefault(d.device, []).append(_words(d.name))
+    for d in found:
+        if d.kind == "plug" and d.device:
+            own = _words(d.name)
+            d.setting = d.device in cameras or any(n and n != own and own[: len(n)] == n for n in names[d.device])
+    return found
+
+
+def _mains(found: list[Device], named: bool) -> list[Device]:
+    """Sans les réglages, sauf si la demande n'en désigne que par leur nom."""
+    return [d for d in found if not d.setting] or (found if named else [])
 
 
 def _clean(name: str) -> str:
@@ -220,8 +242,10 @@ def _alike(a: str, b: str) -> bool:
     return a.startswith(b) or b.startswith(a) or SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
-def _covers(wanted: list[str], known: list[str]) -> bool:
-    return all(any(_alike(w, k) for k in known) for w in wanted)
+def _covers(wanted: list[str], known: list[str], abbreviated: bool = False) -> bool:
+    """`abbreviated` : « extérieur » désigne aussi « Cam - Ext »."""
+    short = [k for k in known if abbreviated and len(k) >= 3 and k not in _CHATTER]
+    return all(any(_alike(w, k) for k in known) or any(w.startswith(k) for k in short) for w in wanted)
 
 
 def find(everything: list[Device], *, name: str = "", room: str = "", literal: bool = False) -> list[Device]:
@@ -296,6 +320,10 @@ def _quoted(o: dict[str, Any]) -> str:
 def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bool) -> None:
     verb, services = ACTIONS[o["action"]]
     kind, name, room = o.get("kind"), o.get("name", ""), o.get("room", "")
+    if o["action"] in ("on", "off") and CAMERA.search(name) and not find(everything, name=name, room=room, literal=True):
+        # Allumer une caméra, c'est la voir. L'éteindre, c'est la rendre confidentielle.
+        _camera(everything, plan, name, room, "on" if o["action"] == "off" else None, True)
+        return
     # « la lumière » désigne un genre d'appareil, pas un nom.
     generic = [k for k, (_, words) in KINDS.items() if name and _covers(_words(name), words.split()[:4])]
     if generic and (not kind or kind in generic) and not find(everything, name=name, room=room, literal=True):
@@ -303,7 +331,7 @@ def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bo
     if not kind and not name and o["action"] in ("on", "off"):
         kind = "light"  # « éteins le salon » ne coupe ni la box ni le congélateur
     pool = [d for d in everything if d.domain in services and (not kind or d.domain in KINDS[kind][0])]
-    found = find(pool, name=name, room=room)
+    found = _mains(find(pool, name=name, room=room), bool(name))
     if not found:
         plan.said.append(f"Je ne trouve pas {_quoted(o)} dans la maison pour cette action.")
         return
@@ -315,6 +343,8 @@ def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bo
     vague = not name and not room and not o.get("everywhere")
     if len(awake) > 1 and (vague or any(d.kind in ONE for d in awake)):
         choices = [d.name for d in awake] if any(d.kind in ONE for d in awake) else sorted({d.area or d.name for d in awake})
+        many = not any(d.kind in ONE for d in awake)
+        plan.asked.append({"order": {**o, "kind": kind}, "choices": choices, "many": many, "cautious": cautious})
         plan.said.append(f"Lequel veux-tu ? J'ai {_listing(choices[:8])}{', entre autres' if len(choices) > 8 else ''}.")
         return
     data: dict[str, Any] = {}
@@ -322,6 +352,7 @@ def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bo
     if o["action"] in VALUES:
         key, low, high, unit = VALUES[o["action"]]
         if o.get("value") is None:
+            plan.asked.append({"order": {**o, "kind": kind}, "missing": "value", "cautious": cautious})
             plan.said.append(f"{verb} de {_label(awake)} : à combien ?")
             return
         value = min(max(o["value"], low), high)
@@ -330,6 +361,7 @@ def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bo
     elif o["action"] == "color":
         color = o.get("color")
         if not color:
+            plan.asked.append({"order": {**o, "kind": kind}, "missing": "color", "cautious": cautious})
             plan.said.append(f"{verb} de {_label(awake)} : laquelle ?")
             return
         kelvin = {"warm": 2700, "cool": 5500}.get(color)
@@ -350,6 +382,7 @@ def _order(o: dict[str, Any], everything: list[Device], plan: Plan, cautious: bo
         text = f"{verb}{joint} {_label(targets)}{detail}."
         calls = [
             {"domain": dom, "service": services[dom], "text": text if i == 0 else "", "names": [d.name for d in ds],
+             "labels": [_label([d]) for d in ds], "head": f"{verb}{joint}", "tail": f"{detail}.",
              "data": {**data, **({"hvac_mode": "off"} if services[dom] == "set_hvac_mode" else {}),
                       "entity_id": [d.id for d in ds]}}
             for i, (dom, ds) in enumerate(batch)
@@ -432,24 +465,231 @@ def pending_calls(meta: dict[str, Any]) -> list[dict[str, Any]] | None:
     return waiting["calls"]
 
 
+# --- Réponse à une question d'Aira ---------------------------------------------------------------------
+
+ASKED_SECONDS = 900
+_POLITE = set(
+    "uniquement seulement juste que oui ok alor plutot celui celle seul seule merci stp svp plait s te il veux voudrai je "
+    "prend prise lampe lumiere volet appareil camera cam".split()
+)
+_ALL = re.compile(r"\W*(oui\W+)?(toute?s?|tous|partout|les deux)(\W+les (deux|trois|quatre))?\W*", re.I)
+
+
+def _picked(text: str, known: list[tuple[str, ...]]) -> list[int]:
+    """Éléments cités par cette réponse. Vide dès qu'un mot n'est pas compris : c'est alors une autre demande."""
+    chosen: list[int] = []
+    for part in re.split(r"[,;\n]|\bet\b", text):
+        words = [w for w in _words(part) if w not in _POLITE or any(w in _words(names[0]) for names in known)]
+        said = [w for w in words if w not in _POLITE]
+        if not words:
+            continue
+        full = (sorted(words), sorted(said))
+        exact = [i for i, names in enumerate(known) if any(sorted(_words(n)) in full for n in names)]
+        found = exact or [i for i, names in enumerate(known) if said and _covers(said, _words(" ".join(names)), True)]
+        if not found or len(found) == len(known) > 1:
+            return []
+        chosen += [i for i in found if i not in chosen]
+    return chosen
+
+
+def narrowed(meta: dict[str, Any], text: str) -> list[dict[str, Any]] | None:
+    """« Uniquement le salon », en réponse à une demande d'accord : l'accord ne vaut que pour ce qui est cité."""
+    calls = pending_calls(meta) or []
+    items = [(c, i) for c in calls for i in range(len(c.get("labels") or []))]
+    if len(items) < 2 or len(text) > 120:
+        return None
+    chosen = [items[i] for i in _picked(text, [(c["names"][i], c["labels"][i]) for c, i in items])]
+    kept = []
+    for c in calls:
+        mine = [i for other, i in chosen if other is c]
+        if mine:
+            labels = [c["labels"][i] for i in mine]
+            kept.append({
+                **c, "names": [c["names"][i] for i in mine], "labels": labels,
+                "text": f"{c['head']} {_listing(labels)}{c['tail']}",
+                "data": {**c["data"], "entity_id": [c["data"]["entity_id"][i] for i in mine]},
+            })  # fmt: skip
+    return kept or None
+
+
+async def answered(meta: dict[str, Any], text: str) -> Plan | None:
+    """Reprend l'ordre resté en suspens avec la réponse de l'utilisateur, sans repasser par un modèle."""
+    asked = meta.get("home_asked")
+    if not asked or time.time() - asked["at"] > ASKED_SECONDS or len(text) > 120:
+        return None
+    if "camera" in asked:
+        names = [asked["choices"][i] for i in _picked(text, [(c,) for c in asked["choices"]])]
+        if not names:
+            return None
+        plan, everything = Plan(), await devices()
+        for name in names:
+            _camera(everything, plan, name, "", asked["camera"] or None, asked["cautious"])
+        return plan
+    order = {k: v for k, v in asked["order"].items() if v is not None}
+    if missing := asked.get("missing"):
+        number = re.fullmatch(r"\D{0,12}?(\d{1,3}(?:[.,]\d)?)\s*(%|°\s*c?|degr[ée]s?|pour ?cents?)?[\s.!]*", text, re.I)
+        color = next((k for k, v in COLORS.items() if set(_words(text)) - _POLITE == set(_words(v))), None)
+        value = float(number[1].replace(",", ".")) if number else None
+        if (found := value if missing == "value" else color) is None:
+            return None
+        orders = [{**order, missing: found}]
+    elif asked["many"] and _ALL.fullmatch(text):
+        orders = [{**order, "everywhere": True}]
+    else:
+        chosen = _picked(text, [(c,) for c in asked["choices"]])
+        orders = [{**order, "name": asked["choices"][i], "room": ""} for i in chosen]
+    if not orders:
+        return None
+    plan, everything = Plan(), await devices()
+    for o in orders:
+        _order(o, everything, plan, asked["cautious"])
+    return plan
+
+
 # --- Caméras ------------------------------------------------------------------------------------------
+
+
+# Une caméra donne souvent plusieurs flux : ces mots ne changent que la qualité, pas la caméra.
+QUALITY = re.compile(r"\b(hd|sd|4k|streams?|flux|direct|main|sub|principal|secondaire)\b|[()]", re.I)
+# Avec ses fautes de frappe courantes.
+CAMERA = re.compile(r"\b(cams?|cam[ée]ras?|webcams?|cm[ée]ras?|camras?|cam[ée]rs?|camear?as?)\b", re.I)
+PRIVACY = re.compile(r"\b(privacy|confidentiel\w*|confidentialit[ée]\w*|(mode|vie) priv[ée]e?)\b", re.I)
+VIEW = re.compile(
+    r"\b(allum|montr|affich|voir|vois|regard|mets?\b|ouvr|lanc|v[ée]rifi|image|vue|snap|photo|captur|clich[ée]|instantan[ée])"
+    , re.I)
+LIFT = re.compile(r"\b(enl[èeé]v|d[ée]sactiv|retir|coup|arr[êe]t|quitt|sor[ts]|[ée]tein|supprim)", re.I)
+APPLY = re.compile(r"\b(activ|r[ée]activ|remet|mets?\b|met(s|tre)|pass|allum|lanc)", re.I)
+WHICH_CAMERA = "Quelle caméra veux-tu"
+_CHATTER = set("camera cam webcam image vue celle celui mode moi stp svp plait te s il".split())
+
+
+def _base(d: Device) -> str:
+    return " ".join(QUALITY.sub(" ", d.name).split()).strip(" -:·") or d.name
+
+
+camera_label = _base
+
+
+def _streams(pool: list[Device], wanted: list[str]) -> list[list[Device]]:
+    """Caméras désignées par ces mots, chacune avec ses flux, le meilleur d'abord."""
+
+    def known(d: Device, area: str) -> bool:
+        return _covers(wanted, _words(f"{d.name} {area}"), abbreviated=True)
+
+    # Celle qui porte ce nom passe avant celles qui sont seulement dans la même pièce.
+    found = [d for d in pool if known(d, "")] or [d for d in pool if known(d, d.area)]
+    groups: dict[tuple[str, str], list[Device]] = {}
+    for d in found:
+        groups.setdefault((_plain(_base(d)), d.area), []).append(d)
+
+    def rank(d: Device) -> tuple[bool, bool, bool]:
+        words = _words(d.name)
+        return d.silent, "sd" in words or "sub" in words, "direct" in words
+
+    return [sorted(g, key=rank) for g in groups.values()]
+
+
+def _privacy(everything: list[Device], camera: Device) -> Device | None:
+    """Interrupteur du mode confidentiel de cette caméra, s'il existe."""
+    base = _words(_base(camera))
+    return next(
+        (d for d in everything if d.kind == "plug" and PRIVACY.search(d.name) and "zone" not in _words(d.name)
+         and set(base) <= set(_words(d.name))), None,
+    )  # fmt: skip
+
+
+def _camera(everything: list[Device], plan: Plan, name: str, room: str, privacy: str | None, ask: bool) -> None:
+    pool = [d for d in everything if d.domain == "camera"]
+    wanted = list(dict.fromkeys(w for w in [*_words(name), *_words(room)] if w not in _CHATTER))
+    found = _streams(pool, wanted)
+    if not found:
+        known = [_base(g[0]) for g in _streams(pool, [])]
+        plan.said.append("Je ne trouve pas cette caméra." + (f" J'ai {_listing(known[:8])}." if known else ""))
+        return
+    if len(found) > (1 if privacy else MAX_CAMERAS):
+        what = "régler" if privacy else "voir"
+        plan.asked.append({"camera": privacy or "", "choices": [_base(g[0]) for g in found], "cautious": ask})
+        plan.said.append(f"{WHICH_CAMERA} {what} ? J'ai {_listing([_base(g[0]) for g in found[:8]])}.")
+        return
+    for group in found:
+        label, switch = _base(group[0]), _privacy(everything, group[0])
+        wish = privacy
+        if not wish:
+            if not switch or switch.state != "on":
+                plan.cameras.append(group)
+                continue
+            plan.said.append(f"{label} est en mode confidentiel : elle ne montre rien.")
+            wish = "off"
+        if not switch or switch.silent:
+            plan.said.append(f"{label} : je ne trouve pas son mode confidentiel dans Home Assistant, ou il ne répond pas.")
+        elif switch.state == wish:
+            plan.said.append(f"Le mode confidentiel de {label} est déjà {'activé' if wish == 'on' else 'désactivé'}.")
+        else:
+            verb = "J'active" if wish == "on" else "Je désactive"
+            call = {
+                "domain": switch.domain, "service": f"turn_{wish}", "names": [label], "data": {"entity_id": [switch.id]},
+                "text": f"{verb} le mode confidentiel de {label}.",
+            }  # fmt: skip
+            # La caméra va filmer : il faut un oui.
+            (plan.pending if ask or wish == "off" else plan.calls).append(call)
 
 
 async def home_camera(ctx: ToolContext, a: dict[str, Any]) -> str:
     plan = _open_plan(ctx)
-    pool = [d for d in await devices() if d.domain == "camera"]
-    name, room = a.get("name", ""), a.get("room", "")
-    if name and not [w for w in _words(name) if not _alike(w, "camera") and w not in ("image", "vue")]:
-        name = ""  # « la caméra » seule
-    found = find(pool, name=" ".join(w for w in _words(name) if not _alike(w, "camera")), room=room)
-    if not found:
-        known = f" J'ai {_listing([d.name for d in pool[:8]])}." if pool else ""
-        plan.said.append(f"Je ne trouve pas cette caméra.{known}")
-    elif len(found) > MAX_CAMERAS:
-        plan.said.append(f"Quelle caméra veux-tu voir ? J'ai {_listing([d.name for d in found[:8]])}.")
-    else:
-        plan.cameras += found
+    _camera(await devices(), plan, a.get("name", ""), a.get("room", ""), a.get("privacy"), ctx.cautious)
     return "Pris en charge."
+
+
+def camera_wish(prompt: str) -> dict[str, str] | None:
+    """Demande de caméra assez claire pour que le serveur agisse seul, si le modèle ne l'a pas fait."""
+    word = CAMERA.search(prompt)
+    if not word or re.search(r"\b(pas|pourquoi|comment|combien)\b", prompt, re.I):
+        return None
+    after = re.split(r"[,.;:!?\n]", prompt[word.end():])[0]
+    args = {"name": " ".join(w for w in _words(after)[:6] if w not in _CHATTER)}
+    if PRIVACY.search(prompt):
+        if bool(LIFT.search(prompt)) == bool(APPLY.search(prompt)):
+            return None
+        return args | {"privacy": "off" if LIFT.search(prompt) else "on"}
+    return args if VIEW.search(prompt) or word.start() == 0 else None
+
+
+_ASIDE = set(
+    "fai fait faire fais fait prend prendre donne donner envoie envoyer ok oui alor allez aira peux peut tu veux voudrai je "
+    "pouvoir me depui direct maintenant actuelle actuel encore merci bonjour son sa ce cette ca y en qui que est".split()
+) | _CHATTER  # fmt: skip
+
+
+def camera_order(everything: list[Device], prompt: str, before: list[str]) -> Plan | None:
+    """Demande de caméra comprise en entier : le serveur agit sans modèle. Rien dès qu'un mot lui échappe.
+
+    `before` : derniers messages, du plus récent au plus ancien. « Enlève son mode privé » parle de la caméra citée là."""
+    if len(prompt) > 160 or re.search(r"\b(pas|pourquoi|comment|combien|quand|si)\b", prompt, re.I):
+        return None
+    seen, private = CAMERA.search(prompt), PRIVACY.search(prompt)
+    lift, apply = bool(LIFT.search(prompt)), bool(APPLY.search(prompt))
+    if not (seen or private) or private and lift == apply or not private and not VIEW.search(prompt):
+        return None
+    if not private and re.search(r"\b([ée]tein|coup|d[ée]sactiv|arr[êe]t)", prompt, re.I):
+        return None
+    pool = [d for d in everything if d.domain == "camera"]
+    verbs = (CAMERA, PRIVACY, VIEW, LIFT, APPLY)
+    spoken = [w for part in re.findall(r"[\w-]+", prompt) if not any(v.search(part) for v in verbs) for w in _words(part)]
+    names = [w for w in spoken if w not in _ASIDE]
+    if names and not _streams(pool, names):
+        return None
+    if not names:
+        vocabulary = {w for d in pool for w in _words(f"{_base(d)} {d.area}")} - _CHATTER
+        for text in before:
+            if CAMERA.search(text) and (names := [w for w in dict.fromkeys(_words(text)) if w in vocabulary]):
+                break
+        if private and not seen and not names:
+            return None  # « active le mode privé » peut parler d'un navigateur
+        if len(_streams(pool, names)) == 0:
+            names = []
+    plan = Plan()
+    _camera(everything, plan, " ".join(names), "", ("off" if lift else "on") if private else None, False)
+    return plan
 
 
 async def snapshot(d: Device) -> bytes | None:
@@ -512,6 +752,7 @@ async def home_status(ctx: ToolContext, a: dict[str, Any]) -> str:
     plan = _open_plan(ctx)
     kind, only = a.get("kind"), a.get("only")
     pool = [d for d in await devices() if d.kind not in ("scene", "script") and d.domain != "camera"]
+    pool = pool if a.get("name") else _mains(pool, False)
     if kind in KINDS:
         pool = [d for d in pool if d.kind == kind]
     elif kind:

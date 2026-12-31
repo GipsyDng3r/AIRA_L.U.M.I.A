@@ -6,11 +6,14 @@ Souvenirs, conversations, documents, fichiers créés, missions et réglages son
 
 Le compagnon Windows garde sur le PC ses réglages, les dossiers autorisés et le journal de ses actions. Ce qu'Aira apprend sur les logiciels rejoint les souvenirs du serveur, catégorie « Logiciels du PC », à partir de la version 0.7.0 du compagnon.
 
+Les compétences qu'Aira apprend de ses erreurs sont des souvenirs, catégorie « Compétences d'Aira ». Avec ton accord, les derniers messages de la conversation partent au service qu'elle nomme pour rédiger la consigne. Les chemins de fichiers et les adresses mail en sont retirés avant l'enregistrement, mais pas avant l'envoi. Une conversation qui contient des mails ne donne jamais de compétence, et une conversation « 100 % local » la fait rédiger sur le PC.
+
 ## Ce qui sort
 
 - **Questions** : le fournisseur choisi reçoit la question, les messages précédents utiles, des extraits de documents et quelques souvenirs. Les souvenirs « 100 % local » n'y vont jamais, les sensibles seulement si tu l'autorises.
 - **Recherche Web, images, météo** : la requête, la description ou la ville partent au service concerné.
-- **Dictée du site et d'Android** : elle passe par le service vocal du navigateur ou du téléphone, souvent en ligne. Sur Windows, l'écoute et la voix restent sur le PC.
+- **Dictée du site et d'Android** : elle passe par le service vocal du navigateur ou du téléphone, souvent en ligne. Sur Windows, l'écoute reste sur le PC.
+- **Voix Sabrina du compagnon Windows** : le texte qu'Aira lit part chez HeyGen, par OpenRouter, avec la clé du serveur. La durée de conservation chez HeyGen n'est pas connue. Une réponse tirée de tes mails, de ton agenda, de ta maison ou, sans ton accord pour OpenRouter, de ton PC est lue par Estelle, sur le PC. Les conversations « 100 % local » aussi. Pour que rien ne sorte, choisis une autre voix dans les paramètres du compagnon.
 - **Sauvegardes** : une sauvegarde de Home Assistant contient tout. Si tu l'envoies dans un cloud, tes données y vont aussi.
 
 ## Données du PC

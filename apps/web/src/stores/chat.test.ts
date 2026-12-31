@@ -62,7 +62,7 @@ it("échec après réception : reprend la question déjà enregistrée, avec l'a
   await useChat.getState().send("c1", "Bonjour");
   expect(useChat.getState().failures.c1).toMatchObject({ code: "confirmation_budget", accepted: true });
   stream.mockImplementationOnce(script(done));
-  await useChat.getState().retry("c1", true);
+  await useChat.getState().retry("c1", { confirm_over_budget: true });
   expect(stream.mock.calls[1]![1]).toEqual({ content: "Bonjour", retry: true, confirm_over_budget: true });
   expect(useChat.getState().failures.c1).toBeUndefined();
 });

@@ -10,7 +10,9 @@ Privacy = Literal["memory", "local"]
 AnyPrivacy = Literal["memory", "incognito", "local"]
 Mode = Literal["chat", "auto", "agent", "mission"]
 StrategyName = Literal["economy", "balanced", "quality"]
-Category = Literal["personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences", "logiciels"]
+Category = Literal[
+    "personnelle", "technique", "projets", "conversationnelle", "agentique", "preferences", "logiciels", "competences"
+]
 Sensitivity = Literal["normal", "sensitive"]
 Usd = Annotated[Decimal, Field(ge=0, le=100000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -67,6 +69,7 @@ class SettingsPatch(In):
     share_sensitive_memories: bool | None = None
     retention_days: int | None = Field(None, ge=0, le=3650)  # 0 : conservation illimitée
     notifications: bool | None = None
+    prefer_local: bool | None = None  # le modèle du PC répond d'abord, quand il est allumé
     prefer_onemin: bool | None = None  # utiliser les crédits 1minAI avant OpenRouter
     simple_provider: Literal["auto", "mistral", "openai", "none"] | None = None  # répond aux questions simples
     # Fournisseur européen que l'utilisateur a réglé (crédit, entraînement désactivé) pour les données de son PC.
@@ -108,8 +111,18 @@ class DeviceIn(In):
     """Compagnon Windows prêt à ouvrir des fichiers. Seul le nom des dossiers autorisés est donné, pas leur emplacement."""
 
     folders: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=50)
-    # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application.
-    features: list[Literal["control"]] = Field(default_factory=list, max_length=10)
+    # Ce que ce compagnon sait faire en plus. « control » : prendre la main dans une application. « character » : créer un
+    # personnage 3D avec ComfyUI.
+    features: list[Literal["control", "music", "character"]] = Field(default_factory=list, max_length=10)
+
+
+class PcAnswerIn(In):
+    """Morceau de la réponse du modèle du PC. `status` accompagne le premier."""
+
+    status: int | None = Field(None, ge=200, le=599)
+    text: str = Field("", max_length=8_000_000)
+    end: bool = False
+    error: bool = False
 
 
 class DeviceAnswerIn(In):
@@ -121,13 +134,19 @@ class DeviceAnswerIn(In):
     data_b64: str | None = Field(None, max_length=14_000_000)
 
 
+OnlineService = Literal["", "onemin", "openrouter", "mistral", "openai", "anthropic", "gemini"]
+
+
 class MessageIn(In):
     content: Prompt
     document_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     # Reprend la dernière question (nouvel essai) au lieu d'en ajouter une.
     retry: bool = False
     confirm_over_budget: bool = False
+    online: OnlineService = ""  # service en ligne accepté pour cette réponse, quand le modèle du PC ne peut pas répondre
+    from_pc: bool = False  # posée depuis le compagnon Windows
     device: DeviceIn | None = None
+    follow_topic: bool = False  # l'application sait suivre la réponse dans une nouvelle conversation si le sujet change
 
 
 class ImageIn(In):
@@ -151,6 +170,12 @@ class IncognitoIn(In):
     operating_mode: Literal["chat", "auto"] = "auto"
     forced_model: str | None = Field(None, max_length=300)
     confirm_over_budget: bool = False
+    online: OnlineService = ""
+
+
+class VoiceIn(In):
+    text: str = Field(min_length=1, max_length=2000)
+    conversation_id: uuid.UUID | None = None
 
 
 class RouteIn(In):

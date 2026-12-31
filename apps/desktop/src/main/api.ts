@@ -1,10 +1,10 @@
 /** Échanges avec Aira Server. Ils passent par ici, jamais par les fenêtres, qui ne voient donc aucun jeton. */
 import { net } from "electron";
 import { parseSse, type SseEvent } from "../shared/sse";
-import { refreshToken, setRefreshToken, store, stored } from "./store";
+import { changeServer, refreshToken, setRefreshToken, stored } from "./store";
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -50,8 +50,9 @@ export async function setServer(input: string): Promise<void> {
   }
   if (!ok) throw new ApiError(0, "serveur_injoignable", "Aucun serveur Aira ne répond à cette adresse. Vérifie l'adresse, et que Tailscale est connecté sur ce PC.");
   if (url !== stored().server) {
-    forgetSession();
-    store({ server: url, conversation: "", missions: null });
+    await refreshing?.catch(() => null); // sa réponse vaut pour l'ancien serveur
+    accessToken = null;
+    changeServer(url);
   }
 }
 
@@ -124,10 +125,11 @@ export const siteCode = async () => (await api.post<{ code: string }>("/auth/lin
 
 export async function logout(): Promise<void> {
   try {
-    if (accessToken) await authorized("/auth/logout", { method: "POST" });
+    if (accessToken) await authorized("/auth/logout", { method: "POST", signal: AbortSignal.timeout(5000) });
   } catch {
     // Hors ligne : la session locale est tout de même effacée.
   }
+  await refreshing?.catch(() => null);
   forgetSession();
 }
 
@@ -159,6 +161,11 @@ export const api = {
   bytes: async (path: string) => {
     const r = await authorized(path);
     return { type: r.headers.get("content-type") ?? "", data: Buffer.from(await r.arrayBuffer()) };
+  },
+  /** Son brut d'une phrase : un canal, 16 bits. */
+  voice: async (text: string, conversation_id: string | undefined, signal: AbortSignal) => {
+    const r = await authorized("/voice", { ...json("POST", { text, ...(conversation_id && { conversation_id }) }), signal });
+    return { rate: Number(r.headers.get("x-sample-rate")), data: Buffer.from(await r.arrayBuffer()) };
   },
   upload: async <T>(path: string, name: string, data: ArrayBuffer) =>
     (await (await authorized(path, { method: "POST", body: data, headers: { "X-File-Name": encodeURIComponent(name) } })).json()) as T,

@@ -65,7 +65,10 @@ async def _provider() -> OpenRouterProvider:
     async with session_maker()() as db:
         provider = (await get_providers(db)).get("openrouter")
     if not isinstance(provider, OpenRouterProvider):
-        raise AiraError("La création d'images demande une clé OpenRouter, à ajouter dans Modèles IA.")
+        raise AiraError(
+            "La création d'images passe par OpenRouter, et sa clé n'est pas enregistrée sur ce serveur. Ajoute-la dans "
+            "« Modèles IA »."
+        )
     return provider
 
 
@@ -129,8 +132,13 @@ async def paint(ctx: llm.CallContext, prompt: str, ratio: str, references: Seque
             log.warning("image_en_echec", model=model, kind=exc.kind)
             if exc.kind == "refusal":  # un refus n'est pas contourné en essayant ailleurs
                 raise AiraError("Le générateur d'images a refusé cette description.", code="image_refusee") from exc
+            if exc.kind == "auth":
+                raise AiraError(
+                    "L'image n'a pas pu être créée : OpenRouter refuse la clé enregistrée sur ce serveur. Remplace-la dans "
+                    "« Modèles IA »."
+                ) from exc
             failure = failure or AiraError(f"L'image n'a pas pu être créée. {exc.user_message}", code="image_en_echec")
-            if exc.kind in ("auth", "credits"):
+            if exc.kind == "credits":
                 break
         except UnsupportedDocument as exc:
             failure = failure or exc

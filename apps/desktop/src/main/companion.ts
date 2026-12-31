@@ -7,13 +7,16 @@ import type { Approval, Attachment, AvatarEvent, ChatMessage, Mission, MissionSt
 import { outfitFor, type Weather } from "../shared/weather";
 import { wantsDance } from "../shared/wake";
 import { api, ApiError, hasFeature, isOffline, login, logout, refreshSession, setServer, setSignedOutHandler, type User } from "./api";
-import { handle, loadNotes, release } from "./device";
+import { handle, loadNotes, release, startPlanned } from "./device";
+import { keepLink } from "./link";
 import { hush, speak } from "./speaker";
 import { store, stored } from "./store";
 
 interface Host {
   publish: (state: State) => void;
   avatar: (event: AvatarEvent) => void;
+  /** Dossier des scripts fixes de Blender et de ComfyUI. */
+  scripts: string;
   notify: (title: string, body: string) => void;
   /** Il y a du nouveau, que les notifications soient permises ou non. */
   news: () => void;
@@ -40,11 +43,12 @@ const statusLabel: Record<MissionStatus, string> = {
 let host: Host;
 let user: User | null = null;
 let controller: AbortController | null = null;
+let linked: AbortController | null = null;
 let last: { text: string; accepted: boolean; attachments: Attachment[] } | null = null;
 let creating: Promise<string> | null = null;
 
 export const state: State = {
-  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], live: null, searching: null, made: [], failure: null,
+  phase: "loading", server: "", name: "", prefersIncognito: false, title: "", messages: [], previous: null, live: null, searching: null, making: null, made: [], failure: null,
   pending: [], uploading: 0, missions: [], approvals: [], settings: stored().settings, shortcutFailed: false,
   voiceError: "", ear: { status: "off", progress: 0, message: "", using: "", learning: 0 }, inputs: [],
   folders: [...stored().folders], trusted: [...stored().trusted], journal: [...stored().journal], notes: [...stored().notes], demand: null, deviceReady: false, weather: "", view: "chat", version: app.getVersion(),
@@ -61,14 +65,30 @@ export function update(patch: Partial<State>): void {
 }
 
 const failure = (e: unknown) =>
-  e instanceof ApiError ? { code: e.code, message: e.message } : { code: "erreur", message: "Une erreur inattendue est survenue." };
+  e instanceof ApiError ? {
+    code: e.code, message: e.message,
+    ...(typeof e.details.online === "string" && { online: { id: e.details.online, name: String(e.details.online_name ?? e.details.online) } }),
+  } : { code: "erreur", message: "Une erreur inattendue est survenue." };
+
+/** Le modèle de ce PC sert à Aira, depuis le PC comme depuis Android, tant que le compagnon est ouvert. */
+export function lend(): void {
+  linked?.abort();
+  linked = new AbortController();
+  void keepLink({ stream: api.stream, tell: api.tell, fetch }, linked.signal);
+}
+
+/** Prépare le modèle du PC pendant que la personne écrit ou parle. Un serveur plus ancien l'ignore. */
+export function warm(): void {
+  if (state.phase === "ready") void api.tell("/pc/warm", {}).catch(() => {});
+}
 
 function forget(): void {
   controller?.abort();
+  linked?.abort();
   user = null;
   last = null;
   hush();
-  update({ name: "", title: "", messages: [], live: null, failure: null, pending: [], missions: [], approvals: [], view: "chat" });
+  update({ name: "", title: "", messages: [], previous: null, live: null, failure: null, pending: [], missions: [], approvals: [], view: "chat" });
 }
 
 export async function begin(h?: Host): Promise<void> {
@@ -98,12 +118,16 @@ async function enter(found: User): Promise<void> {
   update({ phase: "ready", name: found.display_name, prefersIncognito: found.settings.default_privacy === "incognito", failure: null });
   host.avatar({ type: "wave" });
   void dress();
+  lend();
   void hasFeature("device").then((deviceReady) => update({ deviceReady }));
   await Promise.allSettled([reload(), watch(), loadNotes()]);
 }
 
 export async function connect(address: string): Promise<void> {
+  const before = stored().server;
   await setServer(address);
+  if (stored().server !== before) forget();
+  update({ view: "chat" });
   await begin();
 }
 export const signIn = async (email: string, password: string) => enter(await login(email, password));
@@ -147,12 +171,27 @@ function ensureConversation(): Promise<string> {
   return creating;
 }
 
+/** L'utilisateur est revenu lui-même dans cette conversation. */
+let stay = false;
+
 export function newConversation(): void {
   controller?.abort();
   hush();
   last = null;
   store({ conversation: "" });
-  update({ title: "", messages: [], live: null, failure: null, pending: [], view: "chat" });
+  update({ title: "", messages: [], previous: null, live: null, failure: null, pending: [], view: "chat" });
+}
+
+/** Revient à la conversation quittée. Le message suivant y reste, même si son sujet diffère. */
+export async function previousConversation(): Promise<void> {
+  const { previous } = state;
+  if (!previous || state.live !== null) return;
+  hush();
+  last = null;
+  stay = true;
+  store({ conversation: previous.id });
+  update({ title: previous.title, messages: [], previous: null, failure: null, view: "chat" });
+  await reload();
 }
 
 export async function attach(name: string, data: ArrayBuffer): Promise<void> {
@@ -190,10 +229,11 @@ export async function ask(text: string): Promise<void> {
   await send(text);
 }
 
-export async function retry(confirm: boolean): Promise<void> {
+/** `online` : service en ligne que l'utilisateur vient d'accepter pour cette réponse. */
+export async function retry(confirm: boolean, online = ""): Promise<void> {
   if (!last || state.live !== null) return;
   await answer({
-    content: last.text, retry: last.accepted, confirm_over_budget: confirm,
+    content: last.text, retry: last.accepted, confirm_over_budget: confirm, ...(online && { online }),
     ...(!last.accepted && { document_ids: last.attachments.map((f) => f.id) }),
   });
 }
@@ -212,6 +252,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_list") return `Je regarde dans « ${name} »`;
   if (tool === "pc_read") return `Je lis « ${name} »`;
   if (tool === "pc_launch") return `J'ouvre l'application « ${String(args.app ?? "").slice(0, 80)} »`;
+  if (tool === "pc_music") return args.action === "play" ? `Je cherche « ${[args.title, args.album, args.artist].filter(Boolean).join(", ").slice(0, 80)} » dans Amazon Music` : "Je m'occupe de la musique";
   if (tool === "pc_look") return "Je regarde la fenêtre";
   if (tool === "pc_act") return { fill: "Je remplis un champ", choose: "Je choisis dans la liste", scroll: "Je fais défiler" }[String(args.gesture)] ?? "Je clique";
   if (tool === "pc_browse") return "J'ouvre la page";
@@ -219,6 +260,7 @@ function doing(tool: string, args: Record<string, unknown>): string {
   if (tool === "pc_type") return "Je cherche la fenêtre";
   if (tool === "pc_open") return `J'ouvre « ${name} »`;
   if (tool === "pc_3d_create") return `Je modélise « ${String(args.name ?? "").slice(0, 80)} » dans Blender`;
+  if (tool === "pc_character") return "Je vérifie que ComfyUI est prêt";
   if (tool === "pc_3d_read") return "Je reprends mes objets 3D";
   if (tool === "pc_3d_print") {
     const piece = name || String(args.name ?? "").slice(0, 80);
@@ -235,8 +277,10 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   host.avatar({ type: "spin", on: true });
   update({ live: "", searching: null, made: [], failure: null });
   let text = "";
+  let finished = false;
+  let atHome = false; // le texte qui suit ne doit pas être lu par une voix en ligne
   const read = (final: boolean) => {
-    if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence);
+    if (state.settings.voice) for (const sentence of reader.feed(text, final)) speak(sentence, { conversation: stored().conversation, atHome });
   };
   const device = async (request: { id: string; tool: string; args: Record<string, unknown> }) => {
     const answer = await handle(request.tool, request.args, mine.signal);
@@ -245,15 +289,26 @@ async function answer(body: Record<string, unknown>): Promise<void> {
   try {
     const id = await ensureConversation();
     // Un serveur plus ancien refuserait un champ inconnu.
-    const controls = process.platform === "win32" && state.settings.files && hasFeature("control");
+    const hands = process.platform === "win32" && state.settings.files;
+    const skills = Promise.all((["control", "music", "character"] as const).map(async (name) => (hands && (await hasFeature(name)) ? [name] : [])));
+    const fromPc = hasFeature("local");
+    const topics = hasFeature("topics");
     // Le serveur a pu être mis à jour depuis le lancement.
     if (state.settings.files && !state.deviceReady) update({ deviceReady: await hasFeature("device") });
-    if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name), ...((await controls) && { features: ["control"] }) } };
-    let finished = false;
+    if (state.settings.files && state.deviceReady) body = { ...body, device: { folders: stored().folders.map((f) => f.name), ...((await skills).flat().length && { features: (await skills).flat() }) } };
+    if (await fromPc) body = { ...body, from_pc: true };
+    if (!stay && (await topics)) body = { ...body, follow_topic: true };
+    stay = false;
     for await (const { event, data } of api.stream(`/conversations/${id}/messages`, body, mine.signal)) {
       if (event === "message") {
         if (last) last.accepted = true;
-      } else if (event === "delta") {
+        const { conversation_id: now, title } = data as { conversation_id?: string; title?: string | null };
+        if (now && now !== id && stored().conversation === id) {
+          store({ conversation: now });
+          update({ previous: { id, title: state.title }, title: title ?? "", messages: state.messages.slice(-1) });
+        }
+      } else if (event === "private") atHome = true;
+      else if (event === "delta") {
         if (!text || state.searching !== null) {
           host.avatar({ type: "mood", mood: "calme" });
           host.avatar({ type: "spin", on: false });
@@ -289,8 +344,8 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         if (state.settings.voice) speak("C'est parti, je m'en occupe. Je te préviens dès que c'est prêt.");
         await watch();
       } else if (event === "error") {
-        const e = data as { code: string; message: string };
-        throw new ApiError(400, e.code, e.message);
+        const e = data as { code: string; message: string; details?: Record<string, unknown> };
+        throw new ApiError(400, e.code, e.message, e.details);
       } else if (event === "done") finished = true;
     }
     if (!finished) throw new ApiError(0, "flux_coupe", "La connexion a été coupée pendant la réponse.");
@@ -316,7 +371,18 @@ async function answer(body: Record<string, unknown>): Promise<void> {
         update({ live: null, made: [] });
       }
     }
+    // Une réponse arrêtée ou ratée annule ce qu'elle avait prévu.
+    void startPlanned(finished && !mine.signal.aborted, host.scripts);
   }
+}
+
+/** Dit la fin d'un travail fait après la réponse. Le message reste sur ce PC : il n'est pas dans la conversation du serveur. */
+export function tell(title: string, text: string, ok: boolean): void {
+  update({ messages: [...state.messages, { id: `made-${Date.now()}`, role: "assistant", content: text, status: "complete", attachments: [] }] });
+  host.avatar(ok ? { type: "wave" } : { type: "mood", mood: "desolee", ms: 6000 });
+  if (state.settings.notifications) host.notify(title, text);
+  host.news();
+  if (state.settings.voice) speak(text, { atHome: true });
 }
 
 // --- Tenue ------------------------------------------------------------------
@@ -375,11 +441,12 @@ function announce(news: Mission[]): void {
   host.avatar(sad ? { type: "mood", mood: "desolee", ms: 6000 } : { type: "wave" });
   if (!state.settings.voice) return;
   if (news.length > 1) return speak(`J'ai du nouveau sur ${news.length} missions. Viens voir !`);
+  const atHome = m.privacy_mode === "local";
   const title = m.title.length > 70 ? "" : `, « ${m.title} »`;
-  if (m.status === "completed") speak(`Ta mission${title} est terminée !`);
-  else if (sad) speak(`Mince, ta mission${title} a échoué.`);
-  else if (m.status === "paused") speak(`Ta mission${title} est en pause.`);
-  else speak(`J'ai besoin de ton accord pour continuer ta mission${title}.`);
+  if (m.status === "completed") speak(`Ta mission${title} est terminée !`, { atHome });
+  else if (sad) speak(`Mince, ta mission${title} a échoué.`, { atHome });
+  else if (m.status === "paused") speak(`Ta mission${title} est en pause.`, { atHome });
+  else speak(`J'ai besoin de ton accord pour continuer ta mission${title}.`, { atHome });
 }
 
 export async function decide(id: string, approve: boolean): Promise<void> {

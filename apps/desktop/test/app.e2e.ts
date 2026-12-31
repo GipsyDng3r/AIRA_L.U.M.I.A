@@ -141,11 +141,15 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   await chat.getByRole("button", { name: "idées.pdf" }).waitFor();
   await chat.screenshot({ path: join(shots, "chat.png"), omitBackground: true });
   const spoken = () => avatar.evaluate(() => (window as unknown as { spoken: { rate: number; seconds: number; peak: number }[] }).spoken);
-  await expect.poll(async () => (await spoken()).length, { timeout: 100_000 }).toBeGreaterThanOrEqual(5);
+  await expect.poll(async () => (await spoken()).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
   const all = await spoken();
   expect(all.every((s) => s.peak > 0.05 && s.seconds > 0.3)).toBe(true);
-  // 24 kHz : c'est bien Estelle qui parle, pas la voix de secours.
-  expect(all.every((s) => s.rate === 24_000)).toBe(true);
+  // 44,1 kHz : c'est bien la voix du serveur. Les phrases qui attendent partent ensemble.
+  expect(all.every((s) => s.rate === 44_100)).toBe(true);
+  const asked = () => server.seen.filter((r) => r.path === "/voice").map((r) => JSON.parse(r.body) as { text: string; conversation_id: string });
+  await expect.poll(() => asked().map((a) => a.text).join(" "), { timeout: 20_000 }).toContain("Laquelle te tente ?");
+  expect(asked().length).toBeLessThan(5);
+  expect(asked()[0]).toMatchObject({ text: "Bien sûr !", conversation_id: "c1" });
   await avatar.screenshot({ path: join(shots, "avatar-parle.png"), omitBackground: true });
   // Le bureau entier, tel qu'on le voit : fenêtres transparentes comprises.
   if (process.platform === "win32") {
@@ -156,6 +160,19 @@ it("envoie un fichier et une question, affiche la réponse et la lit à voix hau
   expect(JSON.parse(sent.body)).toMatchObject({ content: "Une idée pour ce soir ?", document_ids: ["d1"] });
 }, 180_000);
 
+it("dit que la clé manque, et parle avec Estelle", async () => {
+  server.voice.keyless = true;
+  await avatar.evaluate(() => void ((window as unknown as { spoken: unknown[] }).spoken = []));
+  const before = server.seen.filter((r) => r.path === "/voice").length;
+  await chat.evaluate(() => window.aira.call("tryVoice"));
+  await chat.getByText("Il manque la clé OpenRouter sur le serveur d'Aira.").first().waitFor();
+  const rates = () => avatar.evaluate(() => (window as unknown as { spoken: { rate: number }[] }).spoken.map((s) => s.rate));
+  // L'explication, puis la phrase, sans redemander au serveur.
+  await expect.poll(rates, { timeout: 100_000 }).toEqual([24_000, 24_000]);
+  expect(server.seen.filter((r) => r.path === "/voice").length).toBe(before + 1);
+  server.voice.keyless = false;
+}, 120_000);
+
 it("propose de continuer quand le budget est atteint", async () => {
   server.fail.next = "confirmation_budget";
   await chat.getByLabel("Message").fill("Encore une ?");
@@ -164,6 +181,17 @@ it("propose de continuer quand le budget est atteint", async () => {
   await chat.getByRole("button", { name: "Continuer quand même" }).click();
   await expect.poll(() => JSON.parse(server.seen.filter((r) => r.path.endsWith("/messages")).at(-1)!.body)).toMatchObject({ retry: true, confirm_over_budget: true });
   await chat.getByRole("button", { name: "Envoyer" }).waitFor();
+}, 30_000);
+
+it("suit la réponse dans une nouvelle conversation, et revient à la précédente", async () => {
+  await chat.getByLabel("Message").fill("Dessine un cube");
+  await chat.getByRole("button", { name: "Envoyer" }).click();
+  await chat.getByText("Voilà ton cube.").waitFor();
+  await expect.poll(() => chat.locator(".title").textContent()).toBe("Un cube");
+  await expect.poll(() => chat.locator(".messages article").count()).toBe(2);
+  await chat.getByRole("button", { name: /^Revenir à/ }).click();
+  await expect.poll(() => chat.locator(".title").textContent()).toBe("Idées pour ce soir");
+  expect(await chat.getByText("Nouveau sujet").count()).toBe(0);
 }, 30_000);
 
 it("prévient quand une mission se termine", async () => {
@@ -207,6 +235,40 @@ it("laisse passer les clics autour d'Aira et ouvre la bulle quand on la touche",
     await expect.poll(chatVisible).toBe(visible);
   }
 });
+
+it.runIf(process.platform === "win32")("revient au premier plan quand Windows l'en a retirée", async () => {
+  const handle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("avatar"))!.getNativeWindowHandle().readBigUInt64LE().toString());
+  // Une fenêtre ordinaire agrandie, Aira envoyée tout en bas, puis une fenêtre en plein écran.
+  const script = `
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Z {
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr w, uint c);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  public static bool Above(IntPtr a, IntPtr b) { for (var w = GetWindow(b, 3); w != IntPtr.Zero; w = GetWindow(w, 3)) if (w == a) return true; return false; }
+}
+"@
+$aira = [IntPtr]::new([long]${handle})
+function Wait($s) { $until = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $until) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 } }
+$f = New-Object Windows.Forms.Form
+$f.WindowState = "Maximized"; $f.Show(); [void][Z]::SetForegroundWindow($f.Handle); Wait 1
+[void][Z]::SetWindowPos($aira, [IntPtr]1, 0, 0, 0, 0, 0x13)
+"perdue=" + [Z]::Above($f.Handle, $aira)
+Wait 7
+"revenue=" + [Z]::Above($aira, $f.Handle)
+$f.WindowState = "Normal"; $f.FormBorderStyle = "None"; $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$f.Activate(); [void][Z]::SetForegroundWindow($f.Handle); Wait 8
+"plein-ecran-devant=" + [Z]::Above($f.Handle, $aira)
+$f.Close(); Wait 7
+"fini"`;
+  const seen = execFileSync("powershell", ["-NoProfile", "-STA", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")]).toString();
+  process.stderr.write(`[premier plan] ${seen.replace(/\s+/g, " ")}\n`);
+  expect(seen).toContain("perdue=True");
+  expect(seen).toContain("revenue=True");
+}, 90_000);
 
 it("règle la taille, la voix et le raccourci", async () => {
   await chat.evaluate(() => window.aira.call("view", "settings"));
@@ -483,7 +545,7 @@ it.runIf(process.env.AIRA_3D)("construit un objet dans Blender et prépare son i
     await chat.evaluate(() => (window as unknown as Window).aira.call("view", "chat"));
     expect(await act("pc_3d_create", { name: "Marteau", parts: [{ shape: "box" }] })).toContain("Forme 1 : size");
     const cube = { shape: "box", size: [10, 10, 10] };
-    expect(await act("pc_3d_create", { name: "Dés", parts: [cube, { ...cube, at: [20, 0, 0] }] })).toContain("2 morceaux");
+    expect(await act("pc_3d_create", { name: "Dés", parts: [cube, { ...cube, at: [200, 0, 0] }] })).toContain("2 morceaux");
     expect(await act("pc_3d_create", hammer, "Refuser")).toContain("n'a pas enregistré");
     expect(existsSync(join(documents, "Aira 3D"))).toBe(false);
     expect(await act("pc_3d_create", hammer, "Enregistrer", "objet.png")).toContain("80 × 45 × 127,5 mm");
@@ -758,3 +820,48 @@ it("retrouve la session et la conversation au redémarrage", async () => {
   // Lancé seul, cet essai n'a pas de conversation à retrouver.
   if (server.seen.some((r) => r.path === "/conversations/c1/messages")) await chat.getByText("Une idée pour ce soir ?").waitFor();
 }, 60_000);
+
+it("change de serveur depuis les réglages, même hors ligne, et revient sans mot de passe", async () => {
+  const phase = () => chat.evaluate(async () => ((await window.aira.call("state")) as { phase: string }).phase);
+  const settings = () => chat.evaluate(() => window.aira.call("view", "settings"));
+  const move = async (url: string) => {
+    await settings();
+    await chat.getByRole("button", { name: "Changer de serveur" }).click();
+    await chat.getByLabel("Adresse d'Aira Server").fill(url);
+    await chat.getByRole("button", { name: "Continuer" }).click();
+  };
+  const login = async () => {
+    await chat.getByLabel("Adresse e-mail").fill("a@b.fr");
+    await chat.getByLabel("Mot de passe").fill("motdepasse1");
+    await chat.getByRole("button", { name: "Se connecter" }).click();
+    await expect.poll(phase).toBe("ready");
+  };
+  const other = await startServer();
+  try {
+    await move(other.url);
+    // Le même choix, fait cette fois depuis la page de connexion.
+    await chat.getByRole("button", { name: "Changer de serveur" }).click();
+    await chat.getByRole("button", { name: "Continuer" }).click();
+    await login();
+    expect(server.seen.some((r) => r.path === "/auth/logout")).toBe(false);
+    const kept = JSON.parse(readFileSync(join(data, "aira.json"), "utf8")).others[server.url]?.session;
+    await move(server.url);
+    if (kept) await expect.poll(phase).toBe("ready");
+    else await login();
+    await move(other.url);
+    if (kept) await expect.poll(phase).toBe("ready");
+    else await login();
+    if (!kept) return; // sans coffre système, la session ne survit pas au redémarrage
+    // Serveur éteint au démarrage : le choix reste dans les réglages.
+    other.close();
+    await app.close();
+    await launch();
+    await expect.poll(phase, { timeout: 30_000 }).toBe("offline");
+    await settings();
+    await chat.getByRole("button", { name: "Se déconnecter" }).waitFor();
+    await move(server.url);
+    await expect.poll(phase).toBe("ready");
+  } finally {
+    other.close();
+  }
+}, 90_000);

@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.security import decrypt_secret
-from app.models import ProviderCredential
-from app.providers import names
+from app.models import ModelEntry, ProviderCredential
+from app.providers import names, pc_link
 from app.providers.anthropic import AnthropicProvider
 from app.providers.base import Provider
 from app.providers.gemini import GeminiProvider
@@ -51,6 +51,13 @@ async def stored_credentials(db: AsyncSession) -> dict[str, str]:
     return {r.provider: r.encrypted_value for r in rows}
 
 
+async def pc_known(db: AsyncSession) -> bool:
+    """Un PC a-t-il un modèle pour Aira, qu'il soit allumé ou non ?"""
+    if get_settings().ollama_base_url or await pc_link.present():
+        return True
+    return bool(await db.scalar(select(ModelEntry.id).where(ModelEntry.is_local).limit(1)))
+
+
 async def get_providers(db: AsyncSession) -> dict[str, Provider]:
     s = get_settings()
     stored = await stored_credentials(db)
@@ -62,4 +69,6 @@ async def get_providers(db: AsyncSession) -> dict[str, Provider]:
             out[name] = cls(getattr(s, f"{name}_base_url"), key, http_client())
     if s.ollama_base_url:
         out["ollama"] = OllamaProvider(s.ollama_base_url, None, http_client())
+    elif await pc_known(db):
+        out["ollama"] = OllamaProvider(pc_link.URL, None, pc_link.client(s.provider_timeout_seconds))
     return out

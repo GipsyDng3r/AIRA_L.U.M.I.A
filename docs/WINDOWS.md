@@ -30,7 +30,9 @@ Quand une mission se termine, échoue ou attend un accord, une notification s'af
 
 ## Voix
 
-Les réponses sont lues par Estelle, une voix française de [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (Kyutai), qui tourne sur le PC : ni abonnement, ni envoi du texte à un service. Elle commence à parler avant d'avoir fini de calculer la phrase. Cinq autres voix, de [Supertonic 3](https://github.com/supertone-inc/supertonic), restent proposées dans les paramètres, avec un réglage de vitesse qu'Estelle n'a pas. Si Estelle ne démarre pas (processeur sans AVX2, par exemple), l'une d'elles la remplace. Le code, les tableaux et les adresses ne sont pas lus. Au-delà de 500 caractères, Aira renvoie à l'écran, sauf réglage contraire. Les licences des modèles interdisent de s'en servir pour tromper ou usurper une identité.
+Les réponses sont lues par Sabrina, une voix de [HeyGen](https://openrouter.ai/heygen) produite en ligne par la version gratuite d'OpenRouter. Il faut une clé OpenRouter dans *Modèles IA*, sur le site d'Aira ; elle reste sur le serveur. La version payante n'est jamais utilisée. La version gratuite accepte 20 demandes par minute, et 50 ou 1 000 par jour selon le compte. Le texte lu sort donc de chez toi ([détails](PRIVACY.md)). Sans Internet, sans clé, au-delà de la limite ou pour un contenu privé, Estelle prend le relais, et les paramètres disent pourquoi.
+
+Estelle est une voix française de [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (Kyutai), qui tourne sur le PC : ni abonnement, ni envoi du texte à un service. Elle commence à parler avant d'avoir fini de calculer la phrase. Cinq autres voix du PC, de [Supertonic 3](https://github.com/supertone-inc/supertonic), restent proposées dans les paramètres, avec un réglage de vitesse qu'Estelle n'a pas. Si Estelle ne démarre pas (processeur sans AVX2, par exemple), l'une d'elles la remplace. Le code, les tableaux et les adresses ne sont pas lus. Au-delà de 500 caractères, Aira renvoie à l'écran, sauf réglage contraire. Les licences des modèles interdisent de s'en servir pour tromper ou usurper une identité.
 
 *Volume de sa voix*, dans les paramètres, règle Aira sans toucher au volume du PC ni des autres programmes : de 20 à 200 %, où elle s'entend nettement plus fort sans saturer.
 
@@ -75,6 +77,10 @@ Elle n'écrit que du texte, jamais un programme ni un script Windows, quand elle
 ## Objets 3D
 
 « Aira, fais-moi un crochet de 4 cm pour une étagère de 18 mm » : elle décrit l'objet, [Blender](https://www.blender.org) 4.2 ou plus récent le construit sans ouvrir sa fenêtre, et son aperçu s'affiche avec ses dimensions. *Enregistrer* le range dans `Documents\Aira 3D`, en STL et en fichier Blender. « Plus grand », « ajoute mon prénom dessus » repartent de l'objet précédent.
+
+« Fais-moi une figurine de dragon » : pour un personnage, un animal ou une créature, Aira se sert de ton [ComfyUI](https://www.comfy.org), installé avec Comfy Desktop, avec l'extension [ComfyUI-3D-rocm](https://github.com/TwelveNights/ComfyUI-3D-rocm), le modèle TripoSG et un modèle d'images Animagine XL. Elle ne les installe pas elle-même. Elle dessine d'abord un personnage original et te montre l'image : *Le faire en 3D*, *Une autre image* ou *Annuler*. La sculpture prend ensuite environ quatre minutes sur une RX 5700 XT, puis Blender prépare le STL, avec un socle s'il risque de basculer. Tu peux aussi partir de ton propre dessin, de face, sur un fond uni. Aira ne copie pas les personnages connus : elle en propose un à elle.
+
+Pendant ce travail, la carte graphique est entièrement prise : le modèle du PC est mis en pause, puis ramené. ComfyUI doit être fermé avant de commencer. Aira en lance un à part, que seul ce PC peut joindre, sans toucher à tes images ni à tes réglages, et le ferme à la fin. *Arrêter la création* rend la carte tout de suite.
 
 « Imprime-le en PETG » prépare l'impression avec [OrcaSlicer](https://www.orcaslicer.com) 2.5 ou plus récent et tes propres profils d'imprimante, de filament et de qualité. Aira annonce la durée et le filament nécessaires, puis ouvre OrcaSlicer avec l'objet et les bons réglages. C'est toi qui lances l'impression. Le G-code est aussi enregistré à côté du STL.
 

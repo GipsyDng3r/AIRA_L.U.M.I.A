@@ -46,7 +46,10 @@ class Constraints:
     min_quality: float = 0.0
     no_retention: bool = False
     prefer: str | None = None  # fournisseur dont les crédits passent avant les autres
+    local_first: bool = False  # le PC répond d'abord ; sinon, le choix se fait comme sans lui
     simple: str | None = None  # fournisseur choisi pour les questions simples, qui passe avant tout
+    relay: bool = False  # le PC ne suffit pas : 1minAI, puis OpenRouter, puis les autres, dans cet ordre strict
+    free_only: bool = False  # sans accord, seuls les crédits 1minAI et les modèles gratuits d'OpenRouter servent
 
 
 @dataclass(slots=True)
@@ -91,6 +94,20 @@ def delay(m: ModelInfo) -> int | None:
     return m.latency_ms
 
 
+def costless(m: ModelInfo) -> bool:
+    """Modèle distant gratuit."""
+    return not m.is_local and m.priced and not m.input_price and not m.output_price
+
+
+def _in_turn(pool: list[ModelInfo], c: Constraints) -> list[ModelInfo]:
+    """Modèles du premier service capable de répondre. Le choix entre eux suit ensuite la demande, comme d'habitude."""
+    order = [c.simple, c.prefer, "openrouter", "onemin"]
+    for provider in dict.fromkeys(p for p in order if p):
+        if found := [m for m in pool if m.provider == provider]:
+            return found
+    return pool
+
+
 def rejection(m: ModelInfo, a: Analysis, c: Constraints) -> str | None:
     """Raison pour laquelle un modèle ne peut pas traiter la demande, ou None."""
     if not m.available or not m.enabled:
@@ -101,6 +118,11 @@ def rejection(m: ModelInfo, a: Analysis, c: Constraints) -> str | None:
         return "non local"
     if c.no_retention and m.provider in RETAINING:
         return "ce fournisseur conserve les échanges, ce que le mode incognito exclut"
+    if c.free_only and not m.is_local and m.provider not in ("onemin", c.simple):
+        if m.provider != "openrouter" or not costless(m):
+            return "payant, ce qui demande un accord"
+        if c.no_retention:
+            return "un modèle gratuit réutilise souvent les échanges, ce que le mode incognito exclut"
     if a.needs_vision and "vision" not in m.capabilities:
         return "ne lit pas les images"
     if a.needs_tools and "tools" not in m.capabilities:
@@ -144,9 +166,11 @@ def select(
         if rejection(m, analysis, c) is None
         and task_quality(m, analysis) > c.min_quality
         and (m.priced or strategy == Strategy.QUALITY)
-        # Un modèle distant gratuit réutilise souvent les données : il reste disponible, mais sur choix explicite.
-        and (m.is_local or not (m.priced and not m.input_price and not m.output_price))
+        # Un modèle distant gratuit réutilise souvent les données : il ne sert que sur choix explicite, ou en relais du PC.
+        and (c.free_only or not costless(m))
     ]
+    if c.relay and not (c.local_first and any(m.is_local for m in pool)):
+        pool = _in_turn(pool, c)
     hurried = c.prefer_fast and strategy != Strategy.QUALITY
 
     def prompt_enough(m: ModelInfo) -> bool:
@@ -174,7 +198,10 @@ def select(
 
     need = 0.3 + 0.6 * analysis.complexity
     preferred = False
-    if chosen:
+    at_home = [m for m in pool if c.local_first and m.is_local]
+    if at_home:
+        pool, chosen = at_home, []
+    elif chosen:
         pool = [m for m in chosen if m.quality_source == "benchmark"] or chosen
     elif c.prefer and any(m.provider != c.prefer for m in pool):
         # Ses crédits d'abord, sauf si aucun de ses modèles n'est au niveau de la demande.
@@ -215,12 +242,16 @@ def select(
     ]
     if chosen:
         reasons.append("Question simple : confiée au fournisseur réservé à cet usage (réglable dans Modèles IA).")
+    if at_home:
+        reasons.append("Ton PC répond en premier (réglable dans Modèles IA).")
     if preferred:
         reasons.append("Tes crédits 1minAI sont utilisés en premier (réglable dans Modèles IA).")
     if analysis.signals:
         reasons.append("Indices : " + ", ".join(analysis.signals) + ".")
     if q < need:
         reasons.append("Aucun modèle compatible n'atteint le niveau visé ; c'est le meilleur compromis.")
+    if c.relay and not at_home:
+        reasons.append("Relais du PC : 1minAI d'abord, puis OpenRouter.")
     if c.local_only:
         reasons.append("Mode 100 % local : seuls les modèles Ollama ont été considérés.")
     elif c.max_cost is not None:

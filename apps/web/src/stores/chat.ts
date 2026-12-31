@@ -24,6 +24,9 @@ export interface Failure {
   code: string;
   message: string;
   alternative?: { id: string; name: string } | null;
+  /** Service en ligne qui peut répondre à la place du PC, si l'utilisateur l'accepte. */
+  online?: string;
+  onlineName?: string;
   /** Question à renvoyer. `accepted` : le serveur l'a déjà enregistrée, il suffit de la reprendre. */
   content: string;
   options: SendOptions;
@@ -60,9 +63,9 @@ interface ChatState {
   incognito: Incognito;
   setIncognito: (patch: Partial<Incognito>) => void;
   send: (id: string, content: string, options?: SendOptions) => Promise<void>;
-  sendIncognito: (content: string, options?: Pick<SendOptions, "retry" | "confirm_over_budget">) => Promise<void>;
+  sendIncognito: (content: string, options?: Pick<SendOptions, "retry" | "confirm_over_budget" | "online">) => Promise<void>;
   /** Reprend la question qui a échoué, en l'envoyant de nouveau seulement si le serveur ne l'a jamais reçue. */
-  retry: (id: string, confirm_over_budget?: boolean) => Promise<void>;
+  retry: (id: string, agreed?: Pick<SendOptions, "confirm_over_budget" | "online">) => Promise<void>;
   stop: (id: string) => void;
   clearFailure: (id: string) => void;
   /** Dernier fichier reçu par conversation, gardé jusqu'à ce que l'écran l'ait vu, même si la réponse est déjà finie. */
@@ -76,6 +79,8 @@ export interface SendOptions {
   attachments?: Message["attachments"];
   retry?: boolean;
   confirm_over_budget?: boolean;
+  /** Service en ligne accepté pour cette réponse, quand le modèle du PC ne peut pas répondre. */
+  online?: string;
 }
 
 const emptyIncognito = (): Incognito => ({ messages: [], files: [], mode: "auto", strategy: "balanced", forced_model: null });
@@ -110,7 +115,7 @@ export const useChat = create<ChatState>((set, get) => {
     const request = { content, options, accepted: options.retry || (get().live[id]?.accepted ?? false) };
     const failure: Failure =
       e instanceof ApiError
-        ? { ...request, code: e.code, message: e.message, alternative: e.details.alternative as Failure["alternative"] }
+        ? { ...request, code: e.code, message: e.message, alternative: e.details.alternative as Failure["alternative"], online: e.details.online as string | undefined, onlineName: e.details.online_name as string | undefined }
         : { ...request, code: "erreur", message: t("Une erreur inattendue est survenue.") };
     set({ failures: { ...get().failures, [id]: failure } });
   };
@@ -178,13 +183,13 @@ export const useChat = create<ChatState>((set, get) => {
     arrived: {},
     see: (id) => set({ arrived: { ...get().arrived, [id]: undefined } }),
     clearFailure: (id) => set({ failures: { ...get().failures, [id]: undefined } }),
-    retry: (id, confirm_over_budget = false) => {
+    retry: (id, agreed = {}) => {
       const failure = get().failures[id];
-      if (id === INCOGNITO) return get().sendIncognito("", { retry: true, confirm_over_budget });
+      if (id === INCOGNITO) return get().sendIncognito("", { retry: true, ...agreed });
       const known = failure && !failure.accepted;
       return known
-        ? get().send(id, failure.content, { ...failure.options, confirm_over_budget })
-        : get().send(id, failure?.content || lastQuestion(id), { retry: true, confirm_over_budget });
+        ? get().send(id, failure.content, { ...failure.options, ...agreed })
+        : get().send(id, failure?.content || lastQuestion(id), { retry: true, ...agreed });
     },
     stop: (id) => get().live[id]?.controller.abort(),
 
@@ -242,6 +247,7 @@ export const useChat = create<ChatState>((set, get) => {
           strategy,
           forced_model,
           confirm_over_budget: options.confirm_over_budget ?? false,
+          ...(options.online && { online: options.online }),
         });
         if (result) append(localMessage("assistant", result.text, { meta: result.meta, attachments: result.files }));
       } catch (e) {

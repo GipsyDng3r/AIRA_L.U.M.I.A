@@ -18,6 +18,7 @@ from app.billing.service import release_stale_reservations
 from app.core import telemetry
 from app.core.background import drain
 from app.core.config import get_settings
+from app.core.errors import NoModelAvailable
 from app.core.logging import configure_logging, error_info, log
 from app.core.redis import QUEUE, close_redis, get_redis
 from app.database.session import dispose_engine, session_maker
@@ -26,6 +27,7 @@ from app.models import User
 from app.privacy.data import apply_retention
 from app.providers.registry import close_http_client
 from app.router.registry import refresh_registry, registry_age_minutes
+from app.services import warm
 from app.services.chat import summarize
 
 
@@ -41,7 +43,14 @@ async def handle(job: dict[str, Any]) -> None:
             user = await db.get(User, uuid.UUID(job["user_id"]))
             # Le consentement est relu au moment d'agir : il a pu être retiré entre-temps.
             if user:
-                await extract_memories(db, item, user.settings.get("auto_memory", "off"))
+                try:
+                    await extract_memories(db, item, user.settings.get("auto_memory", "off"))
+                except NoModelAvailable as exc:
+                    if exc.code != "pc_eteint":  # la mémoire attend le PC : la prochaine extraction relira ces messages
+                        raise
+                else:
+                    if await get_redis().exists(warm.HOT):  # en pleine discussion
+                        await warm.warm(user.id, again=True)
     else:
         log.warning("tache_inconnue", kind=str(kind))
 

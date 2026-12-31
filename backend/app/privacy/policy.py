@@ -85,7 +85,9 @@ def without_home(content: str, meta: dict[str, Any]) -> str:
 def ollama_is_private() -> bool:
     """Un Ollama exposé sur une adresse publique ne peut pas être présenté comme « local »."""
     url = get_settings().ollama_base_url
-    host = urlsplit(url).hostname if url else None
+    if not url:
+        return True  # par le compagnon Windows, qui ne joint que le PC lui-même
+    host = urlsplit(url).hostname
     if not host:
         return False
     try:

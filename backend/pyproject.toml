@@ -37,6 +37,9 @@ dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.11", "mypy>=1.15", "pip-audit>
 
 [tool.uv]
 package = false
+# Pillow n'est pas installé : CVE-2026-137940 n'a pas de version corrigée, et Aira ne traite aucune image avec lui.
+# python-pptx l'importe quand même : voir app/documents/slides.py.
+override-dependencies = ["pillow ; sys_platform == 'never'"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

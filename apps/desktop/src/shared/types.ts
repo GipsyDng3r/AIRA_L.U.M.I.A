@@ -33,13 +33,16 @@ export interface Settings {
   files: boolean;
 }
 export const defaults: Settings = {
-  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 10, speed: 1.05, volume: 1, readAll: false,
+  size: "moyenne", shortcut: "Control+Shift+Space", voice: true, speaker: 11, speed: 1.05, volume: 1, readAll: false,
   notifications: true, hello: true, autostart: false, listen: false, mic: null, calls: [], outfit: "auto", city: "", files: true,
 };
 /** Estelle a son propre moteur, plus rapide, qui n'a pas de réglage de vitesse. */
 export const ESTELLE = 10;
+/** Sabrina est produite en ligne, par le serveur d'Aira. Estelle la remplace quand ce n'est pas possible. */
+export const SABRINA = 11;
 export const VOICES = [
-  { id: ESTELLE, label: "Estelle" },
+  { id: SABRINA, label: "Sabrina (en ligne)" },
+  { id: ESTELLE, label: "Estelle (sur ce PC)" },
   { id: 1, label: "Vive et enjouée" },
   { id: 3, label: "Assurée" },
   { id: 0, label: "Posée" },
@@ -70,6 +73,7 @@ export interface Mission {
   id: string;
   title: string;
   status: MissionStatus;
+  privacy_mode?: string;
   report: string;
   error: string;
   created_at: string;
@@ -86,6 +90,8 @@ export interface Approval {
 export interface Failure {
   code: string;
   message: string;
+  /** Service en ligne qui peut répondre à la place du modèle de ce PC, si l'utilisateur l'accepte. */
+  online?: { id: string; name: string };
 }
 /** Dossier que l'utilisateur a autorisé. Aira n'en connaît que le nom. */
 export interface Folder {
@@ -109,11 +115,12 @@ export interface Trust {
   name: string;
   always: boolean;
 }
-export type Scope = "once" | "session" | "always";
+/** `again` : une autre image du même personnage. */
+export type Scope = "once" | "session" | "always" | "again";
 /** Action sur le PC qui attend un accord. */
 export interface Demand {
   id: string;
-  kind: "access" | "write" | "move" | "delete" | "type" | "change" | "share" | "learn" | "object" | "print";
+  kind: "access" | "write" | "move" | "delete" | "type" | "change" | "share" | "learn" | "object" | "print" | "sketch";
   path: string;
   to?: string;
   before?: string;
@@ -121,6 +128,8 @@ export interface Demand {
   /** Aperçu d'un objet 3D, en data:image/png. */
   picture?: string;
   detail: string;
+  /** Propose aussi une autre image. */
+  again?: boolean;
   /** Application pour laquelle l'accord peut durer. Absent, il ne vaut que pour cette fois. */
   app?: string;
 }
@@ -146,10 +155,14 @@ export interface State {
   prefersIncognito: boolean;
   title: string;
   messages: ChatMessage[];
+  /** Conversation quittée parce que le sujet a changé, où l'on peut revenir. */
+  previous: { id: string; title: string } | null;
   /** Réponse en cours d'écriture, ou null. */
   live: string | null;
   /** Ce qu'elle cherche sur Internet en ce moment, ou null. */
   searching: string | null;
+  /** Personnage 3D en cours de création : ce qu'elle fait, ou null. */
+  making: string | null;
   /** Fichiers et images reçus pendant la réponse en cours. */
   made: Attachment[];
   failure: Failure | null;
@@ -207,9 +220,11 @@ export interface Calls {
   logout: () => void;
   retryConnection: () => void;
   send: (text: string) => void;
-  retry: (confirmOverBudget: boolean) => void;
+  retry: (confirmOverBudget: boolean, online?: string) => void;
   stop: () => void;
+  stopMaking: () => void;
   newConversation: () => void;
+  previousConversation: () => Promise<void>;
   attach: (name: string, data: ArrayBuffer) => void;
   detach: (id: string) => void;
   download: (file: Attachment) => void;

@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { ESTELLE, VOICES, type Settings, type State } from "../shared/types";
-import { aira, useAction } from "./App";
+import { ESTELLE, SABRINA, VOICES, type Settings, type State } from "../shared/types";
+import { aira, Server, useAction } from "./App";
 
 const names: Record<string, string> = { Control: "Ctrl", Shift: "Maj", Space: "Espace", Super: "Windows" };
 const pretty = (shortcut: string) => shortcut.split("+").map((k) => names[k] ?? k).join(" + ");
@@ -52,10 +52,12 @@ export function Preferences({ state }: { state: State }) {
   const [city, setCity] = useState(s.city);
   const { ear } = state;
   const folder = useAction();
+  const [changing, setChanging] = useState(false);
   const site = (page: string) => void aira.call("openSite", page);
   const check = (key: "voice" | "readAll" | "notifications" | "hello" | "autostart" | "listen" | "files", label: string) => (
     <label className="check"><span>{label}</span><input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   );
+  if (changing) return <Server state={state} onClose={() => setChanging(false)} />;
   return (
     <div className="page top">
       <h2>Voix</h2>
@@ -64,7 +66,8 @@ export function Preferences({ state }: { state: State }) {
         <select value={s.speaker} onChange={(e) => set({ speaker: Number(e.target.value) })}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select>
       </label>
       <label className="line"><span>Volume de sa voix</span><input type="range" min={0.2} max={2} step={0.1} value={s.volume} aria-valuetext={`${Math.round(s.volume * 100)} %`} onChange={(e) => set({ volume: Number(e.target.value) })} /><small>{Math.round(s.volume * 100)} %</small></label>
-      {s.speaker !== ESTELLE && <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>}
+      {s.speaker !== ESTELLE && s.speaker !== SABRINA && <label className="line"><span>Vitesse</span><input type="range" min={0.8} max={1.4} step={0.05} value={s.speed} onChange={(e) => set({ speed: Number(e.target.value) })} /></label>}
+      {s.speaker === SABRINA && <p className="note">Le texte lu part chez HeyGen, par OpenRouter. C'est gratuit. Sans Internet, et pour tes mails, ta maison ou les données de ton PC, Estelle lit à sa place.</p>}
       {check("readAll", "Lire aussi les longues réponses en entier")}
       <button onClick={() => void aira.call("tryVoice")}>Écouter</button>
       {state.voiceError && <p className="error">{state.voiceError}</p>}
@@ -168,10 +171,13 @@ export function Preferences({ state }: { state: State }) {
 
           <h2>Compte</h2>
           <p>{state.name && `${state.name} · `}{state.server}</p>
-          {state.phase === "ready" && <button disabled={busy} onClick={() => void run(() => aira.call("logout"))}>Se déconnecter</button>}
+          <div className="buttons">
+            <button onClick={() => setChanging(true)}>Changer de serveur</button>
+            {(state.phase === "ready" || state.phase === "offline") && <button disabled={busy} onClick={() => void run(() => aira.call("logout"))}>Se déconnecter</button>}
+          </div>
         </>
       )}
-      <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix est calculée sur ce PC avec Pocket TTS ou Supertonic 3, et l'écoute avec Kroko ASR.</small>
+      <small className="note">Compagnon AIRA L.U.M.I.A {state.version}. La voix vient de HeyGen en ligne, ou de Pocket TTS et Supertonic 3 sur ce PC. L'écoute est faite sur ce PC avec Kroko ASR.</small>
     </div>
   );
 }

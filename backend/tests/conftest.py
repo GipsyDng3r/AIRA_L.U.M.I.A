@@ -20,6 +20,7 @@ os.environ.update(
     RATE_LIMIT_PER_MINUTE="5000",
     OPENROUTER_API_KEY="cle-openrouter-de-test",
     OLLAMA_BASE_URL="http://127.0.0.1:11434",
+    LOCAL_FIRST="false",  # les tests de cette priorité l'activent
     DATA_DIR=f"/tmp/aira-tests-{worker}",
 )
 
@@ -37,7 +38,7 @@ from app.core.redis import get_redis  # noqa: E402
 from app.database.session import session_maker  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models import Base, User  # noqa: E402
-from app.providers import credit  # noqa: E402
+from app.providers import credit, ollama  # noqa: E402
 from app.providers import registry as provider_registry  # noqa: E402
 from app.router.registry import refresh_registry  # noqa: E402
 from app.services import images, llm  # noqa: E402
@@ -84,6 +85,8 @@ def upstream(monkeypatch):
     monkeypatch.setattr(llm, "_observed", {})
     monkeypatch.setattr(llm, "_down", {})
     monkeypatch.setattr(llm, "_refused", {})
+    monkeypatch.setattr(ollama, "_loaded", {})
+    monkeypatch.setattr(ollama, "_seen", {})
     credit.forget()
     monkeypatch.setattr(weather, "_cache", {})
     monkeypatch.setattr(provider_registry, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)))

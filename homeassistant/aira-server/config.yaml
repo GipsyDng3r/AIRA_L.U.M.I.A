@@ -1,7 +1,8 @@
-name: AIRA Server
-version: "0.11.0"
-# L'ancien nom désigne les données déjà installées : le changer créerait une seconde application, vide.
-slug: oria_server
+name: AIRA 2.0 (essai)
+version: "2.0.0-beta.18"
+# Branche aira-2.0 seulement : une application séparée, avec ses propres données, à côté d'AIRA Server.
+# Avant de rejoindre main, remettre « AIRA Server », « oria_server » et « aira » : ils désignent les données installées.
+slug: aira_2_essai
 description: Le serveur d'Aira, ton assistante IA personnelle. Il garde ta clé OpenRouter, tes conversations et ta mémoire.
 url: https://github.com/GipsyDng3r/AIRA_L.U.M.I.A
 arch: [amd64, aarch64]
@@ -17,7 +18,7 @@ tmpfs: true
 # Piloter la maison : Aira passe par le Supervisor, sans jeton à créer. Le serveur limite lui-même ce qu'elle peut faire.
 homeassistant_api: true
 options:
-  hostname: aira
+  hostname: aira-2
 schema:
   hostname: "match(^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$)"
   tailscale_auth_key: password?

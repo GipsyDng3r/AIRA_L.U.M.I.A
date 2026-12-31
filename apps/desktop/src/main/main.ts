@@ -6,8 +6,9 @@ import * as companion from "./companion";
 import { isHush } from "../shared/wake";
 import { hear, micOpened, setLearning, setListening, setupListener, tune, wantsMic } from "./listener";
 import { hush, prepareVoice, setupSpeaker, speak } from "./speaker";
-import { addFolder, clearJournal, cut, distrust, forget, removeFolder, settle, setupDevice } from "./device";
+import { addFolder, clearJournal, cut, distrust, forget, removeFolder, settle, setupDevice, stopMaking } from "./device";
 import { setupObjects } from "./objects";
+import { dropComfy } from "./character";
 import type { Box } from "./control";
 import { setupWindows } from "./windows";
 import { clean, keyWritten, store, stored } from "./store";
@@ -31,6 +32,7 @@ app.on("second-instance", () => {
 app.on("window-all-closed", () => {});
 app.on("before-quit", () => {
   quitting = true;
+  dropComfy();
   // Il arrive que Chromium reste bloqué en se démontant, et l'installateur attendrait alors qu'Aira se ferme.
   // Tout est déjà enregistré : le programme s'arrête net, et ses processus avec lui.
   process.on("exit", () => {
@@ -84,7 +86,7 @@ function ready(): void {
     if (companion.state.voiceError !== voiceError) companion.update({ voiceError });
   });
   prepareVoice();
-  setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows", "pc.ps1"));
+  setupWindows(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "windows"));
   setupObjects(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "blender", "objet.py"), join(app.getPath("userData"), "objets"));
   setupDevice({
     changed: (patch) => companion.update(patch),
@@ -98,6 +100,10 @@ function ready(): void {
       if (companion.state.settings.voice) speak("J'ai besoin de ton accord.");
     },
     window: () => chat,
+    made: (title, text, ok) => companion.tell(title, text, ok),
+    back: () => {
+      if (companion.state.phase === "ready") companion.lend();
+    },
     enabled: () => companion.state.settings.files,
     control: (box) => showControl(box),
     aside,
@@ -113,6 +119,7 @@ function ready(): void {
     heard: (reply) => {
       if (reply.type === "call") {
         hush();
+        companion.warm();
         toAvatar({ type: "hearing", text: "" });
         peek(12_000);
       } else if (reply.type === "words") toAvatar({ type: "hearing", text: reply.text });
@@ -169,6 +176,7 @@ function ready(): void {
         for (const w of [avatar, chat]) if (!w.isDestroyed()) w.webContents.send("state", state);
       },
       avatar: toAvatar,
+      scripts: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "blender"),
       news: () => {
         if (chat.isVisible()) return;
         toAvatar({ type: "alert", on: true });
@@ -191,6 +199,13 @@ function ready(): void {
   screen.on("display-metrics-changed", place);
   screen.on("display-removed", place);
   setInterval(look, 120);
+  if (process.platform === "win32") setInterval(keepAbove, 3000);
+}
+
+/** Windows laisse parfois Aira sous des fenêtres ordinaires, alors même qu'il la dit au premier plan : on la replace.
+ *  Electron la range juste derrière la barre des tâches. Un jeu ou une vidéo en plein écran passe devant les deux. */
+function keepAbove(): void {
+  for (const w of [avatar, chat]) if (!w.isDestroyed() && w.isVisible()) w.setAlwaysOnTop(true);
 }
 
 const toAvatar = (event: AvatarEvent) => {
@@ -292,6 +307,7 @@ function placeChat(): void {
 
 function openChat(view?: View): void {
   if (view) companion.update({ view });
+  companion.warm();
   placeChat();
   chat.show();
   chat.focus();
@@ -482,9 +498,11 @@ const calls: Calls = {
   logout: () => companion.signOut(),
   retryConnection: () => companion.begin(),
   send: (content) => companion.send(text(content)),
-  retry: (confirm) => companion.retry(confirm === true),
+  retry: (confirm, online) => companion.retry(confirm === true, online ? text(online, 40) : ""),
   stop: () => companion.stop(),
+  stopMaking: () => stopMaking(),
   newConversation: () => companion.newConversation(),
+  previousConversation: () => companion.previousConversation(),
   attach: (name, data) => {
     openChat("chat");
     return companion.attach(text(name, 255), data);
@@ -495,7 +513,7 @@ const calls: Calls = {
   decide: (id, approve) => companion.decide(text(id, 100), approve === true),
   settle: (id, accepted, scope) => {
     toAvatar({ type: "alert", on: false });
-    settle(text(id, 100), accepted === true, scope === "session" || scope === "always" ? scope : "once");
+    settle(text(id, 100), accepted === true, scope === "session" || scope === "always" || scope === "again" ? scope : "once");
   },
   distrust: (key) => distrust(text(key, 400)),
   addFolder: async () => void (await addFolder()),

@@ -1,5 +1,95 @@
 # Versions
 
+## 2.0.0-beta.18
+
+- Créer un objet 3D ou poser une longue question n'agrandit plus la mémoire du modèle du PC au point de déborder de la carte graphique : une réponse avait attendu 51 secondes.
+
+## 2.0.0-beta.16
+
+- Une question sur l'impression 3D reçoit une réponse, et rien d'autre : Aira n'efface plus un bon conseil et n'ouvre plus la fenêtre de choix d'une pièce sans que tu l'aies demandé.
+- Réponses plus rapides sur le PC : les consignes communes sont relues dès le redémarrage du serveur, et un changement de souvenir ne les fait plus relire en entier.
+- « Le modèle de ton PC ne répond pas » ne s'affiche plus quand il a répondu avec une commande mal écrite.
+
+## 2.0.0-beta.15
+
+- Mot mal entendu par la dictée : Aira garde le sujet en cours, cherche le mot qui y ressemble, et pose une courte question si elle hésite. « Dragueur » ou « driver », quand on parle d'impression 3D, veut dire « dryer ».
+- Une correction comme « C'était le dryer » reprend la question précédente.
+- Aira connaît le séchage du filament : températures et durées pour le PLA, le PETG, le TPU et l'ASA.
+
+## 2.0.0-beta.14
+
+- Relais automatique. Quand le PC est éteint ou n'y arrive pas, 1minAI reprend la demande, puis un modèle gratuit d'OpenRouter. Aira choisit toujours le modèle et l'effort selon la demande.
+- Ton « oui » reste demandé pour un document, une image, des données du PC ou la maison, et pour tout modèle payant d'OpenRouter. Une conversation « 100 % local » ne part jamais.
+- Si le service accepté n'a plus de crédits, Aira propose le suivant au lieu d'afficher une erreur.
+- Dix méthodes livrées avec Aira : présentation, tableur, code, dépannage, recherche, résumé, rédaction, traduction, organisation, explication.
+
+## 2.0.0-beta.13
+
+- Quand une pièce est déjà ouverte dans OrcaSlicer, Aira lit la fenêtre elle-même au lieu de redemander le fichier.
+- Donner le chemin d'une pièce ne fait plus relire toutes ses consignes au modèle du PC.
+- Aira apprend de ses erreurs. Quand tu lui dis que sa réponse ne va pas, quand un service en ligne réussit là où le PC a échoué, ou quand tu lui demandes d'apprendre, elle propose d'écrire une compétence. Rien n'est envoyé ni enregistré sans ton « oui ».
+- 1minAI rédige la compétence. « Oui, sur mon PC » la fait rédiger par le modèle du PC, sans rien envoyer.
+- Aira te montre ce qu'elle a retenu et s'en ressert quand la situation revient. « Oublie ça » l'annule, et tout se corrige dans « Mémoire », catégorie « Compétences d'Aira ».
+- Sécurité : Pillow, une bibliothèque d'images dont Aira ne se servait pas et qui a une faille sans correctif, n'est plus installée.
+
+## 2.0.0-beta.12
+
+- Impression 3D : Aira ne confond plus régler une pièce et construire un objet. Elle ne réclame plus le chemin d'un fichier déjà ouvert, ne conseille plus de couches impossibles, et prépare vraiment OrcaSlicer quand tu le demandes, après ton accord sur le PC.
+- Parler d'impression ne fait plus relire toutes ses consignes au modèle du PC.
+- Le journal indique le temps de chargement, de lecture et d'écriture du modèle du PC.
+- Avec le compagnon 0.9.6 et une clé OpenRouter : voix Sabrina, en ligne et gratuite. Estelle la remplace sans Internet, et pour les mails, la maison et les données du PC.
+- Avec le compagnon 0.9.6 : « Aira » est reconnue plus vite, la fin de ta question aussi, et les nombres et unités sont lus en toutes lettres.
+
+## 2.0.0-beta.10
+
+- Avec le compagnon 0.9.4 et ComfyUI, Aira crée des personnages 3D originaux : elle montre d'abord un dessin, puis le sculpte sur ton PC.
+
+## 2.0.0-beta.9
+
+- Caméras : une demande claire (« fais un snap de la caméra du bureau », « enlève son mode privacy ») est exécutée par le serveur, sans attendre le modèle.
+- « Je t'y autorise » vaut un accord, et relance la demande qu'Aira venait de refuser.
+- « Voilà, j'ai activé… » sans action réelle est repris, puis corrigé.
+
+## 2.0.0-beta.8
+
+- Ouvrir le site ou l'appli Android prépare le modèle du PC, comme le compagnon.
+- Un simple « bonjour » n'attend plus la lecture de toutes les consignes quand le modèle vient de se charger.
+
+## 2.0.0-beta.7
+
+- Quand le modèle du PC n'arrive pas à faire ce que tu demandes, Aira propose 1minAI ou OpenRouter en disant lequel et ce qui partirait. Rien n'est envoyé sans ton « oui ».
+- Un service en ligne nommé n'est jamais remplacé par un autre.
+- Une image impossible faute de clé OpenRouter est annoncée clairement, avec la page où ajouter la clé.
+
+## 2.0.0-beta.6
+
+- Une réponse courte à une question d'Aira (« la chambre », « uniquement Home Cinéma », « 40 % ») complète la demande en cours.
+- Une caméra qui a plusieurs flux n'est plus proposée plusieurs fois. Aira sait régler le mode confidentiel des caméras Tapo, et demande ton accord avant de l'enlever.
+- « Allume la prise » ne vise plus les réglages de la prise, comme sa LED ou son arrêt automatique.
+- Les réponses où rien n'a été fait ne sont plus relues par le modèle, qui les recopiait.
+- Avec le compagnon 0.9.2, un message sans rapport avec le sujet en cours ouvre une nouvelle conversation. Un bouton ramène à la précédente.
+- Une construction 3D annoncée mais jamais lancée est réessayée, puis avouée. Les morceaux qui ne se touchent pas sont recollés, ou l'objet est refusé.
+- « Dessine un cube en 3D » construit l'objet dans Blender au lieu de chercher à créer une image.
+
+## 2.0.0-beta.4
+
+- Avec le compagnon 0.9.2, Aira lance un artiste, un titre ou un album dans Amazon Music, met en pause et change de morceau.
+- Quand elle n'a rien pu faire, elle le dit au lieu de te demander de répéter.
+
+## 2.0.0-beta.3
+
+- Avec le modèle du PC, la première réponse arrive plus vite : consignes plus courtes, contexte stable, et modèle préparé dès que tu ouvres Aira (compagnon 0.9.1).
+
+## 2.0.0-beta.2
+
+- Le compagnon Windows 0.9.0 relie lui-même le modèle de ton PC : aucun port à ouvrir, aucune adresse à saisir.
+
+## 2.0.0-beta.1
+
+- Version d'essai, séparée d'AIRA Server : elle a ses propres comptes, souvenirs et conversations.
+- Le modèle installé sur ton PC répond en premier. Depuis Android, 1minAI puis OpenRouter prennent le relais quand le PC est éteint.
+- Tes souvenirs, tes documents et ce qui vient de ton PC ne partent en ligne qu'après ton accord.
+
 ## 0.11.0
 
 - Aira pilote la maison : lumières, chauffage, volets, prises, musique, scènes, caméras. Elle demande un oui avant de toucher aux serrures, à l'alarme, au portail et au garage. Les appareils et leur état ne partent chez aucun fournisseur d'IA.

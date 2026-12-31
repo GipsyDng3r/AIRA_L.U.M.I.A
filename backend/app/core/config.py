@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore", env_ignore_empty=True)
 
     environment: Literal["development", "test", "production"] = "development"
-    app_version: str = "0.11.0"
+    app_version: str = "2.0.0-beta.6"
     log_level: str = "INFO"
 
     # Secrets serveur
@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     ollama_base_url: str | None = None
+    # Avec Ollama, le PC répond en premier aux demandes courantes. Chacun peut le désactiver dans « Modèles IA ».
+    local_first: bool = True
     provider_timeout_seconds: float = 180
     registry_refresh_minutes: int = 360
     # Lit le catalogue public d'OpenRouter pour connaître les tarifs des API directes (aucune donnée envoyée).

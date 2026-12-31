@@ -2,6 +2,7 @@
 
 import json
 import re
+from dataclasses import replace
 
 import httpx
 
@@ -81,7 +82,7 @@ def escalate(
         exclude |= {m.id for m in models if (m.context_window or 0) <= failed.context_window}
     others = {m.id for m in models if m.provider == failed.provider}
     elsewhere = error is not None and error.kind not in PROVIDER_WIDE and provider_wide(error)
-    if elsewhere:
+    if elsewhere and not failed.is_local:  # PC éteint : les crédits 1minAI gardent leur priorité
         constraints.prefer = None
     constraints.exclude, constraints.simple = exclude, None  # le relais se cherche partout
     # Insuffisance de qualité : viser plus haut. Panne : un équivalent suffit.
@@ -91,11 +92,8 @@ def escalate(
     tries = [(floor, exclude | others)] if elsewhere and remote else []
     for minimum, excluded in [*tries, (floor, exclude), (0.0, exclude)]:
         try:
-            return select(
-                models, analysis, strategy,
-                Constraints(constraints.local_only, constraints.max_cost, constraints.prefer_fast,
-                            excluded, minimum, constraints.no_retention, constraints.prefer),
-            )  # fmt: skip
+            wider = replace(constraints, exclude=excluded, min_quality=minimum, local_first=False)
+            return select(models, analysis, strategy, wider)
         except NoModelAvailable:
             continue
     return None

@@ -12,7 +12,7 @@ it.runIf(process.platform === "win32")("lit le contenu d'une fenêtre", async ()
   const ps = (command: string) => execFileSync("powershell", ["-NoProfile", "-Command", command], { timeout: 60_000 }).toString();
   ps(`Add-Type -Path '${join(process.cwd(), "test", "reglages.cs")}' -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly '${exe}'; Start-Process '${exe}' -ArgumentList '"${join(folder, "r.txt")}"'`);
   try {
-    setupWindows(join(process.cwd(), "windows", "pc.ps1"));
+    setupWindows(join(process.cwd(), "windows"));
     const pane = await findWindow("Essai Aira", () => [], new AbortController().signal);
     const view = await run<{ items: { type: string; name: string }[] }>({ do: "look", id: pane.id, pid: pane.pid });
     const names = view.items.map((i) => `${i.type} ${i.name}`);

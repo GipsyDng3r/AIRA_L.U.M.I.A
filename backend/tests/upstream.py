@@ -98,6 +98,7 @@ class Upstream:
     def __init__(self):
         self.replies: deque[Reply] = deque()
         self.default = Reply()
+        self.running: list[dict] = []  # modèles qu'Ollama dit chargés
         self.requests: list[tuple[str, str, dict]] = []
         self.catalog = list(CATALOG)
         self.local = {"models": []}
@@ -106,6 +107,7 @@ class Upstream:
         self.mistral_eu: list[dict] = []
         self.bad_key = False
         self.images: deque[httpx.Response] = deque()
+        self.voices: deque[httpx.Response] = deque()
         self.image_price = 0.02
         self.searches: deque = deque()
         self.google = None  # boîte et agenda simulés (tests/test_google.py)
@@ -149,6 +151,9 @@ class Upstream:
         if path == "/api/v1/images":
             data = {"data": [{"b64_json": base64.b64encode(PNG).decode()}], "usage": {"cost": 0.021}}
             return self.images.popleft() if self.images else httpx.Response(200, json=data)
+        if path == "/api/v1/audio/speech":
+            sound = httpx.Response(200, content=b"\x01\x00" * 8, headers={"content-type": "audio/pcm"})
+            return self.voices.popleft() if self.voices else sound
         if host == "api.1min.ai" and path == "/openai/v1/models":
             ids = ("polyvalent", "claude-opus-9-1", "inconnu")
             return httpx.Response(200, json={"data": [{"id": i, "owned_by": "x"} for i in ids]})
@@ -235,12 +240,20 @@ class Upstream:
     def ollama(self, path, body) -> httpx.Response:
         if path == "/api/tags":
             return httpx.Response(200, json=self.local)
+        if path == "/api/version":
+            return httpx.Response(200, json={"version": "0.40.26"})
+        if path == "/api/ps":
+            return httpx.Response(200, json={"models": self.running})
         if path == "/api/show":
             info = {"general.parameter_count": 8e9, "llama.context_length": 128000}
             return httpx.Response(200, json={"capabilities": ["completion", "tools"], "model_info": info})
         if path == "/api/embed":
             return httpx.Response(200, json={"embeddings": [embed(t)[:4] for t in body["input"]]})
+        if not body["messages"]:  # simple chargement du modèle
+            return httpx.Response(200, json={"done": True, "done_reason": "load"})
         r = self.next()
+        if r.status != 200:
+            return httpx.Response(r.status, text=r.body or "{}")
         calls = [{"function": {"name": n, "arguments": a}} for n, a in r.tools]
         lines = [{"message": {"content": r.text, "tool_calls": calls}, "done": False},
                  {"message": {"content": ""}, "done": True, "done_reason": "stop",
