@@ -303,6 +303,17 @@ class OpenRouterProvider(OpenAICompatible):
         cost = _decimal(usage["cost"]) if usage.get("cost") is not None else None
         return base64.b64decode(result["data"][0]["b64_json"]), cost
 
+    async def speech(self, model: str, voice: str, text: str) -> bytes:
+        body = {"model": model, "voice": voice, "input": text, "response_format": "pcm"}
+        try:
+            r = await self.client.post(self.base_url + "/audio/speech", json=body, headers=self.headers(), timeout=15)
+        except httpx.HTTPError as exc:
+            raise ProviderError(self.name, "unavailable") from exc
+        raise_for_status(self.name, r.status_code, r.text if r.status_code >= 400 else "")
+        if not r.content or "json" in r.headers.get("content-type", ""):
+            raise ProviderError(self.name, "unavailable")
+        return r.content
+
     async def search(self, model: str, query: str, no_retention: bool, count: int = 6) -> Found:
         """Recherche Web faite par OpenRouter : https://openrouter.ai/docs/guides/features/server-tools/web-search"""
         tool = {"engine": "exa", "max_results": count, "max_total_results": count * 2, "max_uses": 2, "max_characters": 1500}

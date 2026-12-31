@@ -599,12 +599,17 @@ class Reply:
         }  # fmt: skip
 
 
+# Précède un texte qui ne doit pas être lu par une voix en ligne : le compagnon garde alors celle du PC.
+PRIVATE: SseEvent = ("private", {})
+
+
 async def _at_home(
     ctx: ToolContext, reply: Reply, keep: Callable[..., Awaitable[dict[str, Any]]]
 ) -> AsyncIterator[SseEvent]:
     """Dit ce qui va être fait, le fait, puis dit le résultat. Écrit par le serveur, sans modèle."""
     plan: home.Plan = ctx.home
     ctx.home = home.Plan()
+    yield PRIVATE
 
     def say(text: str, gap: str = "\n\n") -> str:
         reply.home_said.append(text)
@@ -1237,6 +1242,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             previous.meta = {**previous.meta, "home_pending": {**previous.meta["home_pending"], "used": True}}
             await db.commit()
             text = home.announce(calls)
+            yield PRIVATE
             yield "delta", {"text": text}
             result = await asyncio.shield(spawn(home.perform(calls)))
             yield "delta", {"text": f" {result}"}
@@ -1323,6 +1329,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                           may_propose=conv.operating_mode == "auto" and offer is None and not (pc_data or mail_data),
                           tables=tables, links=links,
                           at_home=user.role == "admin" and home.home_unavailable() is None)  # fmt: skip
+    hushed = False
     try:
         async with aclosing(replying) as events:  # type: ignore[type-var]
             async for ev in events:
@@ -1337,6 +1344,12 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                     await _after_reply(user, conv.id)
                     yield "done", {"id": str(saved), "meta": info, "budget": await _budget(user.id, conv.id)}
                     return
+                if ev[0] == "delta" and not hushed and (
+                    reply.mail_data or (reply.pc_data and "openrouter" not in reply.pc_allowed)
+                    or (ctx.guarded and ctx.documents and not ctx.agreed)
+                ):  # fmt: skip
+                    hushed = True
+                    yield PRIVATE
                 yield ev
     except (asyncio.CancelledError, GeneratorExit):
         info = {**meta, **reply.privacy(), "routing": reply.routing, "home": reply.home_said}

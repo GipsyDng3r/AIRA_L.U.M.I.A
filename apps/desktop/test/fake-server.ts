@@ -24,6 +24,7 @@ export async function startServer() {
   };
   /** Notes sur les logiciels, gardées par le serveur. */
   const notes: { id: string; app: string; note: string }[] = [];
+  const voice = { keyless: false };
   const paint = { next: false };
   let answered = () => {};
   const read = async (r: IncomingMessage) => {
@@ -48,6 +49,12 @@ export async function startServer() {
       const doc = { id: `d${documents.length + 1}`, name: decodeURIComponent(String(req.headers["x-file-name"])), kind: "text", size: body.length };
       documents.push(doc);
       return json(doc, 201);
+    }
+    if (path === "/voice") {
+      if (voice.keyless) return json({ error: { code: "voix_sans_cle", message: "Il manque la clé OpenRouter sur le serveur d'Aira.", details: {} } }, 400);
+      const tone = Buffer.alloc(264_600);
+      for (let i = 0; i < 132_300; i++) tone.writeInt16LE(Math.round(9000 * Math.sin(i / 20)), i * 2);
+      return void res.writeHead(200, { "Content-Type": "audio/pcm", "X-Sample-Rate": "44100" }).end(tone);
     }
     if (path === "/weather?place=Toulouse") return json({ place: "Toulouse, France", code: 63, temperature: 8.4, is_day: true });
     if (path === "/documents/f2/image") return void res.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(PIXEL, "base64"));
@@ -120,5 +127,5 @@ export async function startServer() {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as { port: number };
-  return { url: `http://127.0.0.1:${port}`, seen, notes, mission, fail, device, paint, close: () => { server.closeAllConnections(); server.close(); } };
+  return { url: `http://127.0.0.1:${port}`, seen, notes, mission, fail, device, paint, voice, close: () => { server.closeAllConnections(); server.close(); } };
 }
