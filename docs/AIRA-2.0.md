@@ -4,14 +4,18 @@ Le modèle installé sur le PC répond à tout tant qu'il est joignable. La mém
 
 | Situation | Qui répond |
 | --- | --- |
-| Question depuis le PC | Le modèle du PC. En ligne sur demande (« avec OpenRouter », « réponds en ligne », ou un modèle choisi à la main) |
-| Le modèle du PC n'y arrive pas (action annoncée mais pas faite, erreur répétée, objet 3D raté) | Aira propose un service en ligne, en le nommant. Il ne sert que si tu réponds « oui » |
+| PC joignable, depuis le PC ou Android | Le modèle du PC |
+| PC éteint, ou son modèle n'y arrive pas (action annoncée mais pas faite, erreur répétée, demande trop longue) | 1minAI, sans rien demander. Aira y choisit le modèle et l'effort de réflexion selon la demande |
+| 1minAI sans crédits, en panne, ou sans la fonction voulue | Un modèle gratuit d'OpenRouter, sans rien demander |
+| Aucun des deux ne convient | Aira propose un modèle payant d'OpenRouter, et attend un « oui » |
+| Document, image, données du PC ou demande sur la maison, quand le PC ne suffit pas | Aira demande avant d'envoyer, en nommant le service. Si ce service échoue, elle redemande pour le suivant |
+| Demande explicite (« avec OpenRouter », « réponds en ligne », ou un modèle choisi à la main) | Le service demandé. « Avec OpenRouter » utilise ses modèles gratuits, un modèle choisi à la main peut être payant |
 | Aira s'est trompée, ou tu lui demandes d'apprendre | Elle propose d'écrire une compétence avec 1minAI, ou sur le PC si tu réponds « oui, sur mon PC ». Sans « oui », rien ne part et rien n'est retenu |
-| Question depuis Android, PC joignable | Le modèle du PC |
-| Question depuis Android, PC éteint | 1minAI, puis OpenRouter |
-| Document, image ou données du PC, PC éteint | Aira demande avant d'envoyer, en nommant le service |
 | Souvenirs | Le modèle du PC. En ligne, ils ne partent qu'après un accord donné par ce bouton |
 | Extraction de souvenirs | Le modèle du PC seulement. Elle attend s'il est éteint |
+| Conversation « 100 % local » | Le modèle du PC, et lui seul |
+
+Ce qu'elle sait faire sur place est listé dans [Compétences](COMPETENCES.md).
 
 Restent en ligne, comme avant : les mails et l'agenda (Gemini), la création d'images, la recherche Web et les missions.
 

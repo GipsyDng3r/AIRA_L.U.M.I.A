@@ -40,7 +40,7 @@ from app.providers.base import ChatMessage, Image, TextDelta, Thinking, ToolCall
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
-from app.services import google, images, learn, llm, printing, short, warm
+from app.services import google, images, learn, llm, printing, short, skills, warm
 from app.services.sse import SseEvent
 from app.services.web import urls_in
 from app.tools import home
@@ -459,6 +459,14 @@ FILE_REQUEST = re.compile(
 )
 
 
+STUCK = "le modèle du PC n'y arrive pas"
+RELAY_REMINDER = (
+    "(Rappel du serveur, invisible pour l'utilisateur.) La réponse précédente vient d'un modèle qui n'a pas su faire. "
+    "Reprends la demande de l'utilisateur depuis le début, avec tes outils, sans refaire ce qu'un outil a déjà réussi, et "
+    "sans parler de ce rappel."
+)
+
+
 def online_service(prompt: str) -> str:
     """Service en ligne demandé dans la question, ou rien."""
     found = ONLINE_REQUEST.search(prompt)
@@ -568,6 +576,7 @@ class Reply:
     home_asked: dict[str, Any] | None = None  # question posée, et l'ordre qu'elle complète
     pc_data: bool = False  # la réponse contient des données du PC : la suite de la conversation suit la même règle
     pc_allowed: frozenset[str] = frozenset()  # fournisseurs acceptés pour elles
+    relayed: bool = False  # le modèle du PC calait, un service en ligne a repris la demande
     mail_data: bool = False  # même règle pour les mails et l'agenda, réservés à Gemini
     second: dict[str, Any] | None = None  # service en ligne proposé après un échec du modèle du PC
     blocked: BudgetBlocked | None = None  # image à confirmer avant de dépasser le budget
@@ -868,7 +877,7 @@ async def _converse(
         messages[0].content += "\n\n" + HOME_PROMPT
     elif homely:
         messages[0].content += "\n\n" + HOME_ABSENT
-    homing = homely and bool(in_home)
+    homing = ctx.home = homely and bool(in_home)
     if homing:
         analysis.complexity = max(analysis.complexity, 0.5)
     if acting:  # les plus petits modèles annoncent l'action sans appeler l'outil
@@ -1031,6 +1040,18 @@ async def _converse(
             result.tool_calls = [ToolCall("dessin", "image_create", {"prompt": request[:2000], "title": "Image"})]
         told_so = printing.promised(result.text) if preparing else result.text
         claimed = warned and bool((PC_CLAIM if acting else HOME_CLAIM).search(told_so))
+        stuck = not result.tool_calls and bool(claimed or unbuilt) or any(n > 1 for n in failures.values())
+        stuck = stuck and result.decision.model.is_local and not (reply.home_asked or reply.home_pending)
+        if stuck and turn < rounds - 1 and (taken := await llm.relay(ctx, analysis, tools=acting or homing)):
+            # Rien de privé : 1minAI, puis OpenRouter gratuit, prend la suite avec les mêmes outils et les mêmes accords.
+            ctx.online, reply.relayed = "any", True
+            failures.clear()
+            reply.text, reply.routing = before, taken.public()
+            source = result.decision.model.name
+            yield "escalation", {"reason": STUCK, "from": source, "routing": reply.routing, "text": before}
+            if not result.tool_calls:
+                messages += [ChatMessage("assistant", result.text), ChatMessage("user", RELAY_REMINDER)]
+                continue
         if not result.tool_calls and (claimed or unbuilt):
             sorry = NOTHING_AT_HOME if homing else NOTHING_BUILT if building or unbuilt else NOTHING_DONE
             sorry = printing.NOTHING if preparing and not homing else sorry
@@ -1230,7 +1251,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                     "content": failed.content, "documents": [a["id"] for a in failed.attachments]
                 }  # fmt: skip
                 question.meta = {**(question.meta or {}), "again": {
-                    **again, "online": online, "memories": second["memories"], "pc": second["pc"]}}  # fmt: skip
+                    **again, "online": online, "memories": second["memories"], "pc": second["pc"],
+                    "paid": online == second["id"]}}  # fmt: skip
                 await db.commit()
         # Relu aussi quand on refait la réponse à ce « oui ».
         again = (question.meta or {}).get("again")
@@ -1334,6 +1356,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         prefer_fast=True, pc_data=pc_data, pc_allowed=pc_allowed | ({online} if share else set()),
         mail_data=mail_data, on_pc=body.from_pc or body.device is not None, documents=documents, memories=remembered,
         online=online or online_service(body.content), agreed=recall,
+        # « Avec OpenRouter » ne vaut pas accord pour un modèle payant : la proposition acceptée l'annonçait.
+        paid=bool(body.online or again and again.get("paid")),
     )  # fmt: skip
 
     async def last_image() -> Image | None:
@@ -1356,7 +1380,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
                     lesson = None
                     if teachable and not (reply.second or reply.proposal or reply.home_pending or reply.home_asked):
                         # Dit par l'utilisateur, ou réussi en ligne après un échec du modèle du PC.
-                        solved = bool(again) and not ev.decision.model.is_local and not FAILED.search(reply.text)
+                        solved = bool(again or reply.relayed) and not ev.decision.model.is_local
+                        solved = solved and not FAILED.search(reply.text)
                         if learn.complaint(question.content) or solved:
                             ctx.pc_data, ctx.mail_data = reply.pc_data, reply.mail_data
                             lesson = await learn.offer(ctx)
@@ -1624,20 +1649,23 @@ async def _context(
     doc_text, doc_sources, doc_count = await document_context(db, user.id, conv, prompt)
     reply.step("documents")
     asked = [m.content for m in history if m.role == "user"][-2:]  # la question, et celle d'avant
-    skills = await learn.relevant(db, user, asked, conv.privacy_mode)
-    remembered = "\n\n".join(x for x in (memory_section([m.content for m in memories]), learn.section(skills)) if x)
+    learned = await learn.relevant(db, user, asked, conv.privacy_mode)
+    remembered = "\n\n".join(x for x in (memory_section([m.content for m in memories]), learn.section(learned)) if x)
     system = system_prompt(
         f"Consignes de cette conversation :\n{conv.context}" if conv.context else "",
         f"Résumé des échanges plus anciens :\n{conv.summary}" if conv.summary else "",
         remembered,
+        skills.section(skills.pick(asked, learn.MAX_SKILLS - len(learned))),
         doc_text,
     )
     messages = [ChatMessage("system", system), *trim_history(history)]
     messages[-1].images = pictures
     context_tokens = sum(estimate_tokens(m.content) for m in messages[:-1])
     analysis = classify(prompt, context_tokens=context_tokens, image_count=len(pictures), document_count=doc_count)
-    meta = {"memories": [str(m.id) for m in [*memories, *skills]], "document_sources": doc_sources, "web_sources": []}
-    return messages, analysis, meta, (remembered, bool(doc_count or pictures))
+    # Une réponse sur une image jointe plus haut en garde le contenu.
+    shared = bool(doc_count or pictures or any(m.attachments for m in rows if m.role == "user"))
+    meta = {"memories": [str(m.id) for m in [*memories, *learned]], "document_sources": doc_sources, "web_sources": []}
+    return messages, analysis, meta, (remembered, shared)
 
 
 async def _save(
@@ -1770,6 +1798,7 @@ async def stream_incognito(user: User, body: IncognitoIn) -> AsyncIterator[SseEv
         user_id=user.id, privacy="incognito", strategy=Strategy(body.strategy), forced_model=body.forced_model,
         confirm_over_budget=body.confirm_over_budget, prefer_fast=True, documents=bool(texts or pictures),
         online=body.online or online_service(body.content), agreed=bool(body.online),
+        paid=bool(body.online),
     )  # fmt: skip
     reply = Reply()
 

@@ -1,5 +1,12 @@
 # Versions
 
+## 2.0.0-beta.14
+
+- Relais automatique. Quand le PC est éteint ou n'y arrive pas, 1minAI reprend la demande, puis un modèle gratuit d'OpenRouter. Aira choisit toujours le modèle et l'effort selon la demande.
+- Ton « oui » reste demandé pour un document, une image, des données du PC ou la maison, et pour tout modèle payant d'OpenRouter. Une conversation « 100 % local » ne part jamais.
+- Si le service accepté n'a plus de crédits, Aira propose le suivant au lieu d'afficher une erreur.
+- Dix méthodes livrées avec Aira : présentation, tableur, code, dépannage, recherche, résumé, rédaction, traduction, organisation, explication.
+
 ## 2.0.0-beta.13
 
 - Quand une pièce est déjà ouverte dans OrcaSlicer, Aira lit la fenêtre elle-même au lieu de redemander le fichier.

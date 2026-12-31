@@ -91,6 +91,9 @@ class CallContext:
     memories: str = ""  # souvenirs, tels qu'ils figurent dans les consignes
     online: str = ""  # service en ligne demandé pour cette réponse : son identifiant, ou « any »
     agreed: bool = False  # accord donné en nommant ce service : souvenirs, documents et données du PC peuvent partir
+    paid: bool = False  # un modèle payant d'OpenRouter est accepté. Les crédits 1minAI n'ont pas besoin d'accord
+    home: bool = False  # la demande porte sur la maison
+    skip: frozenset[str] = frozenset()  # services déjà essayés en vain, à ne pas proposer
     guarded: bool = False  # la règle s'applique, posé par le routeur
     short: str = ""  # consignes raccourcies pour le modèle du PC, à la place des consignes complètes
     prefix: str = ""  # leur début, commun à toutes les questions
@@ -190,8 +193,10 @@ def _elsewhere(ctx: CallContext) -> bool:
 
 
 def _private(ctx: CallContext) -> bool:
-    """Rien ne part en ligne sans que l'utilisateur le demande, ou l'accepte."""
-    return ctx.on_pc or ctx.documents or ctx.pc_data or ctx.kind == "memory"
+    """Rien ne part en ligne sans que l'utilisateur le demande, ou l'accepte. Les mails, eux, ne vont qu'à Gemini.
+
+    Le reste passe seul du PC à 1minAI, puis aux modèles gratuits d'OpenRouter : choix de l'utilisateur, 31 décembre 2026."""
+    return ctx.documents or ctx.pc_data or ctx.home or ctx.kind == "memory"
 
 
 def _patience(
@@ -237,21 +242,54 @@ class NeedsOnline(AiraError):
     status, code = 409, "accord_en_ligne"
 
 
-async def _ask_online(ctx: CallContext, analysis: Analysis, asleep: bool) -> AiraError:
+ASLEEP = "Le modèle de ton PC ne répond pas."
+UNABLE = "Le modèle de ton PC ne sait pas traiter cette demande."
+NOT_FREE = "Ni ton PC, ni 1minAI, ni un modèle gratuit d'OpenRouter ne peut traiter cette demande."
+
+
+def named(provider: str, name: str) -> str:
+    """Nom du service dans une demande d'accord. Celui d'OpenRouter couvre une dépense : il faut le dire."""
+    return f"{name} (modèle payant)" if provider == "openrouter" else name
+
+
+async def _ask_online(ctx: CallContext, analysis: Analysis, why: str) -> AiraError:
     if ctx.kind != "chat":
-        return NoModelAvailable("Le modèle de ton PC ne répond pas.", code="pc_eteint")
+        return NoModelAvailable(ASLEEP, code="pc_eteint")
     try:
-        provider, name = await provider_for(replace(ctx, online="any", documents=False, on_pc=False), analysis)
+        provider, name = await provider_for(replace(ctx, online="any"), analysis)
     except AiraError:
-        return NoModelAvailable("Le modèle de ton PC ne répond pas, et aucun service en ligne n'est prêt.", code="pc_eteint")
-    why = "Le modèle de ton PC ne répond pas." if asleep else "Le modèle de ton PC ne sait pas traiter cette demande."
+        return NoModelAvailable(f"{why} Aucun autre service en ligne n'est prêt.", code="pc_eteint")
+    name = named(provider, name)
     return NeedsOnline(f"{why} Envoyer {_what_leaves(ctx)} à {name} ?", details={"online": provider, "online_name": name})
 
 
+async def _ask_next(ctx: CallContext, analysis: Analysis, model: ModelInfo, tried: set[str]) -> NeedsOnline | None:
+    """Le relais automatique, ou le service accepté, a échoué : demande l'accord pour le suivant, s'il en reste un."""
+    if not ctx.guarded or ctx.kind != "chat" or ctx.mission_id or ctx.forced_model or ctx.mail_data or ctx.mail_asked:
+        return None
+    # Ses modèles gratuits ont échoué : ceux qui sont payants restent à proposer.
+    skip = tried if ctx.paid else tried - {"openrouter"}
+    why = ASLEEP if model.is_local else f"{PROVIDER_NAMES.get(model.provider, model.provider)} n'a pas pu répondre."
+    found = await _ask_online(replace(ctx, skip=frozenset(skip)), analysis, why)
+    return found if isinstance(found, NeedsOnline) else None
+
+
 def _what_leaves(ctx: CallContext) -> str:
-    what = [w for w, sent in (("des données de ton PC", ctx.pc_data), ("tes documents", ctx.documents),
+    what = [w for w, sent in (("ta demande sur la maison", ctx.home),
+                              ("des données de ton PC", ctx.pc_data), ("tes documents", ctx.documents),
                               ("tes souvenirs utiles", bool(ctx.memories))) if sent]  # fmt: skip
     return f"cette conversation, avec {' et '.join(what)}," if what else "cette conversation"
+
+
+async def relay(ctx: CallContext, analysis: Analysis, tools: bool) -> Decision | None:
+    """Le modèle du PC a échoué : service qui peut reprendre la demande sans rien demander, ou None."""
+    if not ctx.guarded or ctx.online or ctx.forced_model or ctx.mail_data or ctx.mail_asked or _private(ctx):
+        return None
+    try:
+        wanted = replace(analysis, needs_tools=tools)
+        return (await _plan(replace(ctx, online="any"), wanted, _constraints(ctx)))[0]
+    except AiraError:
+        return None
 
 
 async def second_opinion(ctx: CallContext, analysis: Analysis, tools: bool) -> tuple[str, dict[str, Any]] | None:
@@ -260,9 +298,8 @@ async def second_opinion(ctx: CallContext, analysis: Analysis, tools: bool) -> t
     if not ctx.guarded or ctx.online or ctx.conversation_id is None or ctx.forced_model or ctx.mail_data or ctx.mail_asked:
         return None
     try:
-        provider, name = await provider_for(
-            replace(ctx, online="any", documents=False, on_pc=False), replace(analysis, needs_tools=tools)
-        )
+        provider, name = await provider_for(replace(ctx, online="any"), replace(analysis, needs_tools=tools))
+        name = named(provider, name)
     except AiraError:
         return None
     text = f"Veux-tu que j'essaie avec {name} ? J'enverrais {_what_leaves(ctx).rstrip(',')}. Rien ne part sans ton « oui »."
@@ -309,6 +346,9 @@ async def _plan(
         if ctx.online:
             # Un service nommé n'est jamais remplacé par un autre.
             models = away if ctx.online == "any" else [m for m in away if m.provider == ctx.online]
+            models = [m for m in models if m.provider not in ctx.skip]
+            constraints.relay = ctx.online == "any"
+            constraints.free_only = not ctx.paid and ctx.online in ("any", "openrouter")
             if not models:
                 name = PROVIDER_NAMES.get(ctx.online, "Le service en ligne")
                 raise NoModelAvailable(f"{name} n'est pas prêt : vérifie sa clé dans les réglages.")
@@ -316,10 +356,11 @@ async def _plan(
             here = [m for m in await _awake(models) if m.is_local]
             able = [m for m in here if rejection(m, analysis, Constraints()) is None]
             constraints.local_first = bool(able)
+            constraints.relay = constraints.free_only = True
             if able:
                 models = able if _private(ctx) else able + away
-            elif here or ctx.on_pc or ctx.documents or ctx.kind == "memory":
-                raise await _ask_online(ctx, analysis, asleep=not here)
+            elif _private(ctx) or (here and ctx.kind != "chat"):
+                raise await _ask_online(ctx, analysis, UNABLE if here else ASLEEP)
             else:
                 models = away
     for m in models:
@@ -341,7 +382,7 @@ async def _plan(
         models = [m for m in ready if m.provider not in empty] or agreed or ready
         if not models:
             if ctx.guarded:
-                raise await _ask_online(ctx, analysis, asleep=True)
+                raise await _ask_online(ctx, analysis, ASLEEP)
             raise NoModelAvailable(NO_PC_PROVIDER, code="aucun_fournisseur_europeen")
         # Un modèle imposé qui ne convient pas cède sa place : l'imposer n'est pas accepter cet envoi.
         forced = forced if any(m.id == forced for m in models) else None
@@ -370,6 +411,8 @@ async def _plan(
     except NoModelAvailable as exc:
         if exc.code == "budget_insuffisant":
             raise budget_error(state) from exc
+        if constraints.free_only and not constraints.local_only and ctx.kind == "chat":
+            raise await _ask_online(ctx, analysis, NOT_FREE) from exc
         raise
     if constraints.max_cost is not None and not decision.model.is_local:
         cost = decision.estimated_cost
@@ -471,7 +514,7 @@ async def ready_for_pc(ctx: CallContext, analysis: Analysis) -> bool:
 
 async def provider_for(ctx: CallContext, analysis: Analysis) -> tuple[str, str]:
     """Fournisseur à nommer dans la demande d'accord : son identifiant, pour `pc_allowed`, et son nom affiché."""
-    free = replace(ctx, pc_data=False)
+    free = replace(ctx, pc_data=False, paid=True)
     model = (await _plan(free, analysis, _constraints(free)))[0].model
     return model.provider, PROVIDER_NAMES.get(model.provider, model.provider)
 
@@ -693,7 +736,10 @@ async def run(
                 yield Result(text, decision, done.finish_reason, cost, done.tool_calls, done.extra, attempts, proposal)
                 return
             if model.is_local and ctx.guarded and _private(ctx) and not ctx.forced_model:
-                raise await _ask_online(ctx, analysis, asleep=error is not None)
+                raise await _ask_online(ctx, analysis, ASLEEP if error else UNABLE)
+            tried = {str(a["model"]).split(":")[0] for a in attempts}
+            if asking := await _ask_next(ctx, analysis, model, tried):
+                raise asking
             raise CallFailed(
                 _explain(attempts, model, str(reason)),
                 details={

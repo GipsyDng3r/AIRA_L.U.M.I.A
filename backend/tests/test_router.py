@@ -145,3 +145,22 @@ def test_free_or_unevaluated_cloud_models_need_an_explicit_choice():
         assert select([*odd, evaluated], classify("Bonjour"), strategy).model.name == "evalue"
     assert select(odd, classify("Bonjour"), Strategy.ECONOMY).model.name == "specialise"  # faute de mieux
     assert select([*odd, evaluated], classify("Bonjour"), Strategy.ECONOMY, forced_model="p:gratuit").forced
+
+
+def test_the_relay_keeps_its_order_and_still_picks_the_model_for_the_demand():
+    small = m("petit", 1e-7, 4e-7, 0.45, "tools", provider="onemin", quality_source="benchmark")
+    big = m("grand", 5e-6, 2.5e-5, 1.0, "tools", provider="onemin", quality_source="benchmark")
+    free = m("cadeau:free", 0, 0, 0.8, "tools", "vision", provider="openrouter", quality_source="benchmark")
+    paid = m("payant", 1e-7, 1e-7, 1.0, "tools", "vision", provider="openrouter", quality_source="benchmark")
+    models, relay = [small, big, free, paid], Constraints(relay=True, free_only=True, prefer="onemin")
+    assert select(models, classify("Bonjour"), Strategy.BALANCED, relay).model is small
+    hard = classify("Propose une architecture logicielle complexe, démontre et justifie chaque compromis étape par étape")
+    assert select(models, hard, Strategy.QUALITY, relay).model is big
+    # Une fonction absente chez 1minAI passe à OpenRouter, sans modèle payant tant que ce n'est pas accepté.
+    seeing = classify("Que vois-tu ?", image_count=1)
+    assert select(models, seeing, Strategy.BALANCED, relay).model is free
+    with pytest.raises(NoModelAvailable):
+        select([small, paid], seeing, Strategy.BALANCED, relay)
+    assert select(models, seeing, Strategy.BALANCED, Constraints(relay=True, prefer="onemin")).model is paid
+    with pytest.raises(NoModelAvailable):  # un modèle gratuit garde souvent les échanges
+        select(models, seeing, Strategy.BALANCED, Constraints(relay=True, free_only=True, no_retention=True))
