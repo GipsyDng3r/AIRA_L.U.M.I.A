@@ -20,6 +20,7 @@ Autre possibilité : `OPENROUTER_API_KEY` dans le fichier `.env` du serveur. Une
 
 Crée une clé dans ton compte sur https://app.1min.ai/, puis enregistre-la dans *Modèles IA* (ou `ONEMIN_API_KEY`). Aira utilise alors tes crédits en premier, dès qu'un de ses modèles est au niveau de la demande. L'interrupteur « Utiliser d'abord mes crédits 1minAI » désactive cette priorité.
 
+- Avec un modèle sur le PC, 1minAI ne sert qu'en relais, et OpenRouter après lui, avec ses modèles gratuits. Voir [Aira 2.0](AIRA-2.0.md).
 - Crédits épuisés : OpenRouter prend le relais dans la même réponse, et 1minAI n'est réessayé qu'après 30 minutes.
 - Le service ne communique pas le coût en crédits. Aira affiche un équivalent en dollars, d'après le tarif du même modèle chez OpenRouter. Il compte dans tes budgets comme un coût estimé.
 - Limites du service : texte seulement, 100 000 caractères et 200 messages par requête. Les demandes avec image ou plus longues passent par OpenRouter.

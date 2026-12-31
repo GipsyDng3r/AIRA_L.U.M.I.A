@@ -142,9 +142,10 @@ async def offer(ctx: llm.CallContext) -> tuple[str, dict[str, Any]] | None:
         return None
     provider, name = LOCAL, ""
     if rules(ctx.privacy).external_models:
-        wanted = replace(ctx, online="any", documents=False, on_pc=False, forced_model=None, kind="memory")
+        wanted = replace(ctx, online="any", forced_model=None, kind="memory")
         try:
             provider, name = await llm.provider_for(wanted, _analysis())
+            name = llm.named(provider, name)
         except AiraError:
             provider = LOCAL
     if provider == LOCAL:
@@ -227,6 +228,7 @@ async def learn(
         user_id=user.id, privacy="local" if here else ctx.privacy, strategy=Strategy.BALANCED,
         conversation_id=ctx.conversation_id, agent="apprentissage", kind="memory", pc_data=ctx.pc_data,
         pc_allowed=ctx.pc_allowed if here else ctx.pc_allowed | {service}, online="" if here else service,
+        paid=service == previous.meta["learn"]["id"],  # un modèle payant n'est accepté que s'il a été annoncé
     )  # fmt: skip
     talk = "\n".join(lines)
     messages = [

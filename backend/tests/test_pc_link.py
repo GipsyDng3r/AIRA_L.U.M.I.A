@@ -76,16 +76,14 @@ async def test_the_pc_answers_through_its_companion(companion, alice):
     assert (await alice.get("/api/v1/privacy/status")).json()["local"]["ready"]
 
 
-async def test_a_closed_companion_is_noticed_and_nothing_leaves_the_pc(companion, alice):
+async def test_a_closed_companion_is_noticed_and_the_relay_takes_over(companion, alice):
     c = await alice.conversation()
     await alice.say(c["id"], "Raconte une blague")
     await leave(companion)
     assert await pc_link.present() is None
     ollama.forget(pc_link.URL)
-    error = event(await alice.say(c["id"], "Et maintenant ?", from_pc=True), "error")
-    assert error["code"] == "accord_en_ligne"
-    # Depuis Android, le service en ligne prend le relais.
-    assert not event(await alice.say(c["id"], "Et là ?"), "done")["meta"]["routing"]["is_local"]
+    for extra in ({"from_pc": True}, {}):  # depuis le PC comme depuis Android
+        assert not event(await alice.say(c["id"], "Et maintenant ?", **extra), "done")["meta"]["routing"]["is_local"]
 
 
 async def test_the_pc_stops_when_the_answer_is_dropped(companion):

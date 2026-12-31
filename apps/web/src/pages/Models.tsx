@@ -112,7 +112,7 @@ function Providers({ admin }: { admin: boolean }) {
       {providers.data?.some((p) => p.is_local && p.configured) && (
         <SwitchRow
           label={t("Mon PC d'abord")}
-          hint={t("Le modèle installé sur ton PC répond à tout tant qu'il est joignable. Depuis le téléphone, un service en ligne prend le relais quand il ne l'est pas. Depuis le PC, ou avec un document, Aira te demande avant d'envoyer quoi que ce soit en ligne. Tes souvenirs restent aussi chez toi. Pour choisir un service toi-même, écris par exemple « avec OpenRouter ».")}
+          hint={t("Le modèle installé sur ton PC répond à tout tant qu'il est joignable. S'il est éteint ou n'y arrive pas, 1minAI prend le relais, puis les modèles gratuits d'OpenRouter. Aira te demande avant d'envoyer un document, des données de ton PC ou une demande sur la maison, et avant d'utiliser un modèle payant d'OpenRouter. Tes souvenirs restent aussi chez toi. Pour choisir un service toi-même, écris par exemple « avec OpenRouter ».")}
           checked={user!.settings.prefer_local}
           disabled={local.isPending}
           onCheckedChange={(v) => local.mutate(v)}

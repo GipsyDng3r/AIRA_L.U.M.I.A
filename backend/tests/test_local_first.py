@@ -10,7 +10,8 @@ from app.providers.ollama import OllamaProvider
 from app.router.registry import refresh_registry
 from app.services import chat, short
 from tests.conftest import event
-from tests.upstream import LOCAL, Reply
+from tests.test_home import house  # noqa: F401
+from tests.upstream import LOCAL, PNG, Reply
 
 PC = "127.0.0.1"
 HARD = "Démontre ce théorème étape par étape, de façon rigoureuse et détaillée."
@@ -50,17 +51,59 @@ async def test_online_on_request(pc, alice, upstream):
     assert chat.online_service("cherche en ligne le prix d'une lampe") == ""
 
 
-async def test_from_the_pc_nothing_leaves_without_a_yes(pc, alice, upstream):
+def error_of(events):
+    return event(events, "error")
+
+
+async def test_the_relay_is_automatic_and_never_pays_openrouter(pc, alice, upstream):
     await say(alice, "Bonjour")
     c = await alice.conversation()
+    upstream.down = {PC}
     for _ in range(2):  # coupé pendant la réponse, puis connu comme éteint
-        upstream.down = {PC}
-        upstream.requests.clear()
-        error = event(await alice.say(c["id"], "Bonjour", from_pc=True), "error")
-        assert error["code"] == "accord_en_ligne" and error["details"]["online"] == "onemin"
-        assert "1minAI" in error["message"] and {h for h, _ in upstream.chats} <= {PC}
-    events = await alice.say(c["id"], "Bonjour", from_pc=True, retry=True, online="onemin")
-    assert routing(events)["provider"] == "onemin"
+        assert routing(await alice.say(c["id"], "Bonjour", from_pc=True))["provider"] == "onemin"
+    # Plus de crédits 1minAI : un modèle gratuit d'OpenRouter prend la suite.
+    upstream.queue(Reply(status=429, body='{"error": {"code": "insufficient_quota"}}'), "Relais.")
+    assert routing(await alice.say(c["id"], "Encore", from_pc=True))["model"] == "openrouter:gratuit/modele:free"
+    # Il échoue aussi : un modèle payant demande un accord, et le dit.
+    upstream.queue(*[Reply(status=500)] * 3)
+    error = error_of(await alice.say(c["id"], "Et là ?", from_pc=True))
+    assert error["code"] == "accord_en_ligne" and "OpenRouter (modèle payant)" in error["message"]
+    assert all(b["model"].endswith("free") for h, b in upstream.chats if h == "openrouter.ai")
+    done = routing(await alice.say(c["id"], "Et là ?", from_pc=True, retry=True, online="openrouter"))
+    assert done["provider"] == "openrouter" and not done["model"].endswith("free")
+
+
+async def test_a_missing_function_moves_on_to_the_next_service(pc, alice, upstream):
+    """1minAI ne lit pas les images : le service suivant est proposé, avec un accord puisqu'une image partirait."""
+    picture = (await alice.post("/api/v1/documents", content=PNG, headers={"X-File-Name": "a.png"})).json()
+    c = await alice.conversation()
+    error = error_of(await alice.say(c["id"], "Que vois-tu ?", document_ids=[picture["id"]]))
+    assert error["details"]["online"] == "openrouter" and "tes documents" in error["message"] and not upstream.chats
+    # Une fois l'image dans la conversation, la suite ne part pas seule non plus.
+    upstream.down = {PC}
+    assert error_of(await alice.say(c["id"], "Et maintenant ?"))["code"] == "accord_en_ligne"
+
+
+async def test_an_accepted_service_without_credits_names_the_next(pc, alice, upstream):
+    c = await alice.conversation()
+    note = b"Le code du portail est secret-portail."
+    doc = (await alice.post("/api/v1/documents", content=note, headers={"X-File-Name": "note.txt"})).json()
+    upstream.down = {PC}
+    await alice.say(c["id"], "Résume ce document", document_ids=[doc["id"]])
+    upstream.queue(Reply(status=429, body='{"error": {"code": "insufficient_quota"}}'))
+    error = error_of(await alice.say(c["id"], "Résume ce document", retry=True, online="onemin"))
+    assert "1minAI n'a pas pu répondre" in error["message"] and error["details"]["online"] == "openrouter"
+    assert {h for h, _ in upstream.chats} == {"api.1min.ai"}
+
+
+async def test_the_house_needs_a_yes(pc, house, alice, upstream):  # noqa: F811
+    upstream.down = {PC}
+    error = error_of(await say(alice, "Allume la lumière du salon"))
+    assert error["code"] == "accord_en_ligne" and "la maison" in error["message"] and not upstream.chats
+
+
+async def test_words_alone_do_not_accept_a_paid_model(pc, alice, upstream):
+    assert routing(await say(alice, "Avec OpenRouter, dis bonjour"))["model"].endswith(":free")
 
 
 async def test_document_and_memories_need_a_yes(pc, alice, upstream):
@@ -114,11 +157,12 @@ async def test_public_address_is_never_used_first(pc, alice, monkeypatch):
 
 
 async def test_announced_action_is_asked_again_then_denied(pc, alice, upstream):
-    upstream.queue("Je lance Spotify pour toi !", "Je lance Spotify !")
+    upstream.queue(*["Je lance Spotify pour toi !"] * 3)
     events = await say(alice, "Ouvre Spotify", device=DEVICE)
-    assert [h for h, _ in upstream.chats] == [PC, PC]
-    text = "".join(d["text"] for e, d in events if e == "delta")
-    assert chat.NOTHING_DONE + "\n\nVeux-tu que j'essaie avec" in text
+    assert [h for h, _ in upstream.chats] == [PC, PC, "api.1min.ai"]
+    shown = event(events, "done")["meta"]
+    assert shown["routing"]["provider"] == "onemin" and "second" not in shown
+    assert chat.NOTHING_DONE in "".join(d["text"] for e, d in events if e == "delta")
 
 
 async def test_pc_data_waits_for_the_pc(pc, alice, upstream, monkeypatch):
@@ -167,8 +211,11 @@ SONIC = "génère un modèle 3D de Sonic"
 
 
 async def fail(alice, upstream, prompt=SONIC, **extra):
-    """Le modèle du PC annonce l'objet deux fois sans le construire."""
+    """Le modèle du PC annonce l'objet deux fois sans le construire. Un document joint impose de demander un accord."""
     c = await alice.conversation()
+    if "document_ids" not in extra:
+        sheet = (await alice.post("/api/v1/documents", content=b"Notes.", headers={"X-File-Name": "n.txt"})).json()
+        extra["document_ids"] = [sheet["id"]]
     upstream.queue("Je vais créer un petit Sonic.", "Je vais construire un petit Sonic.")
     events = await alice.say(c["id"], prompt, device=DEVICE, **extra)
     return c, "".join(d["text"] for e, d in events if e == "delta"), event(events, "done")["meta"]
