@@ -40,7 +40,7 @@ from app.providers.base import ChatMessage, Image, TextDelta, Thinking, ToolCall
 from app.router.classifier import classify, estimate_tokens
 from app.router.selector import Strategy
 from app.schemas.api import DeviceIn, IncognitoIn, MessageIn
-from app.services import google, images, llm, printing, short, warm
+from app.services import google, images, learn, llm, printing, short, warm
 from app.services.sse import SseEvent
 from app.services.web import urls_in
 from app.tools import home
@@ -1206,7 +1206,7 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         yield "message", {"id": str(question.id), "conversation_id": str(conv.id), "title": values.get("title")}
 
         previous = await _previous_reply(db, conv.id, question)
-        online = "" if docs or body.online or not previous else _accepted(previous, body.content)
+        online = "" if docs or body.online or not previous else _accepted(previous.meta.get("second"), body.content)
         if previous and online:
             failed = await _question_of(db, previous)
             if failed:
@@ -1230,6 +1230,13 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
             and len(body.content) < 80
             and (MISSION_ACCEPT.fullmatch(body.content) or ALLOWED.fullmatch(body.content))
         )
+        if not again and not docs:
+            done = await _lesson(db, user, conv, question, previous, pc_data, pc_allowed, mail_data)
+            if done:
+                yield "delta", {"text": done.text}
+                saved = await asyncio.shield(spawn(_save(conv.id, done.text, "complete", done.meta)))
+                yield "done", {"id": str(saved), "meta": done.meta, "budget": await _budget(user.id, conv.id)}
+                return
         owner = previous if not again and user.role == "admin" and home.home_unavailable() is None and not docs else None
         calls = (home.pending_calls if agreed else partial(home.narrowed, text=body.content))(owner.meta) if owner else None
         if previous and calls:
@@ -1294,6 +1301,8 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         reply.step("resume")
         messages, analysis, meta, (remembered, documents) = await _context(db, user, conv, body.content, docs, reply)
         tables = await conversation_tables(db, conv)
+        teachable = bool(previous) and conv.operating_mode == "auto" and user.settings.get("use_memory", True)
+        teachable = teachable and not await learn.offered_lately(db, conv.id)
         links = await _links(db, conv.id) if body.device else frozenset()
         await db.commit()
 
@@ -1327,7 +1336,17 @@ async def stream_message(user: User, conversation_id: uuid.UUID, body: MessageIn
         async with aclosing(replying) as events:  # type: ignore[type-var]
             async for ev in events:
                 if isinstance(ev, llm.Result):
-                    info = {**meta, **reply.info(ev)}
+                    lesson = None
+                    if teachable and not (reply.second or reply.proposal or reply.home_pending or reply.home_asked):
+                        # Dit par l'utilisateur, ou réussi en ligne après un échec du modèle du PC.
+                        solved = bool(again) and not ev.decision.model.is_local and not FAILED.search(reply.text)
+                        if learn.complaint(question.content) or solved:
+                            ctx.pc_data, ctx.mail_data = reply.pc_data, reply.mail_data
+                            lesson = await learn.offer(ctx)
+                    if lesson:
+                        reply.text += (text := "\n\n" + lesson[0])
+                        yield "delta", {"text": text}
+                    info = {**meta, **reply.info(ev), **({"learn": lesson[1]} if lesson else {})}
                     if ctx.guarded and not ctx.agreed and not ev.decision.model.is_local:
                         info["memories"] = []  # restés à la maison
                     log.info("reponse", model=ev.decision.model.id, appels=len(reply.attempts), **info["timing"],
@@ -1431,9 +1450,8 @@ async def _previous_reply(db: AsyncSession, conversation_id: uuid.UUID, question
     return last if last and last.role == "assistant" else None
 
 
-def _accepted(previous: Message, answer: str) -> str:
-    """Service en ligne accepté par cette réponse à la proposition d'Aira, ou rien."""
-    offered = previous.meta.get("second")
+def _accepted(offered: dict[str, Any] | None, answer: str) -> str:
+    """Service accepté par cette réponse à la proposition d'Aira, ou rien."""
     if not offered or len(answer) >= 80:
         return ""
     # « Oui, avec 1minAI » : un service nommé remplace celui qui était proposé.
@@ -1442,6 +1460,35 @@ def _accepted(previous: Message, answer: str) -> str:
     if not (named and not rest) and not MISSION_ACCEPT.fullmatch(rest):
         return ""
     return named if named not in ("", "any") else str(offered["id"])
+
+
+async def _lesson(
+    db: AsyncSession, user: User, conv: Conversation, question: Message, previous: Message | None,
+    pc_data: bool, pc_allowed: frozenset[str], mail_data: bool,
+) -> learn.Lesson | None:  # fmt: skip
+    """Échange qui porte sur ce qu'Aira apprend : le serveur répond seul, sans relire toute la conversation."""
+    text, meta = question.content, previous.meta if previous else {}
+    if meta.get("learned") and learn.FORGET.fullmatch(text):
+        return learn.Lesson(await learn.forget(db, user, meta["learned"]), {})
+    ctx = llm.CallContext(
+        user_id=user.id, privacy=conv.privacy_mode, conversation_id=conv.id, pc_data=pc_data, pc_allowed=pc_allowed,
+        mail_data=mail_data,
+    )  # fmt: skip
+    if previous and (offered := meta.get("learn")):
+        rest = learn.HERE.sub("", text)
+        here = rest != text and MISSION_ACCEPT.fullmatch(rest)
+        if service := learn.LOCAL if here else _accepted(offered, text):
+            # Le « oui » ne couvre que ce que la proposition annonçait.
+            if service != learn.LOCAL and pc_data and not offered["pc"]:
+                return None
+            try:
+                return await learn.learn(db, user, previous, ctx, service, question)
+            except AiraError as exc:
+                return learn.Lesson(f"Je n'ai rien pu apprendre : {exc.message}", {"learn": offered})
+    if conv.operating_mode == "auto" and user.settings.get("use_memory", True) and learn.teaching(text):
+        if asked := await learn.offer(ctx):
+            return learn.Lesson(asked[0], {"learn": asked[1]})
+    return None
 
 
 def _open_proposal(reply: Message) -> bool:
@@ -1553,7 +1600,9 @@ async def _context(
     reply.step("souvenirs")
     doc_text, doc_sources, doc_count = await document_context(db, user.id, conv, prompt)
     reply.step("documents")
-    remembered = memory_section([m.content for m in memories])
+    asked = [m.content for m in history if m.role == "user"][-2:]  # la question, et celle d'avant
+    skills = await learn.relevant(db, user, asked, conv.privacy_mode)
+    remembered = "\n\n".join(x for x in (memory_section([m.content for m in memories]), learn.section(skills)) if x)
     system = system_prompt(
         f"Consignes de cette conversation :\n{conv.context}" if conv.context else "",
         f"Résumé des échanges plus anciens :\n{conv.summary}" if conv.summary else "",
@@ -1564,7 +1613,7 @@ async def _context(
     messages[-1].images = pictures
     context_tokens = sum(estimate_tokens(m.content) for m in messages[:-1])
     analysis = classify(prompt, context_tokens=context_tokens, image_count=len(pictures), document_count=doc_count)
-    meta = {"memories": [str(m.id) for m in memories], "document_sources": doc_sources, "web_sources": []}
+    meta = {"memories": [str(m.id) for m in [*memories, *skills]], "document_sources": doc_sources, "web_sources": []}
     return messages, analysis, meta, (remembered, bool(doc_count or pictures))
 
 

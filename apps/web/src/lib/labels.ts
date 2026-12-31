@@ -26,6 +26,7 @@ export const categories: Record<string, string> = {
   agentique: t("Agentique"),
   preferences: t("Préférences"),
   logiciels: t("Logiciels du PC"),
+  competences: t("Compétences d'Aira"),
 };
 export const agentLabels: Record<string, string> = {
   orchestrateur: t("Orchestrateur"),
