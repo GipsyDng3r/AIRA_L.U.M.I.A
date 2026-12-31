@@ -493,3 +493,31 @@ def test_a_hypothesis_is_not_a_promise():
     assert not chat.PC_CLAIM.search(printing.promised(said))
     assert chat.PC_CLAIM.search(printing.promised("Je lance la préparation !"))
     assert "sans name" in printing.window("Fenêtre « *Untitled - OrcaSlicer ».")
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Quels réglages tu me conseilles pour imprimer une pièce en TPU ?", True),
+    ("Et combien je mets le driver pour l'impression en TPU ?", True),
+    ("C'était le dragueur, je veux savoir combien mettre le drailleur", True),
+    ("Tu peux préparer l'impression de la jante ?", False), ("fais le réglage", False), ("ok", False),
+    ("mets 5 contours, ça te va ?", False), ("jante_chariot.stl, quels réglages ?", False),
+])  # fmt: skip
+def test_a_question_about_printing_is_not_an_order(text, expected):
+    from app.services import printing
+
+    assert printing.asks(text) is expected
+
+
+async def test_good_print_advice_is_kept(registry, alice, upstream):
+    """Bêta 15 : la bonne réponse était effacée, puis Aira ouvrait une fenêtre que personne n'avait demandée."""
+    good = "Couches de 0,2 mm. Tu as une pièce prête ? Dis-moi son nom et je règle ça pour toi."
+    upstream.queue(good)
+    c = await alice.conversation()
+    events = await alice.say(c["id"], "Quels réglages tu me conseilles pour imprimer en TPU ?", **READY)
+    assert "".join(d["text"] for e, d in events if e == "delta") == good and event(events, "escalation") is None
+    upstream.queue(Reply("", tools=[("pc_3d_print", {"filament": "TPU"})]), "60 °C pendant 4 à 6 heures.")
+    events = await alice.say(c["id"], "Et combien je mets le driver pour le TPU ?", **READY)
+    assert event(events, "device") is None
+    first, after = (body["messages"] for _, body in upstream.chats[-2:])
+    assert "dryer" in first[-1]["content"] and "driver » est" not in first[0]["content"]
+    assert "n'a pas demandé d'agir" in after[-1]["content"]

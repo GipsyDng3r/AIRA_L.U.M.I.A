@@ -1,5 +1,11 @@
 # Versions
 
+## 2.0.0-beta.16
+
+- Une question sur l'impression 3D reçoit une réponse, et rien d'autre : Aira n'efface plus un bon conseil et n'ouvre plus la fenêtre de choix d'une pièce sans que tu l'aies demandé.
+- Réponses plus rapides sur le PC : les consignes communes sont relues dès le redémarrage du serveur, et un changement de souvenir ne les fait plus relire en entier.
+- « Le modèle de ton PC ne répond pas » ne s'affiche plus quand il a répondu avec une commande mal écrite.
+
 ## 2.0.0-beta.15
 
 - Mot mal entendu par la dictée : Aira garde le sujet en cours, cherche le mot qui y ressemble, et pose une courte question si elle hésite. « Dragueur » ou « driver », quand on parle d'impression 3D, veut dire « dryer ».

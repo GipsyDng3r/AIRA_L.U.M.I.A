@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -35,6 +36,7 @@ SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5
 # Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
 _seen: dict[str, tuple[bool, float]] = {}
 UP_SECONDS, DOWN_SECONDS, PULSE_TIMEOUT = 30.0, 15.0, 0.8
+MALFORMED = re.compile(r"pars|syntax|xml|tool call", re.I)
 LINK_TIMEOUT = 2.5  # par le compagnon, qui peut avoir à renouveler sa session
 
 
@@ -194,17 +196,28 @@ class OllamaProvider(Provider):
         log.info("modele_pc", contexte=body["options"]["num_ctx"], lus=read, ecrits=int(done.get("eval_count") or 0),
                  chargement_ms=ms("load"), lecture_ms=ms("prompt_eval"), ecriture_ms=ms("eval"))  # fmt: skip
 
-    async def stream_chat(self, req: ChatRequest) -> AsyncIterator[StreamEvent]:
+    async def stream_chat(self, req: ChatRequest, again: bool = False) -> AsyncIterator[StreamEvent]:
         calls: list[ToolCall] = []
+        wrote = False
         body = self.payload(req, await self._running(req.model))
         async for line in self._lines("/api/chat", body):
             if not line.strip():
                 continue
             chunk = json.loads(line)
             if chunk.get("error"):
+                if MALFORMED.search(str(chunk["error"])) and (wrote or not again):
+                    # Le modèle a répondu, mais son appel d'outil est mal écrit : ce qu'il a dit reste valable.
+                    log.warning("appel_mal_ecrit", modele=req.model)
+                    if not wrote:
+                        async for ev in self.stream_chat(req, again=True):
+                            yield ev
+                        return
+                    yield Completed("tool_calls" if calls else "stop", calls)
+                    return
                 raise ProviderError(self.name, "unavailable")
             msg = chunk.get("message") or {}
             if msg.get("content"):
+                wrote = True
                 yield TextDelta(msg["content"])
             for c in msg.get("tool_calls") or []:
                 fn = c["function"]

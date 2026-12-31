@@ -852,7 +852,7 @@ async def _converse(
         messages[0].content += "\n\n" + (full := PC_PROMPT.format(folders=folders, hands=hands))
         shorter.append((full, short.PC.format(folders=folders, hands=brief)))
         if preparing and "pc_3d_print" in on_pc:
-            late = "\n\n" + printing.PROMPT + printing.heard(prompt)
+            late = "\n\n" + printing.PROMPT
             analysis.complexity = max(analysis.complexity, 0.65)
         elif "pc_3d_create" in on_pc:
             sculpting = "pc_character" in on_pc
@@ -951,6 +951,10 @@ async def _converse(
         ctx.prefix = ""
         offered.clear()
     preparing = preparing and "pc_3d_print" in on_pc
+    advising = preparing and not homing and printing.asks(prompt)
+    if preparing and messages[-1].role == "user" and (meant := printing.heard(prompt)):
+        # À la fin : une ligne changée dans les consignes ferait relire toute la conversation au modèle du PC.
+        messages[-1] = replace(messages[-1], content=messages[-1].content + meant)
     building = acting and "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt))
     # Proposer un personnage original à la place d'un personnage connu est une bonne réponse, pas un objet oublié.
     building = building and not ("pc_character" in on_pc and FIGURE.search(prompt))
@@ -1012,8 +1016,8 @@ async def _converse(
             warned = False
         if unbuilt and not result.tool_calls and turn < rounds - 1 and unbuilt < 3:
             pushed = False  # l'objet a été refusé, et le modèle s'arrête là
-        idle = acting and (_idle(result.text) or bool(unbuilt))
-        doubt = printing.doubt(result.text, told) if preparing and not homing else None
+        idle = acting and not advising and (_idle(result.text) or bool(unbuilt))
+        doubt = printing.doubt(result.text, told, advising) if preparing and not homing else None
         idle = idle or homing and bool(PC_DENIAL.search(result.text) or HOME_CLAIM.search(result.text))
         if idle and prompt.rstrip().endswith("?") and re.search(r"\bj.ai ", result.text, re.I):
             # « Tu as fermé le volet ? » appelle un récit, pas un geste.
@@ -1099,6 +1103,8 @@ async def _converse(
                     tool_ctx.cautious = pushed = True
                     offered = {n: s for n, s in offered.items() if n in SAFE_WITH_MAIL}
                     output = await execute(tool_ctx, spec, call.arguments)
+                elif call.name == "pc_3d_print" and advising:
+                    output = printing.ADVISE
                 elif call.name in on_pc:
                     if call.name == "pc_3d_create" and not SEPARATE.search(prompt):
                         call.arguments.pop("separate", None)  # le modèle s'en sert pour passer outre un assemblage raté

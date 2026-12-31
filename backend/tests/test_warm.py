@@ -6,7 +6,7 @@ import pytest
 
 from app.core.redis import get_redis
 from app.providers import ollama
-from app.providers.base import ChatMessage, ChatRequest
+from app.providers.base import ChatMessage, ChatRequest, ProviderError
 from app.providers.ollama import OllamaProvider
 from app.services import chat, short, warm
 from tests.conftest import event, wait_until
@@ -117,3 +117,42 @@ async def test_a_cold_greeting_reads_the_minimum_then_prepares_the_rest(pc, alic
 
 async def _twice(upstream):
     return len(upstream.chats) > 1
+
+
+async def test_common_instructions_survive_a_restart(pc, alice, upstream):  # noqa: F811
+    """Redis est vidé à chaque redémarrage : la première question relisait tout, et les suivantes aussi."""
+    c = await alice.conversation(context="Une longue consigne. " * 200)
+    await alice.say(c["id"], "Ouvre Spotify", device=CONTROL, from_pc=True)
+    first, asked = (b for _, b in upstream.chats[-2:])
+    # Ce qui change est long : les consignes communes ont été lues à part, avant la question.
+    assert first["options"]["num_predict"] == 1 and "longue consigne" not in str(first)
+    assert asked["messages"][0]["content"].startswith(first["messages"][0]["content"])
+    before = len(upstream.chats)
+    await alice.say(c["id"], "Ouvre Spotify", device=CONTROL, from_pc=True)
+    assert len(upstream.chats) == before + 1  # déjà lues
+    await get_redis().flushdb()
+    upstream.requests.clear()
+    await warm.warm(alice.user_id, "pc")
+    assert upstream.chats[-1][1]["messages"] == first["messages"]
+
+
+async def test_a_badly_written_call_is_not_a_sleeping_pc(monkeypatch):
+    """« element <function> closed by </parameter> » passait pour un PC qui ne répond pas."""
+    local = OllamaProvider("http://pc", "", None)
+    lines = [{"message": {"content": "60 °C."}}, {"error": "XML syntax error on line 11: element <function> closed"}]
+
+    async def stream(*_):
+        for line in lines:
+            yield json.dumps(line)
+
+    async def running(_):
+        return 0
+
+    monkeypatch.setattr(local, "_lines", stream)
+    monkeypatch.setattr(local, "_running", running)
+    req = ChatRequest("m", [ChatMessage("user", "Combien ?")], [], 100)
+    got = [ev async for ev in local.stream_chat(req)]
+    assert got[0].text == "60 °C." and got[-1].finish_reason == "stop"
+    lines.pop(0)  # rien n'a été écrit : c'est bien un échec
+    with pytest.raises(ProviderError):
+        _ = [ev async for ev in local.stream_chat(req)]

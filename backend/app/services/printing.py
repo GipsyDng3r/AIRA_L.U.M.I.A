@@ -25,6 +25,15 @@ ORDER = re.compile(
     r"\.(stl|3mf|obj)\b",
     re.I,
 )
+# Question ou demande de conseil : y répondre suffit, et aucun geste n'est attendu.
+_QUESTION = re.compile(
+    r"\?\s*$|\b(quel(le)?s?|combien|comment|pourquoi|conseil\w*|je (veux|voudrais) savoir|dis[- ]moi)\b", re.I
+)
+_ACT = re.compile(
+    r"\b(pr[ée]par\w*|appliqu\w*|lance\w*|vas[- ]y|go|ok|oui|d.accord|(?<!je )(r[èe]gle|fais|mets)|imprime)\b|"
+    r"\.(stl|3mf|obj)\b",
+    re.I,
+)
 FILE = re.compile(r"(?:^|[\\/\s\"«])([^\\/:*?\"<>|\n«»]{1,60})\.(?:stl|3mf|obj)\b", re.I)
 OWN_FOLDER = re.compile(r"Aira 3D[\\/]", re.I)
 MATERIAL = re.compile(r"\b(PETG|PLA|TPU|ASA|ABS)\b", re.I)
@@ -55,7 +64,8 @@ PROMPT = (
     "Couche la pièce pour que l'effort ne sépare pas les "
     "couches. Dans une fenêtre lue, le nombre entre crochets est le numéro de l'élément, jamais un réglage, et « "
     "laiton » ou « acier » est la matière de la buse, pas celle du filament. Ces réglages ne valent que pour cette "
-    "pièce. Annonce seulement ceux que la réponse de l'outil dit appliqués. Le dryer, ou sécheur, est la boîte qui "
+    "pièce. Tu prépares l'impression, mais c'est lui qui la lance. Annonce seulement ceux que la réponse de "
+    "l'outil dit appliqués. Le dryer, ou sécheur, est la boîte qui "
     "chauffe la bobine pour ôter l'humidité, et sa température n'est pas celle de la buse. Repères : PLA 45 °C 6 h, "
     "PETG 55 °C 6 h, TPU 60 °C 4 à 6 h, ASA 80 °C 4 h ; ce que dit la bobine passe avant. La bobine peut y rester "
     "pendant l'impression."
@@ -90,6 +100,10 @@ _SHOWN = re.compile(
     r"\.(stl|3mf|obj)\b",
     re.I,
 )
+ADVISE = (
+    "NON FAIT : l'utilisateur pose une question et n'a pas demandé d'agir. Réponds-lui avec des valeurs précises, puis "
+    "propose de les appliquer dans OrcaSlicer."
+)
 NOTHING = (
     "\n\nEn réalité, je n'ai rien fait dans OrcaSlicer. Dis « prépare l'impression » avec la matière, et je te "
     "laisserai choisir le fichier."
@@ -105,14 +119,20 @@ def about(prompt: str, before: list[str]) -> bool:
     return any(TOPIC.search(x) for x in before) and not any(BUILD.search(x) for x in before)
 
 
+def asks(prompt: str) -> bool:
+    """Demande un conseil, sans demander d'agir dans OrcaSlicer."""
+    return bool(_QUESTION.search(prompt)) and not _ACT.search(prompt)
+
+
 def heard(prompt: str) -> str:
     """Rend son sens à un mot que la dictée a déformé, sans toucher au message de l'utilisateur."""
     word = MISHEARD.search(prompt)
     if not word:
         return ""
     return (
-        f"\nMessage dicté : « {word[0]} » est très probablement « dryer », le sécheur de filament. Réponds sur le "
-        "dryer, avec la matière déjà citée, sans parler de vélo, de cheveux ni de pilote."
+        f"\n\n[Note du système] Message dicté : « {word[0]} » est très probablement « dryer », le sécheur de "
+        "filament. Réponds sur le "
+        "dryer, avec la matière déjà citée, sans parler de vélo, de cheveux, de pilote ni de cette note."
     )
 
 
@@ -149,11 +169,11 @@ def _too_thick(height: Any, said: list[str]) -> bool:
     return not any(re.search(r"\bbuse\b", x, re.I) or f"{height:g}" in x.replace(",", ".") for x in said)
 
 
-def doubt(text: str, said: list[str]) -> str | None:
+def doubt(text: str, said: list[str], asking: bool = False) -> str | None:
     """Rappel à donner quand la réponse conseille une couche impossible ou réclame un fichier que le PC sait trouver."""
     if _too_thick(advised(text).get("layer_height"), said):
         return TOO_THICK
-    return NO_PATH if ASKS_FILE.search(text) and "?" in text else None
+    return NO_PATH if not asking and ASKS_FILE.search(text) and "?" in text else None
 
 
 def promised(text: str) -> str:

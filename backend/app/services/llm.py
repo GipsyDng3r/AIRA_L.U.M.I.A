@@ -635,7 +635,11 @@ async def run(
                 if ctx.short and messages[0].role == "system":
                     outgoing = [replace(messages[0], content=ctx.short), *messages[1:]]
                     if ctx.prefix and not attempt:
-                        await warm.remember(ctx.user_id, model.model_id, ctx.prefix, usable, warm.place(ctx.on_pc))
+                        new = await warm.remember(ctx.user_id, model.model_id, ctx.prefix, usable, warm.place(ctx.on_pc))
+                        rest = len(ctx.short) - len(ctx.prefix) + sum(len(m.content) for m in messages[1:])
+                        if new and rest > warm.LONG_REST:
+                            await warm.read(provider, model.model_id, ctx.prefix, usable)
+                            started = time.monotonic()
             if ctx.guarded and ctx.memories and not model.is_local and not ctx.agreed:
                 # Les souvenirs restent à la maison tant que leur envoi n'est pas accepté.
                 outgoing = [replace(m, content=m.content.replace(ctx.memories, "")) if m.role == "system" else m
