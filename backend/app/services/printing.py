@@ -3,6 +3,8 @@
 import re
 from typing import Any
 
+from app.tools.base import wrap_untrusted
+
 # Parle d'imprimer ou de trancher une pièce.
 TOPIC = re.compile(
     r"\b(orca|orca ?slicer|slicers?|trancheur|remplissage|infill|filament|petg|pla|tpu|asa|buse|g-?code)\b|\bimprim\w*|"
@@ -43,7 +45,8 @@ PROMPT = (
     "seulement si elle n'a pas été dite. Repères avec une buse de 0,4 mm : couches de 0,2 mm, jamais plus de 0,3 ; "
     "une couche plus fine donne plus de détail, une couche épaisse va plus vite. Une pièce qui porte du poids tient "
     "surtout par ses contours : 5 ou 6, avec 40 à 50 % de remplissage gyroid ou cubic, et 5 couches pleines dessus "
-    "et dessous. Une pièce décorative : 2 ou 3 contours et 15 %. Couche la pièce pour que l'effort ne sépare pas les "
+    "et dessous. Une pièce décorative : 2 ou 3 contours et 15 %. N'ajoute rien sur la pièce qu'il n'ait dit. "
+    "Couche la pièce pour que l'effort ne sépare pas les "
     "couches. Dans une fenêtre lue, le nombre entre crochets est le numéro de l'élément, jamais un réglage, et « "
     "laiton » ou « acier » est la matière de la buse, pas celle du filament. Ces réglages ne valent que pour cette "
     "pièce. Annonce seulement ceux que la réponse de l'outil dit appliqués."
@@ -67,6 +70,16 @@ TOO_THICK = (
 )
 ASKS_FILE = re.compile(
     r"\b(chemin|nom)\b[^.!?\n]{0,40}\b(fichier|jante|pi[èe]ce|stl)\b|\b(son|quel est le) (nom|chemin)\b", re.I
+)
+# La pièce est déjà dans OrcaSlicer, ou ses réglages sont à contrôler : Aira regarde elle-même.
+LOOK = re.compile(
+    r"\b(check\w*|v[ée]rifi\w*|contr[ôo]l\w*|regarde\w*|ouvert\w*|d[ée]j[àa]|actuels?)\b(?!.{0,20}\bconseil)", re.I | re.S
+)
+_HYPOTHETICAL = re.compile(r"\b(que|si|quand|pour que) (je |j.)[^,.?!\n]*", re.I)
+_SHOWN = re.compile(
+    r"mati[èe]re|filament|couche|remplissage|paroi|contour|support|bordure|motif|layer|infill|wall|brim|petg|pla\b|tpu|"
+    r"\.(stl|3mf|obj)\b",
+    re.I,
 )
 NOTHING = (
     "\n\nEn réalité, je n'ai rien fait dans OrcaSlicer. Dis « prépare l'impression » avec la matière, et je te "
@@ -121,6 +134,34 @@ def doubt(text: str, said: list[str]) -> str | None:
     if _too_thick(advised(text).get("layer_height"), said):
         return TOO_THICK
     return NO_PATH if ASKS_FILE.search(text) and "?" in text else None
+
+
+def promised(text: str) -> str:
+    """Texte sans ses hypothèses : « si tu veux que je vérifie » n'annonce rien."""
+    return _HYPOTHETICAL.sub("", text)
+
+
+def window(text: str) -> str:
+    """Fenêtre d'OrcaSlicer réduite à l'impression. Entière, elle ne tiendrait pas dans la mémoire du modèle du PC, et les
+    numéros de ses éléments passaient pour des réglages."""
+    title, *lines = [x for x in text.splitlines() if "donnees_non_fiables" not in x] or [""]
+    named = re.search(r"« \*?(.+?)(?: [-–—] [^»]*)? »", title)
+    if "orca" not in title.lower() or not named:
+        return text
+    kept = [re.sub(r"^\[\d+\] ", "", x)[:160] for x in lines if _SHOWN.search(x)]
+    kept = [x for x in dict.fromkeys(kept) if " = " in x or FILE.search(x)][:15]
+    file = next((m for x in kept if (m := FILE.search(x))), None)
+    # Ce nom vient de la fenêtre : il ne peut pas porter une consigne.
+    piece = re.sub(r"[^\w .()-]", "", file[1] if file else named[1]).strip()[:60]
+    found = f"OrcaSlicer est ouvert. Pièce : « {piece} »."
+    if re.search(r"orca|untitled|sans titre", piece, re.I):
+        found, piece = "OrcaSlicer est ouvert, mais sa fenêtre ne donne pas le nom de la pièce.", ""
+    known = wrap_untrusted("OrcaSlicer", "\n".join(kept)) if kept else "La fenêtre ne laisse lire aucun réglage : dis-le."
+    how = f"pc_3d_print avec name « {piece} »" if piece else "pc_3d_print sans name, et l'utilisateur choisira le fichier"
+    return (
+        f"{found}\n{known}\nNe réclame ni nom ni fichier. Donne tes réglages conseillés, puis propose de les appliquer ; "
+        f"s'il les veut, appelle {how}."
+    )
 
 
 def checked(args: dict[str, Any], said: list[str]) -> dict[str, Any]:

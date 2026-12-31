@@ -455,3 +455,41 @@ async def test_bad_print_advice_is_taken_back(registry, alice, upstream, bad, wh
     assert why in upstream.chats[-1][1]["messages"][-1]["content"]
     saved = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
     assert saved == "Couches de 0,2 mm et 5 contours."
+
+
+ORCA = """Fenêtre « jante_chariot - OrcaSlicer ».
+[12] liste déroulante « Buse » = Laiton
+[27] champ « Hauteur de couche » = 0,2
+[139] liste déroulante « Filament » = SUNLU PETG
+[140] bouton « Trancher »"""
+
+
+async def test_a_piece_already_open_is_looked_at(registry, alice, upstream):
+    upstream.queue("Quel est le nom du projet ?", "PETG, couches de 0,2 mm. Je te conseille 6 contours.")
+    c = await alice.conversation()
+    ready = {"device": {"folders": ["Documents"], "features": ["control"]}}
+    asking = asyncio.create_task(alice.say(c["id"], JANTE[0], **ready))
+    done = set()
+    for answer in ({"text": "Accepté"}, {"text": ORCA}):
+
+        async def pending():
+            return next((r for r in device._waiting if r[1] not in done), None)
+
+        _, request_id = await wait_until(pending)
+        done.add(request_id)
+        assert (await alice.post(f"/api/v1/device/{request_id}", json=answer)).status_code == 204
+    events = await asking
+    assert [d["args"] for e, d in events if e == "device"][-1] == {"window": "OrcaSlicer"}
+    read = upstream.chats[-1][1]["messages"][-1]["content"]
+    assert "name « jante_chariot »" in read and "= SUNLU PETG" in read and "[27]" not in read and "Laiton" not in read
+    saved = (await alice.get(f"/api/v1/conversations/{c['id']}")).json()["messages"][-1]["content"]
+    assert saved == "PETG, couches de 0,2 mm. Je te conseille 6 contours."
+
+
+def test_a_hypothesis_is_not_a_promise():
+    from app.services import chat, printing
+
+    said = "Si tu veux que je vérifie les paramètres, dis-moi. Je ne vois pas la pièce."
+    assert not chat.PC_CLAIM.search(printing.promised(said))
+    assert chat.PC_CLAIM.search(printing.promised("Je lance la préparation !"))
+    assert "sans name" in printing.window("Fenêtre « *Untitled - OrcaSlicer ».")

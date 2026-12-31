@@ -883,7 +883,8 @@ async def _converse(
 
     app = bool(APP_REQUEST.search(prompt)) or bool(PAGE_OPEN.search(messages[0].content))
     file_plausible = app or any(FILE_HINT.search(x) for x in recent) or "Documents joints" in messages[0].content
-    wanted = file_plausible and offer("file_create", {"name": "a.txt"}, FILE_PROMPT)
+    # Un outil de plus ferait tout relire au modèle du PC, et « Documents\\… » n'est pas une demande de fichier.
+    wanted = file_plausible and not preparing and offer("file_create", {"name": "a.txt"}, FILE_PROMPT)
     wanted = wanted and (app or bool(FILE_REQUEST.search(prompt)))
     # « Dessine un cube en 3D » : un objet à construire, sauf si une image est demandée.
     solid = "pc_3d_create" in on_pc and bool(OBJECT_HINT.search(prompt)) and not re.search(r"\b(image|photo)", prompt, re.I)
@@ -987,6 +988,12 @@ async def _converse(
         if not result.tool_calls and not turn and filming and "home_camera" in in_home:
             if wish := home.camera_wish(prompt):
                 result.tool_calls = [ToolCall("camera", "home_camera", wish)]
+        if not result.tool_calls and not turn and preparing and "pc_look" in on_pc and printing.LOOK.search(prompt):
+            # « Elle est déjà ouverte dans Orca » : le modèle réclamait un fichier au lieu de regarder la fenêtre.
+            result.tool_calls = [ToolCall("regard", "pc_look", {"window": "OrcaSlicer"})]
+            result.text, reply.text = "", before
+            looking = {"reason": "lecture d'OrcaSlicer", "from": "", "routing": result.decision.public(), "text": before}
+            yield "escalation", looking
         if warned and preparing and not result.tool_calls and _idle(result.text) and printing.ORDER.search(prompt):
             # Deux annonces sans appel : le serveur prépare l'impression avec les réglages conseillés. Le PC demande.
             result.tool_calls = [ToolCall("impression", "pc_3d_print", printing.advised(f"{result.text}\n{said}"))]
@@ -1022,7 +1029,8 @@ async def _converse(
                 return
             # Dernier recours : le serveur dessine lui-même ce que la personne a demandé.
             result.tool_calls = [ToolCall("dessin", "image_create", {"prompt": request[:2000], "title": "Image"})]
-        claimed = warned and bool((PC_CLAIM if acting else HOME_CLAIM).search(result.text))
+        told_so = printing.promised(result.text) if preparing else result.text
+        claimed = warned and bool((PC_CLAIM if acting else HOME_CLAIM).search(told_so))
         if not result.tool_calls and (claimed or unbuilt):
             sorry = NOTHING_AT_HOME if homing else NOTHING_BUILT if building or unbuilt else NOTHING_DONE
             sorry = printing.NOTHING if preparing and not homing else sorry
@@ -1132,6 +1140,8 @@ async def _converse(
             else:
                 output = "ACTION REFUSÉE : cet outil n'existe pas ou ne t'est pas accessible."
             reply.tools_ms += int((time.monotonic() - called) * 1000)
+            if call.name == "pc_look" and preparing:
+                output = printing.window(output)
             if call.name in PC_WINDOWS:
                 _forget_windows(messages)  # seule la dernière vue compte : les autres coûteraient à chaque geste
             # Un refus de l'utilisateur ou un Blender absent ne se corrige pas en recommençant.
