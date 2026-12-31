@@ -6,7 +6,7 @@ import pytest
 
 from app.core.redis import get_redis
 from app.providers import ollama
-from app.providers.base import ChatMessage, ChatRequest, ProviderError
+from app.providers.base import ChatMessage, ChatRequest, ProviderError, ToolDefinition
 from app.providers.ollama import OllamaProvider
 from app.services import chat, short, warm
 from tests.conftest import event, wait_until
@@ -66,7 +66,7 @@ async def test_only_the_administrator_warms(pc, alice, bob):  # noqa: F811
 
 @pytest.mark.parametrize(("chars", "limit", "context", "room"), [
     (3_000, 1500, 8192, 1500), (23_800, 1500, 8192, 1192), (27_200, 1500, 16384, 1500),
-    (20_400, 4500, 8192, 2192), (23_800, 4500, 16384, 4500),
+    (22_000, 4500, 8192, 1722), (23_800, 4500, 16384, 4500),
 ])  # fmt: skip
 def test_a_short_reply_never_grows_the_context(chars, limit, context, room, monkeypatch):
     monkeypatch.setattr(ollama, "_loaded", {})
@@ -157,3 +157,27 @@ async def test_a_badly_written_call_is_not_a_sleeping_pc(monkeypatch):
     lines.pop(0)  # rien n'a été écrit : c'est bien un échec
     with pytest.raises(ProviderError):
         _ = [ev async for ev in local.stream_chat(req)]
+
+
+async def test_a_cut_object_is_written_again_with_more_room(monkeypatch):
+    monkeypatch.setattr(ollama, "_loaded", {})
+    local, sizes_asked = OllamaProvider("http://pc", "", None), []
+    call = {"function": {"name": "pc_3d_create", "arguments": {"name": "dé"}}}
+
+    async def stream(_, body):
+        sizes_asked.append(body["options"]["num_ctx"])
+        yield json.dumps({"message": {"content": "Je le construis."}})
+        if len(sizes_asked) == 1:
+            yield json.dumps({"done": True, "done_reason": "length"})
+        else:
+            yield json.dumps({"message": {"tool_calls": [call]}, "done": True, "done_reason": "stop"})
+
+    async def running(_):
+        return 0
+
+    monkeypatch.setattr(local, "_lines", stream)
+    monkeypatch.setattr(local, "_running", running)
+    req = ChatRequest("m", [ChatMessage("user", "a" * 21_000)], [ToolDefinition("pc_3d_create", "", {})], 4500)
+    got = [ev async for ev in local.stream_chat(req)]
+    assert sizes_asked == [8192, 16384] and got[-1].tool_calls[0].name == "pc_3d_create"
+    assert [ev.text for ev in got if hasattr(ev, "text")] == ["Je le construis."]

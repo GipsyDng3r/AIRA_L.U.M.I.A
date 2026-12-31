@@ -32,8 +32,8 @@ _density: dict[str, float] = {}
 DENSITY = 3.4  # avant la première mesure : 3,5 à 3,7 relevés avec Qwen3.5 en français
 SHORT_REPLY, SHORT_ROOM = 1500, 700
 # Un objet 3D tient en un millier de tokens. En réserver 4 096 doublait le contexte : le modèle débordait de la carte, et
-# la question du 31 décembre 2026 a attendu 51 secondes.
-LONG_ROOM = 2000
+# la question du 31 décembre 2026 a attendu 51 secondes. Une réponse coupée est refaite avec `FULL_ROOM`.
+LONG_ROOM, FULL_ROOM = 1300, 4096
 SMALLEST_CONTEXT = 8192  # tient entièrement sur une carte de 8 Go avec Qwen3.5 9B
 
 # Le PC est-il allumé ? Une réponse vaut quelques secondes, pour ne pas le redemander à chaque étape.
@@ -147,7 +147,7 @@ class OllamaProvider(Provider):
         room = SHORT_ROOM if req.max_tokens <= SHORT_REPLY else LONG_ROOM if req.max_tokens <= 8192 else 8192
         return _sent(req) / _density.get(req.model, DENSITY) + min(req.max_tokens, room) <= SMALLEST_CONTEXT
 
-    def payload(self, req: ChatRequest, running: int = 0) -> dict[str, Any]:
+    def payload(self, req: ChatRequest, running: int = 0, roomy: bool = False) -> dict[str, Any]:
         messages = []
         for m in req.messages:
             item: dict[str, Any] = {"role": m.role, "content": m.content}
@@ -165,7 +165,7 @@ class OllamaProvider(Provider):
         # Une réponse courte se contente de la place qui reste : agrandir le contexte ferait tout recharger.
         # Au-delà, le modèle déborde de la carte graphique : il est rechargé, puis écrit deux fois moins vite.
         longest = SHORT_ROOM if req.max_tokens <= SHORT_REPLY else LONG_ROOM if req.max_tokens <= 8192 else 8192
-        room = min(req.max_tokens, longest)
+        room = min(req.max_tokens, FULL_ROOM if roomy else longest)
         size = _context(req.model, read + room, running)
         body: dict[str, Any] = {
             "model": req.model,
@@ -204,10 +204,10 @@ class OllamaProvider(Provider):
         log.info("modele_pc", contexte=body["options"]["num_ctx"], lus=read, ecrits=int(done.get("eval_count") or 0),
                  chargement_ms=ms("load"), lecture_ms=ms("prompt_eval"), ecriture_ms=ms("eval"))  # fmt: skip
 
-    async def stream_chat(self, req: ChatRequest, again: bool = False) -> AsyncIterator[StreamEvent]:
+    async def stream_chat(self, req: ChatRequest, again: bool = False, roomy: bool = False) -> AsyncIterator[StreamEvent]:
         calls: list[ToolCall] = []
         wrote = False
-        body = self.payload(req, await self._running(req.model))
+        body = self.payload(req, await self._running(req.model), roomy)
         async for line in self._lines("/api/chat", body):
             if not line.strip():
                 continue
@@ -224,7 +224,7 @@ class OllamaProvider(Provider):
                     return
                 raise ProviderError(self.name, "unavailable")
             msg = chunk.get("message") or {}
-            if msg.get("content"):
+            if msg.get("content") and not roomy:  # refaite : le début est déjà affiché
                 wrote = True
                 yield TextDelta(msg["content"])
             for c in msg.get("tool_calls") or []:
@@ -232,6 +232,11 @@ class OllamaProvider(Provider):
                 calls.append(ToolCall(f"call_{uuid.uuid4().hex[:12]}", fn["name"], fn.get("arguments") or {}))
             if chunk.get("done"):
                 self._learn(req, body, chunk)
+                cut = chunk.get("done_reason") == "length" and not calls and req.tools
+                if cut and SHORT_REPLY < req.max_tokens <= 8192 and body["options"]["num_predict"] < FULL_ROOM and not roomy:
+                    async for ev in self.stream_chat(req, again, roomy=True):
+                        yield ev
+                    return
                 yield Usage(
                     int(chunk.get("prompt_eval_count") or 0), int(chunk.get("eval_count") or 0), None
                 )

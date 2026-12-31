@@ -1,6 +1,6 @@
 # Versions
 
-## 2.0.0-beta.17
+## 2.0.0-beta.18
 
 - Créer un objet 3D ou poser une longue question n'agrandit plus la mémoire du modèle du PC au point de déborder de la carte graphique : une réponse avait attendu 51 secondes.
 
