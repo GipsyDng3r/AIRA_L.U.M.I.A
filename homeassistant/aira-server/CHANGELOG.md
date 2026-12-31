@@ -1,5 +1,12 @@
 # Versions
 
+## 2.0.0-beta.11
+
+- Impression 3D : Aira ne confond plus régler une pièce et construire un objet. Elle ne réclame plus le chemin d'un fichier déjà ouvert, ne conseille plus de couches impossibles, et prépare vraiment OrcaSlicer quand tu le demandes, après ton accord sur le PC.
+- Parler d'impression ne fait plus relire toutes ses consignes au modèle du PC.
+- Le journal indique le temps de chargement, de lecture et d'écriture du modèle du PC.
+- Avec le compagnon 0.9.5 : « Aira » est reconnue plus vite, la fin de ta question aussi, et les nombres et unités sont lus en toutes lettres.
+
 ## 2.0.0-beta.10
 
 - Avec le compagnon 0.9.4 et ComfyUI, Aira crée des personnages 3D originaux : elle montre d'abord un dessin, puis le sculpte sur ton PC.

@@ -1,5 +1,5 @@
 name: AIRA 2.0 (essai)
-version: "2.0.0-beta.10"
+version: "2.0.0-beta.11"
 # Branche aira-2.0 seulement : une application séparée, avec ses propres données, à côté d'AIRA Server.
 # Avant de rejoindre main, remettre « AIRA Server », « oria_server » et « aira » : ils désignent les données installées.
 slug: aira_2_essai
