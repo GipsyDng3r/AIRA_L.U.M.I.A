@@ -27,7 +27,7 @@
     "@capacitor/preferences": "^9.0.3",
     "@capacitor/share": "^9.0.3",
     "@fontsource-variable/outfit": "^6.0.0",
-    "@tanstack/react-query": "^5.108.11",
+    "@tanstack/react-query": "^5.109.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.96.0",
@@ -60,7 +60,7 @@
     "jsdom": "^31.3.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0",
-    "typescript-eslint": "^8.77.0",
+    "typescript-eslint": "^8.79.0",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
